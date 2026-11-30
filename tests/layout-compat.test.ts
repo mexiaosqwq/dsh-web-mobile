@@ -2,17 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { panelSelectorOf } from '../src/client/core/layout-compat.ts'
 
-// The two host generations this plugin spans. rc.6's layout face has no
-// selectPanel at all; 0.1.6-alpha.2 added it. Both shapes are declared inline
-// (never imported) so the test keeps compiling against either generation's
-// typings — the same reason the helper itself takes `unknown`.
+// The plugin targets a single host generation: 0.2.3. The layout-face shape
+// below is declared inline (never imported) so the test does not depend on
+// host typings — the same reason the helper itself takes `unknown`.
 
-test('rc.6 layout face has no panel selection: the probe yields null', () => {
-  const rc6 = { toggleSidebar: (): void => {}, openDetails: (): void => {}, closeDetails: (): void => {} }
-  assert.equal(panelSelectorOf(rc6), null)
-})
-
-test('alpha.2 layout face yields an action that selects no panel', () => {
+test('0.2.3 layout face yields an action that selects no panel', () => {
   const calls: unknown[] = []
   const alpha2 = { toggleSidebar: (): void => {}, selectPanel: (panelId: unknown): void => { calls.push(panelId) } }
   const select = panelSelectorOf(alpha2)

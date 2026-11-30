@@ -63,7 +63,7 @@
 | `src/client/effects/phone-chrome.ts` | 2 | 0 | 0 |
 | `src/client/effects/sidebar-swipe.ts` | 2 | 1 | 0 |
 | `src/client/core/css-rules.ts` | 1 | 2 | 3 |
-| `src/client/effects/stats-line.ts` | 1 | 9 | 0 |
+| `src/client/effects/stats-line.ts` | 1 | 8 | 0 |
 | `src/client/debug.ts` | 0 | 5 | 0 |
 | `src/client/effects/aionui-compat.ts` | 0 | 8 | 0 |
 | `src/client/effects/chat-jump.ts` | 0 | 1 | 0 |
@@ -84,6 +84,6 @@
 | `src/client/effects/workspace-chip-toggle.ts` | 0 | 1 | 0 |
 | `src/client/platform/composer-anchor.ts` | 0 | 1 | 0 |
 | `src/client/platform/frame.ts` | 0 | 1 | 0 |
-| **合计** | **1056** | **881** | **388** |
+| **合计** | **1056** | **880** | **388** |
 
 <!-- END:inventory -->

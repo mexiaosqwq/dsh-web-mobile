@@ -482,15 +482,7 @@ export function createStatsLineTask(): ReconcilerTask {
     // still skipped by the containment test below.
     const stack = document.querySelector('[class*="_composerStack"]')
     if (stack === null) return
-    // 候选集分两档，**先旧代后新代**：0.1.5–0.2.0 的统计条是 `bOPqQW_root`，`_root` 档命中，
-    // 标记落在统计条自身（历代验收过的几何）。0.2.1 把 StatsPills 拆成 activity/usage 两个
-    // slot 条目，渲染进同一个 slot 包装（`[data-slot]`，无 class），composerStack 内再没有共同
-    // 的 `_root`——只认 `_root` 时四个候选（输入卡 / Full access / 模型名 / 环）全被下面的判据
-    // 筛掉，标记永远打不上，整条 stats 与环的 CSS 集体哑火。
-    // 两档分开查而不是合成一条选择器：`querySelectorAll` 按文档序返回，而 slot 包装在旧代里是
-    // 统计条的**祖先**，合成一条会让标记从 `bOPqQW_root` 挪到外层包装，改掉旧代几何。
-    for (const selector of ['[class*="_root"]', '[data-slot]']) {
-      for (const root of stack.querySelectorAll(selector)) {
+    for (const root of stack.querySelectorAll('[data-slot]')) {
         // The status row lives inside the composer stack. The query is already
         // scoped to the stack, so every candidate is inside it by construction —
         // message-area blocks that mention turns/steps never enter this loop. (A
@@ -523,7 +515,6 @@ export function createStatsLineTask(): ReconcilerTask {
         moveRing(root)
         return
       }
-    }
   }
   // Scope decision: TPS readout updates are text mutations in the composer
   // stack, in BOTH shapes -- React rebuilding the readout node (childList, the
