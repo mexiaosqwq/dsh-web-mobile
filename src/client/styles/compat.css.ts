@@ -1241,18 +1241,19 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     pointer-events: none;
   }
 
-  /* ---------- Markdown 表格：手机档（≤767px）不再被压成「一字一行」 ----------
+  /* ---------- Markdown 表格：移动全档（≤1023px）不再被压成「一字一行」 ----------
      2026-10-06 真机报障：6 列宽表在 390px 上被 table-layout:auto 压到每列
      1~2 字宽，表头竖排成一列单字，完全不可读。宿主 chat 包（ui-chat）只给
      表格外面套了 .md-table-wide —— 用容器查询单位做「出血加宽」
      （--dsh-table-lead / --dsh-table-spare），**整包没有任何 th/td/table
      规则**（已 grep 确认，唯一命中在 settings-subagent 的 depthTable，与本页
      无关），所以列宽完全由内容最小宽度决定，没有下限也没有滚动容器。
-     这里补齐手机档的两件事：给单元格一个最小宽度下限 + 让包裹层横向滚动。
+     这里补齐两件事：给单元格一个最小宽度下限 + 让包裹层横向滚动。
      th 允许 nowrap（表头本来就短、竖排最难看），td 只设下限、长句仍可换行，
      不会把表格撑到无法阅读的宽度。
-     平板（768–1023）与桌面不动 —— 店主明确「平板不用」（对齐上游 768px
-     分档边界，与 layout.css.ts 的手机档写法一致）。 */
+     覆盖移动全档（≤1023px + pointer: coarse）：issue #309 实测 834×1194 平板档
+     命中移动壳却拿不到原来卡在 ≤767px 门内的表格规则 —— 宽表被压窄、表头竖排、
+     带 hover 主指针的触屏设备失去手指横滑。桌面（≥1024 / pointer: fine）不命中。 */
   /* @patch
      id: ofm-mobile-cost-ceiling
      for: dsh-our-free-model 2.0.0 的 ofm_ 私有类名（毛玻璃表面 + 极光层 + 装饰动画）
@@ -1304,22 +1305,20 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     backdrop-filter: none !important;
   }
 
-  @media (max-width: 767px) and (pointer: coarse) {
-    [data-mobile-nav="frame"] .md-table-wide {
-      overflow-x: auto !important;
-      -webkit-overflow-scrolling: touch;
-    }
-    [data-mobile-nav="frame"] .md-table-wide > table {
-      width: auto !important;
-      min-width: 100% !important;
-    }
-    [data-mobile-nav="frame"] .md-table-wide > table th {
-      white-space: nowrap !important;
-    }
-    [data-mobile-nav="frame"] .md-table-wide > table th,
-    [data-mobile-nav="frame"] .md-table-wide > table td {
-      min-width: 4.5em !important;
-    }
+  [data-mobile-nav="frame"] .md-table-wide {
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  [data-mobile-nav="frame"] .md-table-wide > table {
+    width: auto !important;
+    min-width: 100% !important;
+  }
+  [data-mobile-nav="frame"] .md-table-wide > table th {
+    white-space: nowrap !important;
+  }
+  [data-mobile-nav="frame"] .md-table-wide > table th,
+  [data-mobile-nav="frame"] .md-table-wide > table td {
+    min-width: 4.5em !important;
   }
 
   /* @patch
