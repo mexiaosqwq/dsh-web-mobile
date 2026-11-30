@@ -3,8 +3,8 @@
 // one shared drawer toggle every non-gesture closer routes through. The bodies
 // below are a pure move - do not reflow or reword them.
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-import { installMobileEffect } from '../platform/breakpoints.ts'
-import { getDrawer, getFrame } from '../platform/frame.ts'
+import { installMobileEffect, PHONE_DRAWER_QUERY } from '../platform/breakpoints.ts'
+import { foreignModalOpen, getDrawer, getFrame, getRightDrawer } from '../platform/frame.ts'
 import { drawerOpening, openDrawerAfterKeyboard } from '../platform/drawer-open.ts'
 import { consumeIfGestured, isStrokeLocked } from './gesture-guard.ts'
 import { isTapWithinSlop } from './session-row-fiber.ts'
@@ -90,9 +90,21 @@ export function installOverlayInteractions(ctx: ClientContext): void {
       const frame = getFrame()
       return frame !== null && !frame.hasAttribute('data-sidebar-collapsed')
     }
+    // D (2026-11-29): host 0.2.2 renders the drawer ITSELF as aria-modal, so a
+    // bare `[aria-modal=true]` probe always finds a dialog while the drawer is
+    // open and Escape (below) and the row-tap guard silently yielded to our own
+    // drawer. foreignModalOpen() excludes the drawer's own dialog. For Escape
+    // also yield to a body-portal role=dialog WITHOUT aria-modal (ContextMeter
+    // breakdown panel: createPortal(document.body) + its own document Escape
+    // handler) — otherwise one Esc closes both the panel and the drawer. That
+    // panel is the only such dialog in the supported host bundles; the plugin's
+    // own delete card carries aria-modal and is excluded by :not(...).
+    const escapeShouldYield = (): boolean =>
+      foreignModalOpen()
+      || document.querySelector('body > [role="dialog"]:not([aria-modal="true"])') !== null
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
-      if (document.querySelector('[aria-modal="true"]') !== null) return
+      if (escapeShouldYield()) return
       if (drawerOpen()) toggleSidebar()
     }
     // Capture phase: run before the shell or a plugin processes the click,
@@ -104,7 +116,11 @@ export function installOverlayInteractions(ctx: ClientContext): void {
     // onDrawerPointerDown arms long-press through this base, and starving that
     // arming would make the host's ⋯ row menu unreachable (#82).
     const isDrawerNavTarget = (target: EventTarget | null): boolean => {
-      if (document.querySelector('[aria-modal="true"]') !== null) return false
+      // D: the drawer's own aria-modal must not suppress its own row-tap close;
+      // only a genuinely foreign dialog owns the screen. The body-portal
+      // role=dialog case is Escape-only (that panel has its own Escape, not a
+      // row-tap conflict), so foreignModalOpen() is the right predicate here.
+      if (foreignModalOpen()) return false
       if (!drawerOpen()) return false
       if (!(target instanceof Element)) return false
       const drawer = drawerRoot()
@@ -218,7 +234,13 @@ export function installOverlayInteractions(ctx: ClientContext): void {
       // (its own dismiss path), so that listener never sees the tap. Decide
       // here instead — before both the shim and the element handler.
       if (target instanceof Element && target.closest('[data-mobile-nav="hit"]') !== null) {
+        if (foreignModalOpen()) return
         if (drawerOpen()) toggleSidebar()
+        else if (window.matchMedia(PHONE_DRAWER_QUERY).matches) {
+          event.preventDefault()
+          event.stopPropagation()
+          getRightDrawer()?.querySelector<HTMLElement>('[data-sidebar-right-toggle]')?.click()
+        }
         return
       }
       // DSHA detail=0 follows the host's keyboard/programmatic open path.

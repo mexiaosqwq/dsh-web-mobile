@@ -1,8 +1,9 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-import { foreignModalOpen, getDrawer, getFrame } from '../platform/frame.ts'
-import { installMobileEffect } from '../platform/breakpoints.ts'
+import { foreignModalOpen, getDrawer, getFrame, getRightDrawer } from '../platform/frame.ts'
+import { installMobileEffect, PHONE_DRAWER_FRACTION, PHONE_DRAWER_QUERY } from '../platform/breakpoints.ts'
 import { drawerOpening, releaseTextFocus } from '../platform/drawer-open.ts'
 import { markGestureConsumed, consumeIfGestured, markStrokeLocked, clearStrokeLocked } from './gesture-guard.ts'
+import { beginPhoneDrawerFollow, drawerProgress, finishPhoneDrawerClose, holdPhoneDrawerClosed } from './drawer-motion.ts'
 import { fadeDimOut } from './drawer-layer.ts'
 import { gesturesEnabled } from './gesture-toggle.ts'
 
@@ -178,7 +179,7 @@ let consumedEl: Element | null = null
  * constraint). followDrawer stays bound for the whole stroke so a
  * released-then-re-engaged stroke (direction wobble) reuses the cache. */
 let followDrawer: HTMLElement | null = null
-let followEngaged = false
+let followEngaged: boolean | ReturnType<typeof beginPhoneDrawerFollow> = false
 let strokeClosedTx = 0
 let strokeRtl = false
 /** True while an OPEN stroke has early-committed the host state (the drawer
@@ -512,7 +513,7 @@ function drawerOpen(): boolean {
  * the explorer fallback applies.
  */
 export function filesPanelOpen(): boolean {
-  const panel = document.querySelector('[data-sidebar-right-panel]')
+  const panel = getRightDrawer()
   return panel !== null && panel.hasAttribute('data-sidebar-right-open')
 }
 
@@ -668,8 +669,8 @@ const FLOATING_WIDGET_MAX_PX = 200
  * data-mobile-nav-dragging mark, a named branch like the pet one, or the cap.
  */
 export function findFloatingWidget(target: Element): Element | null {
-  const pet = target.closest('.dsh-pet-root')
-  if (pet !== null) return pet
+  const widget = target.closest('.dsh-pet-root') ?? target.closest('[data-dockkit-host="float"]')
+  if (widget !== null) return widget
   if (target.closest('[data-mobile-nav="frame"]') !== null) return null
   let el: Element | null = target
   while (el !== null) {
@@ -787,10 +788,12 @@ function armOpenFollow(ctx: ClientContext): void {
     return
   }
   followDrawer = drawer
-  followEngaged = true
-  drawer.style.setProperty('transition', 'none', 'important')
-  const pinned = followOpenTransform(0.0001, strokeRtl)
-  drawer.style.setProperty('transform', pinned ?? `translateX(-${CLOSED_SLOT_PCT}%)`, 'important')
+  if (typeof followEngaged !== 'object') {
+    followEngaged = true
+    drawer.style.setProperty('transition', 'none', 'important')
+    const pinned = followOpenTransform(0.0001, strokeRtl)
+    drawer.style.setProperty('transform', pinned ?? `translateX(-${CLOSED_SLOT_PCT}%)`, 'important')
+  }
   // Split the mount cost (2026-08-29, user report 「滑动不会立刻生效，而是卡
   // 那么零点几秒」): the toggle below synchronously mounts the 389-node
   // drawer subtree, and reconcile + style + layout + paint all land in ONE
@@ -818,36 +821,43 @@ function armOpenFollow(ctx: ClientContext): void {
   })
 }
 
-/**
- * Paint this move sample's follow position. Null mapping (legacy direction
- * or pulled back past the stroke origin) releases the inline styles so the
- * host transition is live again — the drawer springs to wherever the host
- * state puts it and the classification still owns the release. Re-engaging
- * after a null sample rewrites both inline properties, which also
- * self-heals anything that restored them mid-stroke (React re-render).
- *
- * Both properties MUST be written with `important` priority. The open state
- * is styled by our own `transform: none !important` (layout.css.ts — the
- * containing-block rule for the settings overlay), which outranks a plain
- * inline declaration: a normal `style.transform = ...` leaves the computed
- * transform at `none` and the drawer never moves. That is exactly how the
- * first follow implementation shipped invisible while every inline-string
- * assertion passed (2026-08-29) — assert COMPUTED transform, never
- * `element.style.transform`.
- */
+function followPhoneDrawer(frame: HTMLElement, progress: number, side: 1 | -1): void {
+  if (typeof followEngaged !== 'object' || followEngaged.frame !== frame) {
+    if (typeof followEngaged === 'object') followEngaged.release()
+    followEngaged = beginPhoneDrawerFollow(frame, side, strokeRtl)
+  }
+  followEngaged.move(progress)
+}
+
+/** Paint the locked stroke. On phones the same progress moves all surfaces;
+ * wider touch layouts retain the legacy standalone sidebar follow. */
 function applyFollow(ctx: ClientContext, dx: number, dy: number): void {
-  if (!tracking || strokeMode !== 'drawer') return
+  if (!tracking) return
+  const travel = strokeRtl ? -dx : dx
+  const phone = window.matchMedia(PHONE_DRAWER_QUERY).matches ? getFrame() : null
+  const width = window.innerWidth * PHONE_DRAWER_FRACTION
+  if (phone === null && typeof followEngaged === 'object') releaseFollowStyles()
+  if (strokeMode === 'files') {
+    if (phone !== null && !lockDrawerOpen && followDrawer !== null) {
+      followPhoneDrawer(phone, drawerProgress(width, travel, lockFilesOpen ? -1 : 0, -1), -1)
+    }
+    return
+  }
   if (!lockDrawerOpen) {
     // OPEN direction: arm past the twitch threshold, then follow with the
     // percentage baseline (the element's width changes across the mount).
-    const travel = strokeRtl ? -dx : dx
     if (!openFollowArmed) {
       // Dominance, not just distance (issue #297): arming flips the host
       // state on the spot, so a scroll flick whose first 8px happened to be
       // horizontal-dominant popped the drawer out and then animated it back.
       if (!openArmReady(travel, dy)) return
+      if (phone !== null) followPhoneDrawer(phone, 0, 1)
       armOpenFollow(ctx)
       if (!openFollowArmed) return
+    }
+    if (phone !== null) {
+      followPhoneDrawer(phone, drawerProgress(width, travel, 0, 1), 1)
+      return
     }
     const value = followOpenTransform(dx, strokeRtl)
     if (value === null) {
@@ -865,6 +875,10 @@ function applyFollow(ctx: ClientContext, dx: number, dy: number): void {
     return
   }
   if (followDrawer === null) return
+  if (phone !== null) {
+    followPhoneDrawer(phone, drawerProgress(width, travel, 1, 1), 1)
+    return
+  }
   const tx = followTranslate(strokeClosedTx, dx, strokeRtl, lockDrawerOpen)
   if (tx === null) {
     // Pulled back past the origin. Hold the drawer at rest instead of
@@ -890,9 +904,11 @@ function applyFollow(ctx: ClientContext, dx: number, dy: number): void {
  * same-task retarget below overrides the initial leg before any paint).
  */
 function releaseFollowStyles(): void {
+  if (typeof followEngaged === 'object') followEngaged.release()
   const el = followDrawer
-  if (!followEngaged || el === null) return
+  const engaged = followEngaged
   followEngaged = false
+  if (!engaged || el === null) return
   el.style.removeProperty('transition')
   el.style.removeProperty('transform')
 }
@@ -911,52 +927,39 @@ function clearStaleFollowStyles(): void {
   el?.style.removeProperty('transform')
 }
 
-/** A close commit that is still animating to the closed slot before the host
- * state flips. The flip MUST wait: the sidebar column renders two mutually
- * exclusive subtrees (280px drawer when open, 206px nav rail when closed),
- * and React swaps them some ~200ms after the marker flips — measured
- * mid-animation at t≈200ms of a 280ms transition (width 280→206, tx jumped
- * -207.6→-181.9 as -110% re-resolved against the narrower rail). Flipping
- * first therefore replaces the drawer's content and retargets its transition
- * IN FLIGHT — user report 「最后抽屉样式突然消失,不是自然的动画收起」.
- * Late commit: animate the inline transform to the slot, flip only when the
- * drawer is already off-screen, then drop the inline pair. */
-let pendingCommit: { el: HTMLElement; ctx: ClientContext; timer: number; target: string } | null = null
+/** Keep the drawer mounted through its exit and pinned through React's close commit. */
+let pendingCommit: { el: HTMLElement; ctx: ClientContext; timer: number; target: string; dispose?: (() => void) | undefined } | null = null
 
 function finishPendingCommit(): void {
   const pending = pendingCommit
-  if (pending === null) return
-  pendingCommit = null
+  if (pending === null || pending.timer === -1) return
   window.clearTimeout(pending.timer)
-  // The element may already be unmounted (React swaps the subtree at the
-  // flip); stripping inline from a detached node is a harmless no-op.
-  pending.el.style.removeProperty('transition')
-  pending.el.style.removeProperty('transform')
-  // If the host already closed while our animation ran (e.g. a genuine
-  // backdrop tap inside the 280ms window), the flip already happened and a
-  // blind toggle would RE-OPEN the drawer — skip it.
-  const frame = getFrame()
-  if (frame !== null && !frame.hasAttribute('data-sidebar-collapsed')) {
+  pending.timer = -1
+  const release = (): void => {
+    if (pendingCommit === pending) pendingCommit = null
+    pending.el.style.removeProperty('transition')
+    pending.el.style.removeProperty('transform')
+  }
+  const frame = pending.el.parentElement
+  if (frame !== null && frame === getFrame() && !frame.hasAttribute('data-sidebar-collapsed')) {
     pending.ctx.layout.toggleSidebar()
   }
+  if (frame !== null) pending.dispose = finishPhoneDrawerClose(frame, release)
+  else release()
 }
 
 /** Animate `el` to `targetTx` with our own transition, flip the host when it
  * lands. A repeat of the SAME intent inside the window is claimed by the
  * in-flight commit (no-op); a different intent settles it first. */
 function commitWithAnimation(ctx: ClientContext, el: HTMLElement, targetTx: string): void {
-  // Same target, same element = the drawer is already leaving that way. Let the
-  // first commit land: force-settling here would flip the host state NOW and
-  // then animate an already-closed drawer (Escape twice inside the 320ms window
-  // used to toggle the host twice — the "晚提交" contract broken by us).
   const inFlight = pendingCommit
-  if (inFlight !== null && inFlight.el === el && inFlight.target === targetTx) return
+  if (inFlight?.el === el && (inFlight.target === targetTx || inFlight.timer === -1)) return
   finishPendingCommit()
-  // prefers-reduced-motion: degrade the animation instead of adding one. This
-  // cannot be left to CSS — the transition written below is inline
-  // `!important`, which the stylesheet's reduce block cannot override, and the
-  // gesture-close path reaches here without a reduce check (issue #86). Land
-  // the exact same guarded commit, just without the animation beat.
+  pendingCommit?.dispose?.()
+  if (typeof followEngaged === 'object') followEngaged.release()
+  const frame = el.parentElement
+  if (frame !== null) holdPhoneDrawerClosed(frame)
+  // Inline transitions outrank the stylesheet's reduced-motion rule.
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     fadeDimOut()
     cooldownUntil = performance.now() + COOLDOWN_MS
@@ -964,7 +967,10 @@ function commitWithAnimation(ctx: ClientContext, el: HTMLElement, targetTx: stri
     finishPendingCommit()
     return
   }
-  el.style.setProperty('transition', `transform ${COMMIT_ANIM_MS}ms ease-in-out`, 'important')
+  const motion = window.matchMedia(PHONE_DRAWER_QUERY).matches
+    ? 'var(--mobile-drawer-motion)'
+    : `${COMMIT_ANIM_MS}ms ease-in-out`
+  el.style.setProperty('transition', `transform ${motion}`, 'important')
   // Flush the before-change style ONLY when an inline transform is already
   // present — that is the case this flush exists for: a finger-follow wrote the
   // current position in this same frame, and the transition has to start from it
@@ -995,7 +1001,6 @@ function commitWithAnimation(ctx: ClientContext, el: HTMLElement, targetTx: stri
 function commitFollowClose(ctx: ClientContext): void {
   const el = followDrawer
   followDrawer = null
-  followEngaged = false
   if (el === null) {
     // No follow binding (defensive): fall back to the immediate flip.
     releaseFollowStyles()
@@ -1003,10 +1008,10 @@ function commitFollowClose(ctx: ClientContext): void {
     cooldownUntil = performance.now() + COOLDOWN_MS
     return
   }
-  const target = strokeRtl
-    ? `translateX(${CLOSED_SLOT_PCT}%)`
-    : `translateX(-${CLOSED_SLOT_PCT}%)`
+  const slot = window.matchMedia(PHONE_DRAWER_QUERY).matches ? 100 : CLOSED_SLOT_PCT
+  const target = `translateX(${strokeRtl ? slot : -slot}%)`
   commitWithAnimation(ctx, el, target)
+  followEngaged = false
 }
 
 /** Animate an OPEN drawer into its closed slot and flip the host state once it
@@ -1026,9 +1031,8 @@ export function closeDrawerAnimated(ctx: ClientContext): boolean {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false
   const drawer = findDrawer()
   if (drawer === null) return false
-  const target = frameRtl()
-    ? `translateX(${CLOSED_SLOT_PCT}%)`
-    : `translateX(-${CLOSED_SLOT_PCT}%)`
+  const slot = window.matchMedia(PHONE_DRAWER_QUERY).matches ? 100 : CLOSED_SLOT_PCT
+  const target = `translateX(${frameRtl() ? slot : -slot}%)`
   commitWithAnimation(ctx, drawer, target)
   return true
 }
@@ -1042,7 +1046,10 @@ function abortStroke(ctx: ClientContext | null, immediate = false): void {
     // A terminal commit is animating: this stroke already ended. Only a
     // teardown (dispose) must settle it synchronously; otherwise let the
     // timer land the flip.
-    if (immediate) finishPendingCommit()
+    if (immediate) {
+      finishPendingCommit()
+      pendingCommit?.dispose?.()
+    }
     return
   }
   const wasArmed = openFollowArmed
@@ -1072,7 +1079,7 @@ function beginStroke(event: PointerEvent): boolean {
   // Clicking the FAB / header toggle still opens the drawer: those paths do
   // not go through beginStroke (issue #297).
   if (!gesturesEnabled()) return false
-  if (onCooldown()) return false
+  if (pendingCommit !== null || onCooldown()) return false
   if (modalOpen()) return false
   if (takeoverActive()) return false
   // A live text selection owns the stroke (a selection-handle drag is
@@ -1175,12 +1182,11 @@ function tryLock(event: PointerEvent, rtl: boolean): boolean {
   }
   if (strokeMode === 'files') {
     lockFilesOpen = filesPanelOpen()
-    // An OPEN drawer shares this stroke (the right-edge rightward close):
-    // bind the drawer's close follow so the commit animates exactly like
-    // today's right-zone close. applyFollow stays mode-guarded, so no follow
-    // ever paints for files strokes — the LEFTWARD narrowing stroke gets no
-    // painting either, which is the point (it must not drag the drawer).
     if (lockDrawerOpen) startFollow()
+    else {
+      strokeRtl = rtl
+      followDrawer = getRightDrawer()
+    }
     markStrokeLocked()
     return true
   }
@@ -1202,24 +1208,7 @@ function pushSample(event: PointerEvent): void {
   if (i > 0) samples = samples.slice(i)
 }
 
-/**
- * Release the stroke: classify, then either commit or spring back.
- *
- * B 档 ordering is load-bearing: the verdict is computed FIRST (the follow
- * position IS dx, so classifySwipe decides complete-vs-revert exactly as in
- * A 档), then the inline follow styles are dropped — restoring the host
- * transition and clearing the transform starts an animation toward the
- * drawer's CURRENT host state — and only then does the commit flip the host
- * state, retargeting that transition within the SAME task. No paint happens
- * between the two, so the user sees one continuous motion from the finger
- * position into the final state; a reverted stroke simply animates home.
- *
- * An ARMED OPEN follow inverts the commit: the host state was already
- * flipped at arm time, so a positive verdict must NOT toggle again (that
- * would close the drawer the user just pulled out) and a negative verdict
- * must toggle BACK. Either way the inline release comes first, so the host
- * transition animates from the finger position to whichever state wins.
- */
+/** Classify once from the original host state, then settle from the finger pose. */
 function endStroke(
   ctx: ClientContext,
   event: PointerEvent,
@@ -1237,6 +1226,8 @@ function endStroke(
   // to the drawer classifier and every files commit turned into 'none'.
   const filesMode = strokeMode === 'files'
   const filesOpenAtLock = lockFilesOpen
+  const rightChanged = filesMode && !lockDrawerOpen &&
+    (followDrawer !== getRightDrawer() || filesOpenAtLock !== filesPanelOpen())
   // Velocity must be computed before reset() clears the samples.
   const vel = slidingVelocity(samples, VELOCITY_WINDOW_MS, event.timeStamp)
   // Distance is measured from the stroke START (not the axis-lock point):
@@ -1262,7 +1253,7 @@ function endStroke(
   // drawer when the stroke began (lockDrawerOpen), which is what the stored
   // flag holds — never re-read drawerOpen() here.
   const verdict =
-    modal || (!armedOpen && onCooldown())
+    modal || rightChanged || (!armedOpen && onCooldown())
       ? ('none' as const)
       : filesMode
         ? classifyFilesSwipe(
@@ -1328,6 +1319,7 @@ function endStroke(
     // (issue #297 「关闭侧边栏时会卡在半空导致页面无法使用」).
     if (verdict === 'close') commitFollowClose(ctx)
     else releaseFollowStyles()
+    if (verdict === 'files') filesToggleFn()
     return
   }
   if (verdict === 'close') {

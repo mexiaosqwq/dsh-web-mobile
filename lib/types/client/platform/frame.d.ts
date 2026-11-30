@@ -13,6 +13,7 @@ export declare function getFrame(): HTMLElement | null;
  * fallback for pre-0.2.2 hosts was removed with the host floor.
  */
 export declare function getDrawer(): HTMLElement | null;
+export declare function getRightDrawer(): HTMLElement | null;
 /**
  * Whether a dialog that the drawer itself does NOT contain owns the screen.
  *

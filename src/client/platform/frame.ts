@@ -53,6 +53,10 @@ export function getDrawer(): HTMLElement | null {
   return column instanceof HTMLElement ? column : null
 }
 
+export function getRightDrawer(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-sidebar-right-panel]:not([hidden], [hidden] *)')
+}
+
 /**
  * Whether a dialog that the drawer itself does NOT contain owns the screen.
  *

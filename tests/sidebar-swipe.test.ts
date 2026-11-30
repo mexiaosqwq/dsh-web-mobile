@@ -26,6 +26,79 @@ import {
   isStrokeLocked,
 } from '../src/client/effects/gesture-guard.ts'
 import { foreignModalOpen } from '../src/client/platform/frame.ts'
+import { drawerProgress, beginPhoneDrawerFollow } from '../src/client/effects/drawer-motion.ts'
+
+test('push drawers follow displacement in both directions and reverse from their open seat', () => {
+  assert.equal(drawerProgress(300, 75, 0, 1), 0.25)
+  assert.equal(drawerProgress(300, -75, 0, -1), -0.25)
+  assert.equal(drawerProgress(300, -90, 1, 1), 0.7)
+  assert.equal(drawerProgress(300, 90, -1, -1), -0.7)
+  assert.equal(drawerProgress(300, -20, 0, 1), 0)
+  assert.equal(drawerProgress(300, 400, 0, 1), 1)
+})
+
+// B (2026-11-29): 8c317ed moved border-radius to a CSS state SNAP (drag=0,
+// open=20px) because an animated radius cannot be composited — it repaints the
+// whole conversation card (~2101 nodes) every frame. drawer-motion.ts still
+// wrote an inline radius per move, overriding the snap and cancelling that win.
+// The follow contract is now: write transform only; CSS owns border-radius.
+// Fixture note: beginPhoneDrawerFollow(side=1) resolves the drawer via
+// getDrawer() -> getFrame() -> document.querySelector, so stub document +
+// HTMLElement. The frame is isConnected:false so getFrame never caches it and
+// later tests (foreignModalOpen block) keep their own document (no bleed).
+test('phone drawer follow writes transform but never an inline border-radius', () => {
+  const g = globalThis as { document?: unknown; HTMLElement?: unknown }
+  const prevDoc = g.document
+  const prevEl = g.HTMLElement
+  class StubElement {}
+  g.HTMLElement = StubElement
+  const style = {
+    values: new Map<string, string>(),
+    setProperty(key: string, value: string) { this.values.set(key, value) },
+    removeProperty(key: string) { this.values.delete(key) },
+  }
+  Object.defineProperty(style, 'transform', {
+    get() { return this.values.get('transform') ?? '' },
+    set(v: string) { this.values.set('transform', v) },
+  })
+  let radiusWrites = 0
+  let radiusRemovals = 0
+  Object.defineProperty(style, 'borderRadius', {
+    get() { return this.values.get('border-radius') ?? '' },
+    set() { radiusWrites += 1 },
+  })
+  const originalRemove = style.removeProperty.bind(style)
+  style.removeProperty = (key: string) => {
+    if (key === 'border-radius') radiusRemovals += 1
+    originalRemove(key)
+  }
+  const center = { style, dataset: {} as Record<string, string> }
+  const frame = {
+    isConnected: false,
+    style,
+    dataset: {} as Record<string, string>,
+    getAttribute: () => null,
+    querySelector: (selector: string) => selector.includes('_centerCol') ? center : null,
+    getBoundingClientRect: () => ({ x: 0 }),
+  }
+  g.document = {
+    querySelector: (selector: string) =>
+      selector.includes('data-mobile-nav="frame"') ? frame : null,
+  }
+  try {
+    const follow = beginPhoneDrawerFollow(frame as never, 1, false)
+    follow.move(0.5)
+    // Anti-vacuous guard: the follow body really ran, so radiusWrites===0
+    // cannot be a "function never reached here" false green.
+    assert.match(style.transform, /translateX/)
+    follow.release()
+    assert.equal(radiusWrites, 0, 'no per-frame inline radius; CSS snap owns it')
+    assert.equal(radiusRemovals, 0, 'release must not remove an inline radius it never wrote')
+  } finally {
+    g.document = prevDoc
+    g.HTMLElement = prevEl
+  }
+})
 
 const BASE: SwipeThresholds = {
   openDistanceRatio: 0.16,
@@ -712,7 +785,7 @@ test('a repeat close inside the commit window is claimed, not force-settled', ()
   const settle = body.indexOf('finishPendingCommit()')
   assert.ok(claim > -1, 'must recognise a same-intent in-flight commit')
   assert.ok(settle > -1 && claim < settle, 'the claim has to run before any force-settle')
-  assert.match(src, /pendingCommit: \{ el: HTMLElement; ctx: ClientContext; timer: number; target: string \} \| null/)
+  assert.match(src, /pendingCommit: \{ el: HTMLElement; ctx: ClientContext; timer: number; target: string[; }]/)
   // Word boundary, not prefix: without it a branch rewritten to `targetTx2`
   // still counted and the assertion kept its 2.
   assert.equal((src.match(/\btarget: targetTx\b/g) ?? []).length, 2, 'both commit branches must record their target')

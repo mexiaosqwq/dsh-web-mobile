@@ -6,9 +6,12 @@ import { MOBILE_CSS } from './styles/index.ts'
 
 import { installFrameController, installPhoneChrome } from './effects/phone-chrome.ts'
 import { installReconciler, registerReconcileTasks } from './effects/reconciler-adapter.ts'
+import { installRightDrawerMarker } from './effects/right-drawer-marker.ts'
+import { installDrawerOpenMarker } from './effects/drawer-open-marker.ts'
 import { installSelectionChromeYield } from './effects/selection-chrome.ts'
 import { installOverlayInteractions, toggleDrawer } from './effects/drawer-close.ts'
 import { installSidebarSwipe } from './effects/sidebar-swipe.ts'
+import { installDrawerPrewarm } from './effects/drawer-prewarm.ts'
 import { installSubagentChipTouch } from './effects/subagent-chip-touch.ts'
 import { installSessionMenuDelete } from './effects/session-menu.ts'
 import { installComposerKeyboardGuard } from './effects/composer-keyboard-guard.ts'
@@ -198,6 +201,18 @@ export function apply(ctx: ClientContext): void {
     }
   }, 'dsh-web-mobile: reconciler infrastructure')
 
+  // Right drawer push: the phone poses used to key on whole-tree relational
+  // selectors over the host's right panel. This mirrors the same signal onto a
+  // frame marker (see effects/right-drawer-marker.ts), so CSS matches a local
+  // attribute instead of walking the conversation tree on every flip.
+  installRightDrawerMarker(ctx)
+
+  // Left drawer open state: mirror the frame's collapsed flag onto a direct
+  // body attribute so the four z-band gates match in constant time instead of
+  // walking the whole conversation tree via `body:has(...)` on every flip
+  // (see effects/drawer-open-marker.ts).
+  installDrawerOpenMarker(ctx)
+
   // Selection handle drag: while a conversation selection is live the header drops
   // out of the hit test, so the native extent stays local instead of snapping to the
   // flow's first item and revealing it (teleporting to the top of the session).
@@ -224,6 +239,11 @@ export function apply(ctx: ClientContext): void {
   // on top — the panel or the drawer); a leftward stroke never collapses
   // anything.
   installSidebarSwipe(ctx, openFilesPanel)
+
+  // Idle prewarm: one invisible open→close per drawer during the first idle
+  // window, so the first REAL open is warm instead of a ~1s main-thread mount.
+  // Same host entry points as a real open (toggleSidebar / openFilesPanel).
+  installDrawerPrewarm(ctx, openFilesPanel)
 
   // Lineage-count chip: reliable open/close on touch pointers (upstream is
   // hover-timer driven and has no onClick on the count variant).

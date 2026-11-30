@@ -668,7 +668,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
    左缘起算会越过 min(88vw,280px) 的抽屉右缘。把菜单钉在抽屉内：左缘 8px、
    宽度跟着抽屉算，右侧留 8px。 */
 @media (max-width: 1023px) and (pointer: coarse) {
-  body:has([data-mobile-nav="frame"]:not([data-sidebar-collapsed])) [class*="moreMenu"] {
+  body[data-mobile-nav-drawer-open] [class*="moreMenu"] {
     left: 8px !important;
     right: auto !important;
     max-width: calc(min(88vw, 280px) - 16px) !important;

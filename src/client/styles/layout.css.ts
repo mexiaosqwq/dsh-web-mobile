@@ -308,7 +308,19 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      at 390px. The gesture layer never depended on this rule - it writes an
      inline transform !important - so only the CSS-driven click paths regressed. */
   [data-mobile-nav="frame"][data-sidebar-collapsed] > [class*="_sidebarCol"] {
-    width: min(88vw, 280px) !important;
+    /* Width must stay IDENTICAL to the open state (var(--mobile-drawer-width),
+       i.e. 80vw on phones). This block used to pin the closed column to
+       min(88vw, 280px), which is 280px at a 390px viewport while the open state
+       is 312px — so the close commit slid the column out to translateX(-100%)
+       of 312 (= -312px), then the host commit dropped the inline transform and
+       the stylesheet's 280px width re-resolved the same percentage to -280px.
+       That 32px second step is the owner's 「收回会有一刻停在这里之后才能完全
+      收回」/「停的位置正好是我手最后放开的地方」report. Width no longer changes
+       with the open state, so the slot is one fixed number in both states and
+       only transform animates.
+       -110% keeps the bleed margin the 768–1023 tablet branch has no
+       visibility:hidden to cover. */
+    width: var(--mobile-drawer-width, min(88vw, 280px)) !important;
     transform: translateX(-110%) !important;
   }
 
@@ -421,6 +433,188 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     [data-sidebar-right-panel] span:has(> [data-dockkit-split-button]),
     [data-sidebar-right-panel] [data-sidebar-right-mode="push"] {
       display: none !important;
+    }
+  }
+
+  /* Keep the query and width in sync with platform/breakpoints.ts. */
+  @media (width < 768px) and (pointer: coarse) {
+    [data-mobile-nav="frame"] {
+      --mobile-drawer-width: 80vw;
+      --mobile-drawer-duration: .28s;
+      --mobile-drawer-side: 1;
+      --mobile-drawer-motion: var(--mobile-drawer-duration) var(--ds-ease-in-out, ease-in-out);
+      /* Visual hierarchy (spec 2026-11-28 visual-hierarchy-design): the black
+         scrim that used to press the whole main session dark is replaced by a
+         light veil so the session reads as faded, not blacked out. The veil
+         rides the existing frame ::after (base.css.ts) — restyling that mask's
+         own background is the ONLY lever allowed here: giving the conversation
+         subtree, or any of its ancestors, an opacity is what repainted the whole
+         tree and produced the dropped frames the spec forbids revisiting. */
+      --mobile-drawer-veil: rgba(255, 255, 255, .62);
+      --mobile-drawer-cast: rgba(15, 23, 42, .26);
+      overflow: clip;
+    }
+    /* Dark theme: a white veil over a dark conversation reads as glare, not
+       depth, so the veil flips to a dark translucent one of the same job. */
+    body[data-ds-dark-theme] [data-mobile-nav="frame"] {
+      --mobile-drawer-veil: rgba(12, 12, 14, .58);
+      --mobile-drawer-cast: rgba(0, 0, 0, .5);
+    }
+    /* Only the moving surfaces and veil change with the open state. Keeping
+       their poses out of inherited frame variables leaves the conversation
+       descendants outside that part of the style update. The veil follows
+       the committed left drawer, and fades before the late close commit.
+       The closing arm keeps the veil background for the whole fade: the close
+       pre-fade clears the dim marker BEFORE the slide lands, so without it the
+       ::after falls back to the black scrim in base.css.ts and the still-opaque
+       mask hard-cuts white -> black on the first frame of every phone close
+       (background is not transitionable). opacity stays 0 on both arms — the
+       closing state never wants a raised mask. */
+    html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]::after,
+    html [data-mobile-nav="frame"][data-mobile-drawer-closing]::after {
+      background: var(--mobile-drawer-veil);
+      opacity: 0;
+    }
+    html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]:where(:not([data-sidebar-collapsed], [data-mobile-drawer-closing]))::after {
+      opacity: 1;
+    }
+    [data-mobile-nav="frame"]:dir(rtl) { --mobile-drawer-side: -1; }
+
+    /* Keep the conversation's layout width while moving its column.
+       ONLY transform is transitioned: transform is compositor-only, while an
+       animated border-radius cannot be composited — it repaints the whole card
+       on every frame, and this card carries the entire conversation subtree
+       (2101 nodes measured at 390px). The radius still switches with the state;
+       it just snaps at the state change instead of morphing across the .28s
+       slide, which costs one repaint instead of ~17. */
+    [data-mobile-nav="frame"] > [class*="_centerCol"] {
+      transition: transform var(--mobile-drawer-motion);
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag] > [class*="_centerCol"],
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_centerCol"] {
+      transform: translateX(0px) scaleY(1);
+      border-radius: 0;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [class*="_centerCol"] {
+      transform: translateX(calc(-1 * var(--mobile-drawer-side) * var(--mobile-drawer-width))) scaleY(.96);
+      border-radius: 20px;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [class*="_centerCol"] {
+      transform: translateX(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width))) scaleY(.96);
+      border-radius: 20px;
+    }
+
+    [data-mobile-nav="frame"] > [class*="_sidebarCol"] {
+      width: var(--mobile-drawer-width) !important;
+      inset: 0 auto 0 0 !important;
+      inset-inline: 0 auto !important;
+      border-radius: 0 !important;
+      box-shadow: calc(var(--mobile-drawer-side) * 10px) 0 30px var(--mobile-drawer-cast);
+      /* Same reason as the centre column above: radius snaps at the state
+         change instead of morphing across the slide. */
+      transition: transform var(--mobile-drawer-motion) !important;
+    }
+    [data-mobile-nav="frame"]:where(:not([data-mobile-drawer-closing]):is(:not([data-sidebar-collapsed]), [data-mobile-nav-right-open])) > [class*="_sidebarCol"] {
+      border-radius: 20px !important;
+    }
+    [data-mobile-nav="frame"] > [class*="_sidebarCol"] > [data-shortcut-modal="sidebar"] {
+      width: 100% !important;
+      /* The inner surface paints its own fill over the column, so the card's
+         radius has to be repeated here or the square surface corners show
+         through the rounded column. Deliberately NO overflow clipping on either
+         element: the settings sheet is portaled INTO this subtree as a fixed
+         overlay, and clipping it here is the documented 102px drift regression. */
+      border-radius: inherit;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed] > [class*="_sidebarCol"] {
+      transform: translateX(calc(-100% * var(--mobile-drawer-side))) !important;
+      /* The closed column pins its right edge to x=0 (translateX(-100%) of its
+         own width), so the open-state shadow — 10px offset plus a 30px blur,
+         thrown toward the session — spills ~40px of visible smudge onto the
+         screen's left edge. It used to stay there until the host commit put
+         visibility:hidden on the column, which is the owner's 「阴影退回的时候
+         还会有一刻留在那里之后才会消失」 report. At rest the drawer is fully
+         off-screen, so there is nothing to cast onto: drop the shadow in the
+         closed state instead of letting it fade.
+         The drag branch below only writes transform, so a drag that starts from
+         closed has no shadow until the column reaches the open slot — which is
+         correct: while the finger drags the column in, the shadow would be the
+         only thing crossing the screen edge before the column itself does. */
+      box-shadow: none !important;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag]:not([data-sidebar-collapsed]) > [class*="_sidebarCol"] {
+      transform: translateX(0%) !important;
+    }
+
+    /* Docked grid items move inside their clipped shell. The shell and the
+       independent floating hosts keep their native containing blocks. */
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] {
+      width: var(--mobile-drawer-width) !important;
+      inset-inline: auto 0 !important;
+      z-index: auto !important;
+      background-color: transparent !important;
+      --dsh-dockkit-dock-layer: 11;
+    }
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      transform: translateX(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side))) !important;
+      transition: transform var(--mobile-drawer-motion), visibility 0s linear var(--mobile-drawer-duration) !important;
+    }
+    [data-mobile-nav="frame"]:is([data-sidebar-collapsed], [data-mobile-drawer-drag]) [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+      background-color: var(--mobile-drawer-surface, var(--dsw-alias-bg-base, #fff));
+    }
+    body[data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-00, #fff); }
+    body[data-ds-dark-theme][data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-950, #151517); }
+    [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      transform: translateX(0px) !important;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]),
+    [data-mobile-nav="frame"][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      visibility: visible !important;
+      transition: transform var(--mobile-drawer-motion) !important;
+    }
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+      touch-action: pan-y pinch-zoom;
+    }
+
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open] > [data-mobile-nav="hit"] {
+      z-index: 10;
+      pointer-events: auto !important;
+      touch-action: pan-y pinch-zoom;
+    }
+    /* Idle prewarm (effects/drawer-prewarm.ts) opens and closes each drawer once
+       so the host mounts its subtree ahead of the first real open. The marker is
+       set only for that window, and the whole point is that nobody sees it.
+       Pinning to the CLOSED geometry (not transform:none) is what makes that
+       true: the prewarm really commits an open, so the boxes would otherwise be
+       moved to their on-screen positions for the whole window and slide back out
+       when the marker drops. Real-page frame sampling (390x844, touch) caught
+       exactly that — transform:none put the closed drawer at x=0 (visible) and
+       the uncloak then animated it back to -280 over .28s. Closed geometry is
+       off-screen for both sides, so the commits land with nothing painted while
+       the host still does the same mount work a real open would. The veil is
+       muted for the same reason: the host temporarily marks the drawer open. */
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] {
+      --mobile-drawer-duration: 0s;
+    }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"]::after {
+      opacity: 0 !important;
+    }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [class*="_centerCol"] {
+      transition: none !important;
+      transform: none !important;
+    }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [class*="_sidebarCol"] {
+      transition: none !important;
+      transform: translateX(calc(-100% * var(--mobile-drawer-side))) !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      transition: none !important;
+      transform: translateX(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side))) !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      [data-mobile-nav="frame"] { --mobile-drawer-duration: 0s; }
     }
   }
 

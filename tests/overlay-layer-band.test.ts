@@ -34,7 +34,7 @@ test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
   // The gate must belong to THIS rule, not a sibling's: nothing may close a
   // block between the nearest gate and the selector. `lastIndexOf` is scoped to
   // this selector because the same gate also precedes the usage-stats rule.
-  const gate = 'body:has([data-mobile-nav="frame"]:not([data-sidebar-collapsed]))'
+  const gate = 'body[data-mobile-nav-drawer-open]'
   const gateAt = band.lastIndexOf(gate, selectorAt)
   assert.ok(gateAt !== -1, 'overlayLayer raise must be drawer-open-gated')
   assert.doesNotMatch(
@@ -54,10 +54,17 @@ test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
 // open: the FAB's centre hit-test returned a panel child and a real tap left the
 // drawer closed. The band must raise our own two surfaces for that state — and
 // only for it: the presentation attribute alone survives a closed panel.
-const FIX = '[data-sidebar-right-open][data-sidebar-right-panel="fullscreen"]'
+//
+// 2026-11-29: the gate moved from `body:has([open][fullscreen])` to the frame
+// marker effects/right-drawer-marker.ts syncs (data-mobile-nav-right-open). Same
+// signal, but the CSS match is constant-time: on a ~11.8k-node conversation the
+// whole-tree `:has` walk dominated the marker flip (~200-350ms), and the marker
+// keeps the visible-panel predicate (`:not([hidden], [hidden] *)`) the old
+// frame-level rules carried.
+const FIX = '[data-mobile-nav="frame"][data-mobile-nav-right-open]'
 
 test('fullscreen right-sidebar panel raises our FAB above the dock layer band', () => {
-  const gate = `body:has(${FIX}) [data-mobile-nav="fab"]`
+  const gate = `${FIX} [data-mobile-nav="fab"]`
   const at = band.indexOf(gate)
   assert.notEqual(at, -1, 'FAB raise for the fullscreen right sidebar is missing')
   const body = ruleBodyAt(band, gate, at)
@@ -69,19 +76,26 @@ test('fullscreen right-sidebar panel raises our FAB above the dock layer band', 
 })
 
 test('fullscreen right-sidebar panel also raises the overlayLayer root', () => {
-  const selection = `body:has(${FIX})\n    [class*="_overlayLayer"]`
+  const selection = `${FIX}\n    [class*="_overlayLayer"]`
   assert.ok(band.includes(selection), 'overlayLayer raise for the fullscreen right sidebar is missing')
   const at = band.indexOf(selection)
   assert.match(ruleBodyAt(band, selection, at), /z-index: 1400 !important/)
 })
 
-test('the right-sidebar raise is gated on the OPEN attribute, not the presentation', () => {
+test('the right-sidebar raise is gated on the open state, not the presentation', () => {
   // `data-sidebar-right-panel="fullscreen"` stays on the panel while it is
   // closed (measured 2026-09-23), so the gate must include the open marker.
+  // The marker's producer owns that predicate; the CSS must not go back to a
+  // presentation-only or whole-tree gate.
   assert.doesNotMatch(
     band,
     /body:has\(\[data-sidebar-right-panel="fullscreen"\]\)/,
     'a presentation-only gate would raise the band on a closed panel',
   )
-  assert.match(band, new RegExp(FIX.replace(/[[\]"]/g, '\\$&')))
+  assert.doesNotMatch(
+    band,
+    /body:has\(\[data-sidebar-right-open\]\[data-sidebar-right-panel="fullscreen"\]\)/,
+    'the whole-tree panel gate is the regression this marker replaced',
+  )
+  assert.ok(band.includes(FIX), 'the raise must key on the local right-open marker')
 })

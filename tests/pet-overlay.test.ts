@@ -20,9 +20,12 @@ test('pet: the 0.3.x root is hidden under a modal dialog', () => {
 })
 
 test('pet: the 0.3.x root is hidden under the fullscreen right panel', () => {
+  // The gate is the frame marker effects/right-drawer-marker.ts syncs from the
+  // host's visible fullscreen panel. `> ` keeps the :has search to body's direct
+  // children (the frame is one), so it never walks the conversation tree.
   assert.match(
     compat,
-    /body:has\(\[data-sidebar-right-open\]\[data-sidebar-right-panel="fullscreen"\]\) \.dsh-pet-root,/,
+    /body:has\(> \[data-mobile-nav="frame"\]\[data-mobile-nav-right-open\]\) \.dsh-pet-root,/,
   )
 })
 
