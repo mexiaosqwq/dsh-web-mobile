@@ -36,6 +36,13 @@ function sessionFixture() {
   let closes = 0
   let selected = 0
   let modal = false
+  // D (2026-11-29): host 0.2.2 renders the drawer ITSELF as aria-modal. Model the
+  // three modal shapes foreignModalOpen must distinguish: none / drawer's own /
+  // a foreign sheet on top. Old fixture's single boolean could not express these,
+  // which is why the bare-query bug (D) survived every green run.
+  type ModalShape = 'none' | 'drawer' | 'foreign'
+  let modalShape: ModalShape = 'none'
+  let contextMeterPanel = false
   let locked = false
   class Element {
     button: boolean
@@ -52,9 +59,35 @@ function sessionFixture() {
   const row = new Element()
   const button = new Element(true)
   const frame = { hasAttribute: () => !open }
-  const drawer = { contains: () => true, querySelector: () => null }
+  const drawerChild = { id: 'sidebar-root' }
+  const foreignSheet = { id: 'settings-panel' }
+  const drawer = {
+    // The drawer owns its own dialog AND every nav row; a foreign sheet does
+    // not belong to it (that distinction is exactly what foreignModalOpen asks).
+    contains: (node: unknown) => node === drawerChild || node === row || node === button,
+    querySelector: () => null,
+  }
+  const contextPanel = { id: 'context-meter-panel', role: 'dialog' }
   const doc = {
-    querySelector: (selector: string) => selector.includes('aria-modal') ? (modal ? {} : null) : frame,
+    querySelector: (selector: string) => {
+      // Precise body-portal guard (§4.1) FIRST: its selector also contains the
+      // substring "aria-modal", so the generic branch below would shadow it.
+      if (selector.includes('role="dialog"') && selector.includes(':not([aria-modal')) {
+        return contextMeterPanel ? contextPanel : null
+      }
+      // A bare aria-modal probe finds ANY dialog — including the drawer's own
+      // (that is D). Model that faithfully: non-null whenever a dialog exists.
+      if (selector.includes('aria-modal')) return (modal || modalShape !== 'none') ? {} : null
+      return frame
+    },
+    // foreignModalOpen() walks every match; drawer-owned dialogs must not count,
+    // a foreign sheet must. Mirrors sidebar-swipe.test.ts:withDrawerAndModals.
+    querySelectorAll: (selector: string) => {
+      if (!selector.includes('aria-modal')) return []
+      if (modalShape === 'drawer') return [drawerChild]
+      if (modalShape === 'foreign') return [drawerChild, foreignSheet]
+      return []
+    },
     addEventListener: (type: string, fn: Function) => listeners.set(type, fn),
     removeEventListener: (type: string, fn: Function) => {
       if (listeners.get(type) === fn) listeners.delete(type)
@@ -85,6 +118,13 @@ function sessionFixture() {
     TAP_CLOSE_NAV_SELECTOR: '[class*="sessionRow"]', TAP_NAV_SLOP_PX: 12,
     getFrame: () => frame,
     getDrawer: () => drawer,
+    // foreignModalOpen() + the precise body-portal dialog guard both read from
+    // doc; wire the real semantics so the fixture exercises D's exact code path.
+    foreignModalOpen: () => {
+      const modals = doc.querySelectorAll('[aria-modal="true"]')
+      for (const m of modals) if (!drawer.contains(m)) return true
+      return false
+    },
     installMobileEffect: (_ctx, _label, install) => { cleanup = install() },
     toggleDrawer: () => { open = !open; closes += 1 },
     isStrokeLocked: () => locked,
@@ -100,9 +140,15 @@ function sessionFixture() {
     dispatchClick(event)
     return event
   }
+  const escape = () => listeners.get('keydown')?.({ key: 'Escape' })
   return {
-    tap, button, listeners, cleanup: () => cleanup(),
-    setModal: value => { modal = value }, setLocked: value => { locked = value },
+    tap, escape, button, listeners, cleanup: () => cleanup(),
+    // Keep the legacy gate test's intent ("a foreign modal owns the screen")
+    // expressible through BOTH the old bare query and the new predicate.
+    setModal: value => { modal = value; modalShape = value ? 'foreign' : 'none' },
+    setLocked: value => { locked = value },
+    setModalShape: (value: ModalShape) => { modal = value !== 'none'; modalShape = value },
+    setContextMeterPanel: value => { contextMeterPanel = value },
     counts: () => ({ navigations, closes, selected }),
   }
 }
@@ -136,6 +182,35 @@ test('host detail=0 clicks are not dispatched recursively', () => {
   const fixture = sessionFixture()
   fixture.tap({ detail: 0 })
   assert.equal(fixture.counts().navigations, 1)
+})
+
+// D (2026-11-29): host 0.2.2 renders the drawer ITSELF as aria-modal. A bare
+// `[aria-modal=true]` probe therefore always finds a dialog while the drawer is
+// open, so Escape (and the row-tap close) silently yielded to the drawer itself.
+// These tests are red until drawer-close.ts uses foreignModalOpen().
+test('D: Escape closes the drawer when only the drawer owns aria-modal', () => {
+  const fixture = sessionFixture()
+  fixture.setModalShape('drawer')
+  fixture.escape()
+  assert.deepEqual(fixture.counts(), { navigations: 0, closes: 1, selected: 0 })
+})
+test('D: tapping a session row closes the drawer with only its own aria-modal', () => {
+  const fixture = sessionFixture()
+  fixture.setModalShape('drawer')
+  fixture.tap()
+  assert.equal(fixture.counts().closes, 1)
+})
+test('D: a foreign aria-modal on top still owns Escape (yield preserved)', () => {
+  const fixture = sessionFixture()
+  fixture.setModalShape('foreign')
+  fixture.escape()
+  assert.equal(fixture.counts().closes, 0, 'Escape must yield to a real foreign sheet')
+})
+test('D: a body-portal role=dialog without aria-modal owns Escape (ContextMeter, §4.1)', () => {
+  const fixture = sessionFixture()
+  fixture.setContextMeterPanel(true)
+  fixture.escape()
+  assert.equal(fixture.counts().closes, 0, 'single Escape must not double-close panel + drawer')
 })
 test('session effect disposal removes every listener', () => {
   const fixture = sessionFixture()

@@ -1,7 +1,7 @@
 # effects/ · 效果模块背景
 
 改动 `src/client/effects/` 下任意文件时本文件会自动进入上下文；改别的目录时它不出现。
-每个模块的背景与根因写在**该文件自己的文档块**里（41/43 有，位置在 imports 之后的导出上方），
+每个模块的背景与根因写在**该文件自己的文档块**里（44/46 有，位置在 imports 之后的导出上方），
 这里补的是跨模块共享的形状约束与源码里没写下的细节。
 
 ## 分层与依赖
@@ -68,6 +68,12 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   280ms 滑到自身宽×110% px 槽位后翻 marker，防 React 中途换子树）；暗层由 `fadeDimOut`
   提前渐隐（frame 的 `::after`，没有元素移除，遮罩只留命中层）。参数与状态机是
   `docs/specs/2026-08-27-sidebar-swipe-gestures.md` 的契约，**不可破**。
+- `drawer-motion.ts` — 手机档推移抽屉。逐帧样式只写实际移动的盒子。左栏晚提交用
+  `data-mobile-drawer-closing` 保持退场位置，直到宿主折叠标记落地或超时清理。开合进度不得走 frame 级继承变量。
+- `drawer-prewarm.ts` — 首次空闲预热左右抽屉各一次（spec `docs/superpowers/specs/2026-11-28-drawer-prewarm-design.md`）：
+  左走 `ctx.layout.toggleSidebar()`、右走注入的 `filesToggle`（与手势层同一个宿主入口），开→关一轮让宿主
+  提前挂载子树；任意 `pointerdown/keydown/touchstart/wheel`（捕获期）或弹层/断点变化立刻放弃并复位。
+  **不是功能**：任何一步失败静默跳过；不要为它加常驻监听或 `setInterval`。
 - `gesture-guard.ts` — 宿主让位 consume marks + 笔画锁轴。
 - `stats-line.ts` — 标记官方状态行；上下文环与 TPS 读数**留在 React 渲染的位置**，只叠在插件
   自有的占位槽上（#104：宿主 React 节点禁搬）。`scopes: ['*','characterData']` 两个键都不能
@@ -103,7 +109,7 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   `model-menu-anchor.ts` / `plugin-card-tap.ts` / `session-row-fiber.ts` /
   `subagent-chip-touch.ts` / `drawer-layer.ts`
   — 兼容与定位类，背景见各文件自己的文档块。
-- `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 41 个的
+- `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 44 个的
   背景都在文件内 JSDoc 里）：前者是已安装列表的触摸/布局修补；后者是预览全屏切换按钮的
   reconciler 任务（`preview-fullscreen-toggle`）。
 - `composer-paste-guard.ts` — 手机档多行粘贴只剩首行（2026-10 报障）：输入法上屏后的

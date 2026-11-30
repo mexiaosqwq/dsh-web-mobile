@@ -22,6 +22,11 @@ export function fadeDimOut(): void {
 
 let fadeHook: (() => void) | null = null
 
+/** Mirrored `[data-active]` signal for the modal-root z band (base.css.ts):
+ *  the band's gate lives on a direct body attribute instead of the whole-tree
+ *  `body:has(...)` walk. See setModalBand. */
+const MODAL_BAND = 'data-mobile-nav-modal-band'
+
 /** The dim's opacity transition, shared with the drawer column's .28s slide
  * (user request 2026-08-29 「背景黑色遮罩进行渐变动画」). */
 const DIM_FADE_MS = 280
@@ -103,6 +108,28 @@ export function createDrawerLayerTask(
     frame.setAttribute('data-mobile-nav-dim', on ? '1' : '0')
   }
 
+  /**
+   * The modal-root z band in base.css.ts (the raise that keeps a host dialog
+   * above the drawer) used to gate on
+   * `body:has([data-mobile-nav="hit"][data-active])`. That `:has` walks the
+   * whole conversation tree on every marker flip — measured hundreds of ms on
+   * a ~9.2k-node centre column, against 2–4ms with the rule isolated. Mirroring
+   * the SAME signal onto a direct body attribute turns the gate into a
+   * constant-time attribute match; both flip together, off after the same fade
+   * slack so the raise outlives the close transition exactly as before.
+   *
+   * `document.body` is nullable in this position: the client entry can apply
+   * before the body exists, and the unit tests drive this task inside a DOM
+   * stub with no body at all, so this is a no-op rather than a crash.
+   */
+  const setModalBand = (on: boolean): void => {
+    const body = document.body
+    if (body === undefined || body === null) return
+    if (on) {
+      if (!body.hasAttribute(MODAL_BAND)) body.setAttribute(MODAL_BAND, '')
+    } else if (body.hasAttribute(MODAL_BAND)) body.removeAttribute(MODAL_BAND)
+  }
+
   /** Cancel the optimistic-open confirm window (armed by showNow). */
   const cancelOpenConfirm = (): void => {
     if (openConfirmTimer === null) return
@@ -122,6 +149,7 @@ export function createDrawerLayerTask(
     activeReleaseTimer = window.setTimeout(() => {
       activeReleaseTimer = null
       delete hitLayer?.dataset.active
+      setModalBand(false)
     }, ms)
   }
   const drawerOpen = (): boolean => {
@@ -225,6 +253,8 @@ export function createDrawerLayerTask(
         setDim(frame, true)
         hit.dataset.active = ''
         hit.style.pointerEvents = 'auto'
+        // Mirror of [data-active] on body itself (see setModalBand).
+        setModalBand(true)
       }
     } else if (openConfirmTimer === null) {
       // Fade the dim out (geometry-static opacity transition on the frame's
@@ -266,6 +296,7 @@ export function createDrawerLayerTask(
       removeOpeningHook?.()
       removeOpeningHook = null
       fadeHook = null
+      setModalBand(false)
       getFrame()?.removeAttribute('data-mobile-nav-dim')
       hitLayer?.remove()
       hitLayer = null

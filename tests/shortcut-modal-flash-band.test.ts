@@ -27,6 +27,7 @@ const BASE = readFileSync(join(ROOT, 'src/client/styles/base.css.ts'), 'utf8')
 // 装配（registerReconcileTasks）第四片搬到 reconciler-adapter.ts，
 // 所以三条断言各读各的文件（逐条钉住它真正所在的那一份）。
 const ADAPTER = readFileSync(join(ROOT, 'src/client/effects/reconciler-adapter.ts'), 'utf8')
+const LAYER = readFileSync(join(ROOT, 'src/client/effects/drawer-layer.ts'), 'utf8')
 const DRAWER_CLOSE = readFileSync(join(ROOT, 'src/client/effects/drawer-close.ts'), 'utf8')
 const MENU = readFileSync(join(ROOT, 'src/client/effects/session-menu.ts'), 'utf8')
 
@@ -36,11 +37,18 @@ const { start: bandStart, end: bandEnd, text: band } = sliceBand(
   POPOVER_BAND_END,
 )
 
-const DRAWER_GATE = 'body:has([data-mobile-nav="frame"]:not([data-sidebar-collapsed]))'
+// 2026-11-29: the gate moved from `body:has([frame]:not([collapsed]))` to a
+// direct body attribute mirrored by effects/drawer-open-marker.ts — same signal,
+// constant-time CSS match. The relative-order assertion below still pins that
+// the drawer gate precedes the backdrop gate in the popover band.
+const DRAWER_GATE = 'body[data-mobile-nav-drawer-open]'
 // 2026-11-08: the backdrop element is now a persistent, always-mounted hit
 // target, so presence alone no longer means "on screen"; the gate keys on
 // [data-active], which is set exactly while the dim is painted.
-const BACKDROP_GATE = 'body:has([data-mobile-nav="hit"][data-active])'
+// 2026-11-29: the gate is mirrored onto a direct body attribute by drawer-layer
+// so CSS no longer asks `body:has(...)` to walk the whole (10k+ node) tree on
+// every marker flip. The attribute is the same signal, not a second state.
+const BACKDROP_GATE = 'body[data-mobile-nav-modal-band]'
 const MODAL_ROOT = '> div:has(> [role="dialog"][aria-modal="true"])'
 
 test('modal-root raise lives in the mobile popover band at the 1400 value', () => {
@@ -52,6 +60,28 @@ test('modal-root raise lives in the mobile popover band at the 1400 value', () =
     ruleBodyAt(band, MODAL_ROOT, at),
     /z-index: 1400 !important/,
     'modal-root raise must stay at the 1400 band value',
+  )
+})
+
+test('the backdrop gate is mirrored to body by the layer task', () => {
+  // Same signal as [data-active], mirrored to a direct body attribute so the
+  // CSS gate is a constant-time attribute match instead of a whole-tree
+  // `body:has(...)` walk on every marker flip. Both set and release must be
+  // present; a one-sided mirror would strand the raise open or closed.
+  assert.match(LAYER, /setModalBand\(true\)/)
+  assert.match(LAYER, /setModalBand\(false\)/)
+  assert.match(LAYER, /body\.setAttribute\(MODAL_BAND, ''\)/)
+  assert.match(LAYER, /body\.removeAttribute\(MODAL_BAND\)/)
+  // The mirror must be driven from the marker flip itself, not another state.
+  assert.match(
+    LAYER,
+    /hit\.dataset\.active = ''[\s\S]{0,200}?setModalBand\(true\)/,
+    'the body mirror must flip together with [data-active]',
+  )
+  assert.match(
+    LAYER,
+    /delete hitLayer\?\.dataset\.active[\s\S]{0,200}?setModalBand\(false\)/,
+    'the body mirror must release with [data-active]',
   )
 })
 

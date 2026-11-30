@@ -18,6 +18,10 @@ import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
  *  Enabled before asserting mobile UI. */
 export const MOBILE_QUERY = '(max-width: 1023px) and (pointer: coarse)'
 
+/** The host uses fullscreen right panes below 768px. */
+export const PHONE_DRAWER_QUERY = '(width < 768px) and (pointer: coarse)'
+export const PHONE_DRAWER_FRACTION = 0.8
+
 /** Informational wide-bound for the debug badge. The authoritative desktop
  *  guard is the CSS hide block in misc.css.ts — the exact complement of
  *  MOBILE_QUERY — because slot-rendered controls exist at every width. */

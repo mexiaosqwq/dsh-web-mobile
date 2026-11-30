@@ -1,4 +1,4 @@
-import { getFrame } from '../platform/frame.ts'
+import { getFrame, getRightDrawer } from '../platform/frame.ts'
 
 /** The host's own right-sidebar opener (ui-sidebar-right: ExpandButton). */
 export const HOST_FILES_OPENER = '[data-sidebar-right-expand]'
@@ -52,8 +52,15 @@ export function openFilesPanel(
   // with `disabled`, so clicking it is a no-op and the panel could never be
   // closed from the header (real device 2026-11-05: repeated taps on the files
   // button left the panel open). A disabled opener counts as absent.
-  const closer = doc.querySelector(HOST_FILES_CLOSER) as { click?: () => void } | null
-  const opener = doc.querySelector(HOST_FILES_OPENER) as { click?: () => void; disabled?: unknown } | null
+  // Scoped to the panel's own root when we are talking to the live document:
+  // the closer lives inside [data-sidebar-right-panel], and an unscoped
+  // document query can hit an unrelated same-named control elsewhere on the
+  // page. A caller-supplied `doc` (unit-test fake) has no panel root, so it
+  // keeps the plain lookup.
+  const root: Pick<Document, 'querySelector'> =
+    typeof document !== 'undefined' && doc === document ? (getRightDrawer() ?? doc) : doc
+  const closer = root.querySelector(HOST_FILES_CLOSER) as { click?: () => void } | null
+  const opener = root.querySelector(HOST_FILES_OPENER) as { click?: () => void; disabled?: unknown } | null
   const openerUsable = typeof opener?.click === 'function' && opener.disabled !== true
   const hostControl = openerUsable ? opener : closer
   // Duck-typed on purpose: any element exposing click() acts as the control.

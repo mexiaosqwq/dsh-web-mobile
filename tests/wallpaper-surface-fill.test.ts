@@ -66,9 +66,12 @@ test('wallpaper: the fullscreen right panel refills from the page-base palette',
 test('wallpaper: every panel background rule is gated on the open marker', () => {
   // Multi-line aware: the selector sits on its own line and the declaration on
   // the next, so a per-line filter would match nothing and pass vacuously.
+  // The drawer-mode dock surface fill is a different concern (it paints panes
+  // INSIDE the phone drawer, gated on the drawer markers, not on the panel's
+  // open marker) and is covered by the visual-hierarchy test instead.
   const rules = [
     ...layout.matchAll(/([^{}\n]*data-sidebar-right-panel="fullscreen"[^{}\n]*)\{\s*background(?:-color)?:/g),
-  ]
+  ].filter(([, selector]) => !selector?.includes('[data-dockkit-'))
   assert.equal(rules.length, 2, 'expected exactly two panel background rules')
   for (const rule of rules) {
     assert.ok(

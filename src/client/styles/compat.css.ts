@@ -575,9 +575,9 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      test: tests/pet-overlay.test.ts
   */
   body:has([aria-modal="true"]) .dsh-pet-root,
-  body:has([data-sidebar-right-open][data-sidebar-right-panel="fullscreen"]) .dsh-pet-root,
+  body:has(> [data-mobile-nav="frame"][data-mobile-nav-right-open]) .dsh-pet-root,
   body:has([aria-modal="true"]) > [class*="_float"]:has([class*="_sprite"][role="button"]),
-  body:has([data-sidebar-right-open][data-sidebar-right-panel="fullscreen"])
+  body:has(> [data-mobile-nav="frame"][data-mobile-nav-right-open])
     > [class*="_float"]:has([class*="_sprite"][role="button"]) {
     display: none !important;
   }

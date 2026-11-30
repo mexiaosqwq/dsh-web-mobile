@@ -452,7 +452,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
    drawer covered its left 272px (measured: elementFromPoint inside that band hit
    the drawer's own button, and the confirm card is 358px wide starting at x=8). */
 @media (max-width: 1023px) and (pointer: coarse) {
-  body:has([data-mobile-nav="frame"]:not([data-sidebar-collapsed])) [role="menu"] {
+  body[data-mobile-nav-drawer-open] [role="menu"] {
     z-index: 1400 !important;
   }
   /* Host modal dialogs (workspace rename, and any future dialog of the same
@@ -488,7 +488,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      it). Our own delete backdrop matches this rule too since the 2026-09-24
      centered rework (its direct child card carries role=dialog) — harmlessly:
      it sets the same 1400 the dedicated rule below sets. */
-  body:has([data-mobile-nav="hit"][data-active])
+  body[data-mobile-nav-modal-band]
     > div:has(> [role="dialog"][aria-modal="true"]) {
     z-index: 1400 !important;
   }
@@ -512,7 +512,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      (Escape-linked dismissal) and the badge only renders in the open drawer,
      so the open-drawer gate covers the panel's only reachable state; the
      closed-drawer and desktop stacks keep the plugin's own ordering. */
-  body:has([data-mobile-nav="frame"]:not([data-sidebar-collapsed]))
+  body[data-mobile-nav-drawer-open]
     [data-usage-stats-panel] {
     z-index: 1400 !important;
   }
@@ -530,7 +530,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      usage-stats panel 100): each is a per-surface adaptation patch for a
      portal OUTSIDE this layer. Closed-drawer and desktop stacks keep the
      host's own ordering. */
-  body:has([data-mobile-nav="frame"]:not([data-sidebar-collapsed]))
+  body[data-mobile-nav-drawer-open]
     [class*="_overlayLayer"] {
     z-index: 1400 !important;
   }
@@ -548,10 +548,10 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      so an open drawer keeps covering it. Gate on the open attribute: the
      presentation attribute alone survives a closed panel. Closed-panel,
      docked-panel (dock layer 10) and desktop stacks keep the host's order. */
-  body:has([data-sidebar-right-open][data-sidebar-right-panel="fullscreen"]) [data-mobile-nav="fab"] {
+  [data-mobile-nav="frame"][data-mobile-nav-right-open] [data-mobile-nav="fab"] {
     z-index: 55 !important;
   }
-  body:has([data-sidebar-right-open][data-sidebar-right-panel="fullscreen"])
+  [data-mobile-nav="frame"][data-mobile-nav-right-open]
     [class*="_overlayLayer"] {
     z-index: 1400 !important;
   }
