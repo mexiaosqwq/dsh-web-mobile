@@ -19,7 +19,14 @@ const HEADER = '/* ---------- dsh-our-free-model: mobile cost ceiling ----------
 const block = (): string => {
   const start = COMPAT_CSS.indexOf(HEADER)
   assert.ok(start > -1, 'the our-free-model cost section header is missing')
-  return COMPAT_CSS.slice(start, COMPAT_CSS.indexOf('@media (max-width: 767px)', start))
+  // End at the first md-table selector that follows this block. The old end
+  // anchor was that block's 767px media query, removed in #309 when the table
+  // rules moved to the top-level mobile block. The table rules carry a frame
+  // selector, so they must NOT fall inside this slice (see the frame-scope test).
+  return COMPAT_CSS.slice(
+    start,
+    COMPAT_CSS.indexOf('[data-mobile-nav="frame"] .md-table-wide', start),
+  )
 }
 
 /**
