@@ -16,7 +16,7 @@ import { getFrame } from '../platform/frame.ts'
  *   stylesheet, class map and JSX; nowhere does the package read its rect or a
  *   `dvh`). So the seat's top edge is always `band bottom - seat height`.
  * - This plugin owns the header stacking: styles/layout.css.ts paints the
- *   conversation header opaque and above the flow (`z-index: 30`, the
+ *   conversation header opaque and above the flow (`z-index: 10`, the
  *   "Opaque AND above the flow" block) and lifts the scroll body's box under
  *   it, so the seat's box region includes the header band.
  * - Portrait leaves 700+px above the keyboard, so the seat never reaches the

@@ -529,21 +529,26 @@ async function runScene(client, scene, ctx) {
 // ------------------------------------------------- web-all coexistence assertions
 // task-3 T1b: with the @linxin666/dsh-web-all sheet loaded (its (0,3,0) rules
 // stomp equal-specificity declarations by source order), the header terminal
-// values must hold unchanged. The five element assertions are
+// values must hold unchanged. The four element assertions are
 // environment-adaptive: each prints SKIP instead of FAIL when its anchor is
 // absent from the current session shape, and the presence of the foreign
 // sheet itself is recorded (the local instance ships the web-all rows
 // disabled, so absence is the common case and still pins our own values).
 const WEBALL_SNAPSHOT = `(() => {
   const cs = (el) => getComputedStyle(el)
-  // Same scope as the cluster-button floor rule itself: the QsffPG/ZKlsPq
-  // chip buttons keep their own 25px pin (supplied by a dedicated rule), so
-  // they are excluded here exactly like the :not() chain excludes them.
+  // Same scope as the cluster-button floor rule itself. That rule had a
+  // :not([class*="QsffPG_trigger"]):not([class*="ZKlsPq_root"] button) exemption
+  // chain for the two state chips; 4e21924 deleted both clauses on purpose
+  // ("子代理 chip 现在走宿主自己的自然流盒模型…所以不豁免它"), so the rule now
+  // floors EVERY titleCluster button and this scope must match it unexempted.
+  // Mirroring the old exclusion here would have kept checking a selector that
+  // no longer exists - the chip's min-width would then never be verified.
+  // Only the laid-out filter is kept: an unlaid-out duplicate paints 0x0 but
+  // still reports the same computed min-width, which would fake a green.
   const btns = [...document.querySelectorAll('[class*="_titleCluster"] button')]
-    .filter((b) => b.getBoundingClientRect().width > 0 && !b.closest('[class*="QsffPG_root"], [class*="ZKlsPq_root"]'))
+    .filter((b) => b.getBoundingClientRect().width > 0)
   const team = document.querySelector('[data-team-action]')
   const label = [...document.querySelectorAll('[class*="SVAs4q"]')].find((el) => /_label/.test(el.className) && el.getBoundingClientRect().width > 0)
-  const sep = document.querySelector('[class*="ZKlsPq_separator"]')
   let webAll = false
   for (const sheet of document.styleSheets) {
     try { if ((sheet.ownerNode?.textContent || '').indexOf('[data-dsh-frame]') >= 0) { webAll = true; break } } catch {}
@@ -553,7 +558,6 @@ const WEBALL_SNAPSHOT = `(() => {
     clusterBtns: btns.map((b) => ({ mw: cs(b).minWidth, mh: cs(b).minHeight })),
     team: team ? { flex: cs(team).flex, order: cs(team).order, minw: cs(team).minWidth, maxw: cs(team).maxWidth } : null,
     label: label ? { w: +label.getBoundingClientRect().width.toFixed(1), sw: label.scrollWidth, cw: label.clientWidth } : null,
-    sep: sep ? cs(sep).display : 'absent',
   })
 })()`
 
@@ -576,8 +580,11 @@ function webAllAssertions(s) {
   if (!snap.label) record(true, 'weball.mode-label-unclipped', 'SKIP no creative-mode label in this session shape')
   else record(snap.label.sw <= snap.label.cw + 1 && snap.label.w >= 60, 'weball.mode-label-unclipped',
     `width=${snap.label.w} scrollWidth=${snap.label.sw} clientWidth=${snap.label.cw} (font-metric tolerant, no hard px width)`)
-  if (snap.sep === 'absent') record(true, 'weball.crumb-separator-hidden', 'SKIP no lineage separator in this session shape')
-  else record(snap.sep === 'none', 'weball.crumb-separator-hidden', `display=${snap.sep}`)
+  // weball.crumb-separator-hidden is GONE (2026-12-03): host 0.2.3 deleted the
+  // lineage `/` separator (no `l8Yn8G_separator`, `_separator` count = 0 in the
+  // subagent client), and the plugin rule that hid it went with the hash rename
+  // in 4e21924. The assertion had been reading a dead hash, so it printed SKIP
+  // on every run — an always-SKIP check is not coverage. Nothing left to assert.
 }
 
 // ----------------------------------------------------------------------- main

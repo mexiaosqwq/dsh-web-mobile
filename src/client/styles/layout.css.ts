@@ -2195,7 +2195,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        · 宿主座位「_composerSeat」是纯 CSS 的 position:sticky; bottom:0 —— 0.2.1-rc.3
          的对话包里它只出现在样式表、类名表与 JSX，没有任何 JS 读它的 rect，也没有
          100dvh，所以座位的顶边永远 = 可见带底 − 座位高；
-       · 上面那条顶栏规则把顶栏抬到消息流之上（z-index:30 + 不透明底），而
+       · 上面那条顶栏规则把顶栏抬到消息流之上（z-index:10 + 不透明底），而
          scrollBody 的负 margin 抬升又让座位的盒区一直延伸到 y=0，于是座位与顶栏
          在没有足够高度时必然重叠。
      竖屏键盘弹起仍有 400+px，座位够不到顶栏；横屏（本机 792×360）键盘不收，布局
@@ -2205,14 +2205,14 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      收起键盘，所以看起来「只能刷新」。
      标记由 effects/composer-clearance.ts 按实测几何开关（不用媒体查询：顶栏高、
      座位高、可见带三个量都随设备、输入法与草稿长度变），这里只做两件事：
-     ① 让座位压过顶栏（31 > 30）——用户正在打字的表面绝不许被盖住；
+     ① 让座位压过顶栏（31 > 10）——用户正在打字的表面绝不许被盖住；
      ② 横屏矮带里座位本来就放不下，先让掉次要行（dock 行：上下文圈/统计胶囊），
         把高度还给编辑行，顺带把顶栏的标题行与抽屉入口露出来。
      dock 锚稳定的 data-composer-dock（0.2.1 起的 InputBar 行标记；0.1.x/0.2.0 的 data-composer-stats
      在 0.2.2 宿主包里已无输出，那一臂于 2026-11-05 随低代际清理删除）。 */
   /* @patch
      id: composer-seat-above-header
-     for: dsh-client-ui-conversation 0.2.1 的 composer 座位（[class*="_composerSeat"]，position:sticky; bottom:0）+ 本插件顶栏规则（header.wSkVaW_header 的 z-index:30 与不透明底）
+     for: dsh-client-ui-conversation 0.2.1 的 composer 座位（[class*="_composerSeat"]，position:sticky; bottom:0）+ 本插件顶栏规则（header.wSkVaW_header 的 z-index:10 与不透明底）
      why: 宿主没把「座位 vs 顶栏」的层叠关系暴露成槽位或变量，而插件又必须让顶栏盖住消息流（否则消息从标题行底下透出），键盘压矮的横屏里只能由插件给座位让位；触发条件是实测几何，CSS 媒体查询写不出设备无关的阈值，故层叠覆盖只在本效果置标记时生效
      until: 宿主把 composer 做成独立浮层（座位自带高于顶栏的层叠层）或提供座位/顶栏之间的层叠契约 —— 届时整块删除
      test: tests/composer-clearance.test.ts
@@ -3050,7 +3050,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
         ⇒ 两条声明各自回落 auto / 宿主自己的 min(60vh,520px)（fail-open，画面回到
         宿主默认）。刻意不用 --dsh-web-mobile-vh：那是「键盘不缩」的稳定高度，给
         弹层定高用的；全屏回答必须跟着键盘让位，否则下半截还是被盖住。
-        与 issue #245 的紧凑态共存：那条只把座位抬到 z-index 31（压顶栏 30）并收起
+        与 issue #245 的紧凑态共存：那条只把座位抬到 z-index 31（压顶栏 10）并收起
         dock 行，两节都挂在同一个 frame 上、都只读自己的标记，可以同时为真。
         _cardMinimized 让路：宿主的收起键仍然能把卡折回一行。 */
   /* @patch
