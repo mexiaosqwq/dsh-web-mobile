@@ -1562,7 +1562,8 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        图标拉回静态流）。**内联 transform: rotate(45deg) 没带 !important，被那条压掉**，
        于是量出"盒子不变、computed 仍是 none"，被我误判成 WebView 不吃 CSS transform。
      · 子代理 chip 的 v 一直是宿主自带：dsh-client-ui-subagent 的
-       .ZKlsPq_trigger svg{transition:transform .12s} + 类 .ZKlsPq_triggerOpen{transform:rotate(180deg)}。
+       .<hash>_disclosure svg{...transition:transform .12s} + 类 .<hash>_disclosureOpen svg{
+       transform:rotate(90deg)}。哈希前缀随宿主换代就变，别把类名写死进规则。
      · 禁止对头部 svg 写通配规则（header svg{...} / [class*=chevron]{...}）：那会覆盖子代理 chip
        自己的 triggerOpen 状态，出现"修一个压掉另一个"（这正是当时反复翻车的原因）。 */
   /* 输入区**宿主渲染**的功能键**不再自加胶囊**（店主 2026-09-23："点击功能键怎么有两个
@@ -1810,14 +1811,15 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     overflow-x: auto !important;
   }
   /* 把子代理 chip 与 header 之间的祖先钉成 static：绝对定位的 chip 以最近的已定位祖先为包含块，
-     别的插件给 headerActions 加 position:relative 就会挪走它（lineage-chip-pinned 的配套）。 */
+     别的插件给 headerActions 加 position:relative 就会挪走它（chip 现走自然流，这条仍防将来
+     重新绝对定位时被抢包含块）。 */
   [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_titleCluster"] > [class*="_headerActions"] {
     position: static !important;
   }
   /* 第三方兼容层（@linxin666/dsh-web-all）把簇里的按钮注入 min-width/min-height:44px，
-     toggle/files/chip 被顶成 44、三心不齐；这里把外来下限归零。两个状态 chip 用 :not 豁免：
-     它们的 21px 高由下方 ZKlsPq 专条供给，不豁免会被本条（更高特异性）顺手压掉。 */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_titleCluster"] :is(button, [role="button"]):not([class*="QsffPG_trigger"]):not([class*="ZKlsPq_root"] button) {
+     toggle/files/chip 被顶成 44、三心不齐；这里把外来下限归零（子代理 chip 现在走宿主自己的
+     自然流盒模型，没有本插件的专条供给，所以不豁免它）。 */
+  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_titleCluster"] :is(button, [role="button"]) {
     min-width: 0 !important;
     min-height: 0 !important;
   }
@@ -1914,7 +1916,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     transform: translateY(-50%) !important;
   }
   /* 计数类状态 chip（子代理计数 / Agent Team）保住状态文字与命中区：钉住 + 封顶，标题省略、
-     计数保字。真实谱系根是 class="ZKlsPq_root "（尾随空格，宿主模板字面量所致），[class$=] 永不
+     计数保字。真实谱系根是 class="<hash>_root "（尾随空格，宿主模板字面量所致），[class$=] 永不
      命中，只能子串匹配，并排除 switcher 根让它自己的标题能省略（pitfalls「header 拥挤」）。 */
   [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_root"]:not([class*="_switcherRoot"]):has(> button[class*="_trigger"]) {
     order: 2;
@@ -1973,39 +1975,17 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [role="tab"] {
     min-height: 32px !important;
   }
-  /* 子代理谱系 chip（dsh-client-ui-subagent 的 ZKlsPq_root；计数变体在 headerActions、switcher
-     变体在 crumbs 的 lineage 槽）：两个变体都绝对定位到页签行右缘（header 为包含块）。盒子镜像
-     页签按钮的盒模型（21px 高、5px 下内边距），文字与「对话/轨迹」同基线。 */
-  /* @patch
-     id: header-chip-seat
-     for: 宿主 0.2.2 的 headerActions / titleCluster 槽位（子智能体谱系 chip 的座位）
-     why: 槽位树由宿主 React 管理，本插件不能插入自有节点，只能靠 CSS 改排位
-     until: 上游在标题行提供稳定的 actions/title 槽标记，或把该 chip 分到独立容器
-     test: tests/a2-header-gating.test.ts
-  */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"] {
-    height: 21px !important;
-    min-height: 21px !important;
-    align-items: stretch !important;
-    width: max-content !important;
-    min-width: 0 !important;
-    max-width: min(32vw, 116px) !important;
-    flex: 0 0 auto !important;
-  }
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"] > button {
-    height: 21px !important;
-    min-height: 21px !important;
-    line-height: 16px !important;
-    padding: 0 4px 5px !important;
-    align-items: center !important;
-  }
-  /* 页签 ≥3 颗时谱系 chip 停靠右缘（两种渲染：tab 是 tablist 直接子按钮 / 被容器包裹）。 */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]):has([role="tablist"] button:nth-of-type(3)) [class*="ZKlsPq_root"]:not([class*="_switcherRoot"]),
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]):has([role="tablist"] > button:nth-child(3)) [class*="ZKlsPq_root"]:not([class*="_switcherRoot"]) {
-    left: auto !important;
-    right: 8px !important;
-    margin: 0 !important;
-  }
+  /* 子代理谱系 chip 的几何规则已随 0.2.3 代际收窄整块删除（2026-12-02）。
+     它们原本锚宿主哈希类 [class*="ZKlsPq_root"]，而该前缀在 0.2.3 全部宿主包里 0 命中
+     ——规则从未生效。checker 的 DOM 实测（§2.1）证明这一点：真实 chip 是
+     [97.6, 1, 103.8x26]，高 26px、y=1、在 crumbs 里自然流，与规则声明的 21px 高 /
+     position:absolute; right:8px; top:48px 完全不符。
+     **不能把锚换成活标记（如 data-subagent-action）来"救活"它们**：chip 一旦被拽成
+     right:8px / top:48px 的绝对定位，就会与页签行右缘的「更多视图」⋯（实测 22x19）
+     横向 + 纵向双重重叠 —— 正是 #281 的原症状，而当年专门加来让位的
+     lineage-chip-views-more-yield 也已随计数变体一起消失。
+     要重新给这颗 chip 定几何属新的行为单：先出与 ⋯ 的让位方案（或确认 #281 已在
+     当前宿主布局下不复现），再改，不能只换锚。 */
   /* 头部里任何滚动条在手机上都不要（真机：标题下面多一条灰色滑条）；本机 WebView 不认
      scrollbar-width，只有 ::-webkit-scrollbar 生效，两条并用。滑动能力保留。 */
   [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]),
@@ -2019,7 +1999,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     width: 0 !important;
     height: 0 !important;
   }
-  /* switcher 变体（双类 ZKlsPq_root ZKlsPq_switcherRoot）：根帽 min(46vw,180px) + overflow 收口 +
+  /* switcher 变体（谱系根同时带 _switcherRoot）：根帽 min(46vw,180px) + overflow 收口 +
      trigger max-width:100%，让宿主自带的标题省略号链在根内收口（宿主 trigger 上限 244px 大于根帽）。 */
   [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_switcherRoot"] {
     max-width: min(46vw, 180px) !important;
@@ -2028,57 +2008,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_switcherRoot"] > button {
     max-width: 100% !important;
     min-width: 0 !important;
-  }
-  /* 落点钉死（2026-10-12 用户要求「位置定死，不被其他插件移动」）：四边偏移写全、transform /
-     margin 归零、z 固定；包含块由上面 headerActions 的 static 锁在 header。top:48 是平板档
-     （标题行 40 + 页签行 36）的页签中心；手机档改贴 header 底边，见手机档作用域。 */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"][class*="_switcherRoot"] {
-    position: absolute !important;
-    left: auto !important;
-    right: 8px !important;
-    top: 48px !important;
-    bottom: auto !important;
-    margin: 0 !important;
-    transform: none !important;
-    z-index: 3 !important;
-  }
-  /* @patch
-     id: lineage-chip-pinned
-     for: 宿主 ZKlsPq 子智能体 chip 的绝对定位落点（含包含块）
-     why: 别的插件只要给任一祖先加 position:relative，包含块被抢、chip 就会挪位；四边偏移加 transform 是唯一能钉死的手段
-     until: 宿主为该 chip 提供非绝对定位的稳定槽（届时四边偏移与祖先 static 都可删）
-     test: tests/a2-header-gating.test.ts
-  */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"]:not([class*="_switcherRoot"]) {
-    position: absolute !important;
-    left: auto !important;
-    right: 8px !important;
-    top: 48px !important;
-    bottom: auto !important;
-    margin: 0 !important;
-    transform: none !important;
-    z-index: 3 !important;
-  }
-  /* @patch
-     id: lineage-chip-views-more-yield
-     for: 页签行右缘的「更多视图」⋯（宿主 ViewsMoreMenu 的 anchor，[class*=viewsMoreAnchor]）与谱系 chip 的同一落点
-     why: chip 按 lineage-chip-pinned 钉在 right:8px，⋯ 也在 right:8px —— 390px 实测 chip 盒 282–382、⋯ 盒 360–382（22×19 完全重合），chip 的 z-index:3 又压在上面，于是 ⋯ 点不到、chip 右端也被自己的省略号窗吃掉（#281）。只能由 CSS 让位：⋯ 的宽度与边距都宿主所有，我们不能改
-     until: 宿主把 ⋯ 移出页签行，或给谱系 chip 一个不与之共享的稳定槽——届时删本块
-     test: tests/a2-header-gating.test.ts
-  */
-  /* 让位量 = 宿主右边距 8 + ⋯ 宽 22 + 间距 4。⋯ 是第三方 conversation.view 的唯一入口，
-     不许靠藏它来避开（pitfalls「更多视图入口」）。 */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]):has([role="tablist"]):has([class*="viewsMoreAnchor"]) [class*="ZKlsPq_root"]:not([class*="_switcherRoot"]) {
-    right: 34px !important;
-  }
-  /* 谱系 chip 里的文字（子代理标题 /「N 个子代理」）给一个规矩的省略号窗口。 */
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"] span {
-    display: block !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
-    min-width: 0 !important;
-    max-width: 100% !important;
   }
   /* ---------- 手机档专属（≤767px + coarse）----------
      数值照 360×754 真机量的；768–1023 的平板档保持上游手机 UI 的排布，不套这台手机的魔数。
@@ -2189,14 +2118,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
     [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="_headerActions"] button[class*="_trigger"] > [class*="_count"] {
       display: none !important;
-    }
-    /* 谱系 chip 贴 header 底边（chip 21px 盒、下内边距 5px 与页签按钮同盒模型，页签行怎么压都
-       不错位；top 必须显式 auto，否则共用档的 48px 继续执政）。两个选择器与共用档两条同特异性，
-       靠书写在后取胜。 */
-    [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"]:not([class*="_switcherRoot"]),
-    [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [class*="ZKlsPq_root"][class*="_switcherRoot"] {
-      top: auto !important;
-      bottom: -2px !important;
     }
     /* 页签行：容器（div.tabs，外面套着 display:contents 的槽包装，必须写后代）去掉宿主 margin-top
        10px、左缩进对齐 toggle；tablist 按内容撑高、取消上提、不裁剪（1f8089c：「21px 固定行高 +
@@ -3011,7 +2932,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      ① 上面那条 > svg 写过 transform: none !important，任何旋转都会被它压死 —— 这里用
         svg:last-of-type 提高特异性 + !important 接管，**不去删那条通用规则**（它还管着图标 svg）。
      ② 钩子各走各的：预设 chip 只有 aria-expanded 属性，子代理 chip 是宿主自己的
-        .ZKlsPq_triggerOpen 类。所以这里只锚 [data-dsha-agent-preset="header"]，
+        .<hash>_disclosureOpen 类。所以这里只锚 [data-dsha-agent-preset="header"]，
         **完全不碰子代理芯片**，改这边不会把那边压掉。
      svg:last-of-type 取 chip 里最后一个 svg（下拉箭头）；只有一个 svg 时同样命中。
      时长 .12s 与子代理 chip 自带的 transition 一致，两个 v 观感统一。 */

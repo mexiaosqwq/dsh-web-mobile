@@ -106,18 +106,6 @@ compat.css 给 reparent 进卡片的分支胶囊锚点（绝对定位 top:12 lef
 
 ---
 
-## 子代理计数芯片手机端点击不稳定是上游 hover-only 缺陷，已用触摸兼容效果修复（`subagent-chip-touch.ts`）
-
-上游 `dsh-client-ui-subagent` 的 count 变体 trigger **没有 onClick**（bundle 里 `onClick: openTitle === void 0 ? void 0 : …`），开关全靠 root 的 onMouseEnter/onMouseLeave 定时器（enter 150ms 开、leave 120ms 关、互相 cancel）。触摸 tap 时 Chromium 按「模拟鼠标位置」（非 tap 点）合成配对 mouse enter/leave，产生三类症状：尾随 leave cancel 刚武装的开定时器→点了没反应；光标停在芯片上时零事件且无 onClick→点很多下没反应；外部点击关闭后 ~200ms 浏览器还原光标位置触发 `mouseenter@_root` → 菜单自弹回。修复仅对 touch/pen pointerType 生效：(1) pointerup 命中 count 变体 trigger（`[aria-haspopup="tree"][aria-expanded]:not([class*="_switcherTrigger"])`）时按 aria-expanded 派发合成 keydown——ArrowDown 开 / Escape 关，走组件自身 `onKeyDown(navigate)` 键盘路径（React 对非 trusted 合成冒泡事件同样响应）；(2) 每次触摸活动后 ~800ms 内在 document 捕获阶段吞掉射向 `[class*="ZKlsPq_root"]/[class*="ZKlsPq_menu"]` 子树的 trusted mouseover/out/enter/leave（不吞 click，菜单行不受影响）。`ZKlsPq_` 是 subagent 包哈希，升级后对账。同批修复：抽屉导航关闭加 pointerup 平行路径（pointerType=touch/pen 时与 click 路径互斥）——触摸选会话后行节点重渲染使迟到的合成 click 落空、抽屉不再自动关。**iOS WebKit 壳的硬约束（实测 iPhone Safari / Opera iOS 等）**：pointerup 同步 `toggleSidebar()` 会让抽屉在合成 click **之前**滑出，iOS 整体抑制/重定向该 click（「抽屉收了但会话不打开」）；自愈式代发 click 在纯 Chromium 可用，但 WebKit 壳把兼容 click 整体吞掉——凡与合成 click 竞速必然漏接，故行导航彻底不依赖事件顺序：未选中行 pointerup 只记 `lastTouchNavAt` 并 arm MutationObserver 观察 `aria-selected`（快照＝选中 treeitem 的 `[class*="_title"]` 文本；出现不同签名＝React 已完成导航才 `toggleSidebar()`，2000ms 无变化自动 disarm）；已选中行与新会话/taskboard/ssh 等非行目标仍在 pointerup 即关；document 捕获的 click 处理器在行 tap 后 500ms 内整体让位防双 toggle。不要改回「同步关抽屉」「延迟一档关」或「click 代发」：任何依赖浏览器合成 click 时序的方案在 iOS 壳上都不可靠。CDP 回归注意：盲点坐标可能误触「Session log」拉起 aria-modal 的 "Session download started" 模态框（宿主哈希 `_dialog_15u5s_22`），遮罩拦截一切点击且抽屉/芯片逻辑正确让位于 `[aria-modal]`——验证脚本每步必须先断言无 aria-modal，否则得到假阴性；持久复用的浏览器 profile 会累积这类污染，回归一律开全新 user-data-dir。
-
----
-
-## `dsh-client-ui-subagent` 存在两代互斥的开关实现，触摸兼容层必须同时兼容
-
-`0.1.0-rc.6/rc.7/rc.8`（哈希 `h8S2Va_`）＝**onClick 代**——删掉 hover 定时器、trigger 带原生 `onClick: () => changeOpen(!open)`、菜单从 body portal 改回 root 内 `position:absolute` 子节点；`0.1.1-rc.1/rc.2`（哈希 `ZKlsPq_`）＝**hover 代**（上游已回滚，count 变体 `onClick === undefined`、hover 定时器与 `createPortal` 都回来了）。npm dist-tag `next` = 0.1.1-rc.2、`latest` = 0.0.1-rc.1（陈旧），所以两代都可能实装，判定看**served bundle 里有没有 onClick / hover 定时器**，别看版本号大小。onClick 代上芯片「点开一闪即退（闪退）」是双开关竞态——`subagent-chip-touch.ts` 的 pointerup（document 捕获，先于 click）仍按旧版逻辑派发合成 ArrowDown/Escape 走键盘路径开/关卡片——于是手机端一次 tap 触发**两次 toggle**：pointerup 的合成 keydown 先把菜单打开（`if (!open) changeOpen(true)`），紧随其后的原生 click 又命中 `onClick` 的 `changeOpen(!open)` 把刚打开的菜单关掉。净效果=菜单闪一帧就消失、芯片看似没反应（感知为「闪退」）。修复：pointerup 派发 keydown 后记录 `toggledTrigger`（1s 宽限窗），document 捕获阶段 click 监听器对同一 trigger 的同一次 tap 的 click 调 `stopPropagation()`——挡住容器级 React 委托（trigger 的 onClick 不再执行）；旧 hover-only 版本没有 onClick，吞 click 无副作用，两代上游行为一致（每次 tap 恰好一次 toggle）。身份比对确保菜单行/其它位置的 click 不受影响。`HOVER_SUBTREE_SELECTOR` 同时列 `ZKlsPq_root/_menu` 与 `h8S2Va_root/_menu`：hover 吞噬在 onClick 代是 no-op，click 吞噬在 hover 代是 no-op，两条防护并存即两代通吃。坑点：trigger 选择器无哈希（`[aria-haspopup="tree"][aria-expanded]`），所以 rc.6 下旧修复代码仍照常生效——「selector 还活着但上游语义已变」正是竞态来源；上游大改后须重读 served bundle 核对行为，不能只对哈希。
-
----
-
 ## 给 frame 加 `padding-top: env(safe-area-inset-top)` 必须同时写 `box-sizing: border-box`（实锤症状
 
 输入框被抬起、底部露空白、最后一条消息被压住——外层 document 在滚而非消息流）：官方 `pI_x6G_frame` 是 `height:100%` + 默认 `content-box`，安全区 padding 会**加在**满视口高度之外 → frame 高 = 视口 + inset（实测 844→891），document 本身出现恰好 inset 高的滚动量，粘在 scrollBody 底部的 composer seat 整体落到可视视口**之下** 47px。于是：手指上滑滑的是 document（不是消息流），输入框被抬起、下方露出空白条，最后一条消息被输入框压住；而宿主的 at-bottom 跟随只操作它自己的 scrollBody（`floorGap` 恒 0，逻辑无错），所以「跟随失效」是假象——真正错位的是外层文档。刘海为 0 的桌面浏览器/无 notch 设备复现不出（inset=0 时两种 box-sizing 等价），必须用 CDP 注入 `padding-top:47px` 模拟。修正：`layout.css.ts` 的 frame 规则加 `box-sizing: border-box !important`（padding 从 100% 高度里扣，frame 恰好一屏，`docScrollable` 归 0）。抽屉（`> :first-child`）不需要跟着改：它是 `position:absolute; inset:0`，按 frame 的 padding box 定位，本身不撑高文档。回归断言：inset=0/47 两种状态下 `documentElement.scrollHeight - clientHeight === 0` 且 `seat.getBoundingClientRect().bottom === innerHeight`；桌面 ≥1024px 无 marker、保持 content-box。
@@ -590,17 +578,6 @@ hero 态存在一个**空的、宿主隐藏但仍在文档流**的 session heade
 
 - **合并涉及 CSS 字符串的 PR 会冲突在生成文件**：`lib/types/client/styles/*.css.d.ts` 和 `.d.ts.map` 是单行大字符串，双方只要都改过同一 CSS 模块，git 会在这些生成文件上报行级冲突。解法是合并后跑 `pnpm build` 重建 lib 再 `git add`，不要手工编辑 d.ts。
 
-### 子代理芯片
-
-- **子代理芯片触摸兼容（subagent-chip-touch.ts）**（三类症状分类+iOS 壳硬约束 → `docs/maintenance/pitfalls.md` §子代理芯片）：上游 count 变体 trigger 无 onClick（hover 定时器开关）；触摸路径=pointerup 派发合成 ArrowDown/Escape 走组件键盘路径 + ~800ms 吞射向 `ZKlsPq_`/`h8S2Va_` 子树的 trusted hover 事件（不吞 click）。CDP 注意：每步先断言无 aria-modal（误触 Session log 会拉起模态），一律全新 user-data-dir。
-
-- **宿主换事件通道后，吞事件名单要跟着换代（0.2.2-rc.1，2026-11-08 #281「子代理展开失效」）**：同一个 hover 关闭定时器，老宿主挂在 `onMouseEnter/onMouseLeave`（150ms 开 / 120ms 关），rc.1 挂到 `onPointerLeave`（root 与 menu 容器各一处，仍 120ms）——**老名单只盖 mouse 族，pointer 族照旧穿透**，于是 tap 打开后浏览器在 pointerup 派生的 `pointerout`/`pointerleave` 照常武装关闭定时器，卡片 120ms 后自己关（CDP：pointerup 后 expanded=true，60ms 仍开，150ms 已 false；把这两个事件也吞掉即保持打开）。还有一条**必须一起看**的事实：rc.1 的 count 变体 `onClick` 会置 `pinnedRef=true`（`scheduleHoverClose` 遇 pinned 直接 return），而走键盘路径（ArrowDown）**不置 pin** —— 所以我们既吞掉那颗 click、又走键盘路径时，pin 永远为 false，任何 pointerleave 都能关它。判据：改这类 shim 前先读宿主那一版的 `scheduleHoverClose` 调用点属于哪一族事件，别照抄上一版的名单。
-- **同一角落两个控件：绝对定位那颗按对方的实测宽度让位（#281「⋯ 与子代理展开冲突」）**：谱系 chip 按 `lineage-chip-pinned` 钉 `right:8px`，宿主「更多视图」⋯ 也是 `right:8px` —— 390px 实测 chip 盒 282–382、⋯ 盒 360–382（22×19 完全重合），chip 的 z-index:3 压在上面 ⇒ ⋯ 点不到。修法=有 ⋯ 时把 chip 让到 `right:34px`（8 + 22 + 4，见 `lineage-chip-views-more-yield`）。**不许靠藏 ⋯ 避开**（它是第三方 `conversation.view` 的唯一入口，见本档「更多视图入口」）；这类冲突的复现判据是 `elementFromPoint(⋯ 中心)` 是否落在 ⋯ 自己身上 + 两盒的 x 向重叠量（应为 0）。
-
-### subagent 两代
-
-- **dsh-client-ui-subagent 两代互斥开关实现必须同兼容**（闪退竞态根因+修复 → `docs/maintenance/pitfalls.md` §subagent 两代）：0.1.0-rc.6~8（`h8S2Va_`）=onClick 代，0.1.1-rc.1/2（`ZKlsPq_`）=hover 代（npm dist-tag 不可信）；判定看 served bundle 有无 onClick/hover 定时器，别看版本号。onClick 代双开关竞态由 `toggledTrigger`（1s 宽限）+ document 捕获吞同 trigger 的 click 解决。**宿主下限 0.2.2-rc.1 起**（2026-11-05）`HOVER_SUBTREE_SELECTOR` 只列 `ZKlsPq_`（`h8S2Va_` 在 0.2.2 宿主包 0 命中，已删）；0.2.2 的计数 trigger 带 onClick（只开不关）且非触摸才排 hover 定时器（`dsh-client-ui-subagent/lib/client.js:540-552`），`toggledTrigger` 吞 click 与 hover 吞噬两条防护仍保留。
-
 ### irow
 
 - **已安装列表的 outer-row 选择器必须排除嵌套 action 容器**：`irowActions` / `irowTrailing` 类名都含 `irow`，宽泛的 `[class*="irow"]` 会把 action 容器一起 `flex-wrap:wrap`、状态与按钮错位 → outer row 必须 `[class*="irow"]:not([class*="irowActions"]):not([class*="irowTrailing"])`，切回 ≥1024px 要清掉自己写的 inline。**该族上游当前 0 命中**（2026-09-16 实测），规则留作复活守卫。
@@ -735,7 +712,7 @@ hero 态存在一个**空的、宿主隐藏但仍在文档流**的 session heade
 
   ⇒ 第二击的顺序是：`pointerdown` 被判成外部点击 → `onClose()`（状态翻 false）；紧接着的 `click` 到达 chip 的 `onClick` → 又翻 true。**旁证**：同行的「预设」触发器传的是 `anchor={<button …/>}`（按钮在 rootRef 内），pointerdown 不被判外部，所以它没有这个毛病——同一份 Menu 代码，两种接线。
 
-- **修法（只吞这一击 click，宿主路径不动）**：`effects/workspace-chip-toggle.ts`。`pointerdown` **捕获**阶段：chip 自报 `aria-expanded="true"` 且宿主的 portal 菜单（`[role="menu"]`）在场时记下这一击；`click` **捕获**阶段：同一 chip 的 click 直接 `stopPropagation()`——React 挂在 root 容器上的 onClick 不再执行，chip 的 toggle 不会被翻回「开」，宿主 pointerdown 的那次关闭成为唯一结果（同型：`composer-plus-toggle.ts` 吞 click 挡 React 委托；`subagent-chip-touch.ts` 的 `toggledTrigger` 宽限窗）。菜单本来就关着时（第一击的开启路径）完全不介入。
+- **修法（只吞这一击 click，宿主路径不动）**：`effects/workspace-chip-toggle.ts`。`pointerdown` **捕获**阶段：chip 自报 `aria-expanded="true"` 且宿主的 portal 菜单（`[role="menu"]`）在场时记下这一击；`click` **捕获**阶段：同一 chip 的 click 直接 `stopPropagation()`——React 挂在 root 容器上的 onClick 不再执行，chip 的 toggle 不会被翻回「开」，宿主 pointerdown 的那次关闭成为唯一结果（同型：`composer-plus-toggle.ts` 吞 click 挡 React 委托）。菜单本来就关着时（第一击的开启路径）完全不介入。
 
 - **为什么不读 DOM 判开态、也不补发合成事件**：开态必须在 `pointerdown` 阶段读 `aria-expanded`——React 18 对「原生 listener 里的 setState」是 NormalPriority 调度（MessageChannel 宏任务），到 `click` 时 portal 可能**还没卸载**，此刻 `document.querySelector('[role="menu"]')` 读到的可能是未冲刷的旧树；而 `aria-expanded` 在 pointerdown 时必然是这一击之前的真实值。补发合成 `Escape`/`pointerdown` 的路线已否决：Escape 会同时打到插件自己的抽屉关闭与宿主 modal 的 document 级监听（`composer-plus-toggle` 就是因为这个才必须把 Escape 派发在编辑器元素上），合成 pointerdown 同理有 blast radius。
 
@@ -873,7 +850,7 @@ hero 态存在一个**空的、宿主隐藏但仍在文档流**的 session heade
 - **修法＝候选集分两档、先旧代后新代**（`[class*="_root"]` 先查，`[data-slot]` 兜底），**不要合成一条选择器**：`querySelectorAll` 按文档序返回，而 slot 包装在旧代里是统计条的**祖先**，合成一条会让标记从 `bOPqQW_root` 挪到外层包装，改掉历代验收过的旧代几何。判据本体（metrics 文本锚 / popover 按钮白名单 / textarea 排除）一个字都不用动。
 - **环到 dock 的层数不能写死**：旧实现是 `stats.parentElement.parentElement`。新代标记落在 slot 包装上，两级上溯会**越过 dock 指到 composer 根**（`uV2eYG_root`），环永远找不到。正解是 `locateRing()` 按「谁的 children 里有环候选」向上找，包装层几层都不影响；`measureRing` 与零查询身份校验 `ringIdentitySettled` 共用它（两处判据不许漂移）。
 - **别指望用新代的 `data-composer-stat` 做跨代锚**（这是我提方案时踩的坑）：七代宿主缓存包实测，`data-composer-stats`（复数，挂 `_root`）只在 0.1.5/0.1.7/0.2.0 有，`data-composer-stat`（单数，挂 `_anchor`）**只在 0.2.1 有**，0.1.6-alpha.2 两者皆无。跨代真正稳定的是 pill 的类名子串 `bOPqQW_pill`（七代未变）；`_anchor` 也不能用来判容器（旧代它只出现在 TimePill 内部）。
-- **同型排查**：全仓 effects 里只有 `stats-line` 用 `_root` 做候选集（`subagent-chip-touch` 用的是硬编码 `ZKlsPq`/`h8S2Va` 前缀，另一族；`model-menu-anchor` 仅在注释提及）。下次宿主大版本对账时，`[class*="_root"]` 与任何「父级第 N 层」假设都要重新实测。
+- **同型排查**：全仓 effects 里只有 `stats-line` 用 `_root` 做候选集（`model-menu-anchor` 仅在注释提及）。下次宿主大版本对账时，`[class*="_root"]` 与任何「父级第 N 层」假设都要重新实测。
 - 锚：`tests/stats-line-fastpath.test.ts`（身份校验必须走 `locateRing` 且判据本体只许一处）+ `tests/architecture.test.ts` 行预算台账；`src/client/effects/stats-line.ts` 的 `locateRing` 与 `mark()` 候选集。
 
 ### 横屏键盘 composer

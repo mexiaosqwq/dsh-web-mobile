@@ -107,7 +107,7 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
 - `aionui-compat.ts` — dsh-web-ui explorer/preview markers + sheet rise 动画。
 - `file-viewer-compat.ts` / `file-share.ts` / `attachment-mention.ts` /
   `model-menu-anchor.ts` / `plugin-card-tap.ts` / `session-row-fiber.ts` /
-  `subagent-chip-touch.ts` / `drawer-layer.ts`
+  `drawer-layer.ts`
   — 兼容与定位类，背景见各文件自己的文档块。
 - `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 44 个的
   背景都在文件内 JSDoc 里）：前者是已安装列表的触摸/布局修补；后者是预览全屏切换按钮的
