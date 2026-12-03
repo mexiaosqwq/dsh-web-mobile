@@ -229,6 +229,14 @@
       "lazy": true,
       "state": "Agent Teams 会话在场时复扫",
       "note": "团队 chip root；pin order:2/max-width:156/min-width:44 与可缩断言锚（task-3 T1b，2026-09-19）"
+    },
+    {
+      "id": "session-panel-toggle-attr",
+      "kind": "marker",
+      "needle": "[data-session-panel-toggle]",
+      "owner": "dsh-client-ui-session-panel",
+      "lazy": false,
+      "note": "插件侧 8 行规则（layout.css.ts 的 header-session-panel-seat 块）依赖这个宿主私有属性：托盘按它放行、条目按它放行、44px 热区与座位预留按它切换。它不在宿主公布的 slot 契约里（dsh-cordis-client-runner 的 conversation.session.header.utilities 只写 kind/scope/occupants），所以宿主一改名就是入口整体静默不可达——子代理 / 共享任务 / 后台任务在手机上没有任何入口，抽屉与行菜单都不覆盖这三类，且不会有任何测试变红。属性常驻 DOM（不需要先打开面板），故 lazy=false"
     }
   ]
 }

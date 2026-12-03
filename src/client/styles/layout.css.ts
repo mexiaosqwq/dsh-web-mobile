@@ -1464,27 +1464,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   /* 按下/悬停反馈：宿主其它按钮（加号常驻、模型与权限触发器按下）都有灰胶囊，
      只有我们这个是纯透明、也没有 :active —— 店主 2026-09-23："文件上传那个图标
      怎么没有胶囊？"（点了没反应）。用宿主自己的 hover token，视觉与官方一致。 */
-  /* 可见胶囊只在 ::before 上画 28×28 的圆（与加号同尺寸，店主："胶囊有点太大"），
-     按钮盒子仍是 34×34 + ::after 外扩 —— 命中区大、看起来小，两者解耦。 */
-  [data-composer-card] [data-mobile-nav="file-upload"]::before {
-    content: '';
-    position: absolute;
-    inset: 3px;
-    border-radius: 999px;
-    /* （2026-11-06 审计 C6）background / transition 两条已删：下一层同选择器用
-       「background: transparent !important」把这层永久钉成透明，写了也永远不生效。 */
-  }
-  [data-composer-card] [data-mobile-nav="file-upload"]::before {
-    /* 胶囊已由盒子本体承担，这一层永久透明（保留节点是为了不惊动既有锚点）。 */
-    background: transparent !important;
-  }
-  /* 2026-10-07 店主："点一下有一层深一点的灰色，也有一层浅一点的灰色，去掉一层"。
-     真因是**半透明叠半透明**，不是我们画了两层胶囊：宿主全局 CSS 里有
-     「button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}」
-     （特异性 0,2,1 > 上面那条基础规则的 0,2,0，所以它赢了）与
-     「button:active{background-color:#0000001f}」，两者都画在这个按钮的**盒子**上；
-     而 ::before 的可见胶囊又画一层 ⇒ 重叠区深、外圈浅，看着就是两层灰。
-     可见胶囊只留 ::before 一层：盒子在所有状态下强制透明（::after 只有命中区、无底色）。 */
   [data-composer-card] [data-mobile-nav="file-upload"]:hover,
   [data-composer-card] [data-mobile-nav="file-upload"]:active,
   [data-composer-card] [data-mobile-nav="file-upload"]:focus-visible {
