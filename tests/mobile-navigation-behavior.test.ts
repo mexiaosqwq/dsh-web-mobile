@@ -325,13 +325,6 @@ test('phone panel chrome ignores split eligibility and preserves collapse', () =
   assert.doesNotMatch(phone, /data-sidebar-right-toggle/)
   assert.doesNotMatch(phone, /data-sidebar-right-mode="fullscreen"/)
 })
-test('subagent hover subtree targets the 0.2.2 hash family only', () => {
-  const text = readFileSync(join(ROOT, 'src/client/effects/subagent-chip-touch.ts'), 'utf8')
-  for (const selector of ['ZKlsPq_root', 'ZKlsPq_menu']) {
-    assert.ok(text.includes(`[class*="${selector}"]`))
-  }
-  assert.ok(!text.includes('[class*="h8S2Va_'))
-})
 
 // 流式期间每个 `*` 任务每帧都会重新解析 frame；缓存必须命中，但节点断开或
 // 标记易主后必须立刻回到「真查询」，否则会把样式挂到已经不存在的列上。

@@ -12,7 +12,6 @@ import { installSelectionChromeYield } from './effects/selection-chrome.ts'
 import { installOverlayInteractions, toggleDrawer } from './effects/drawer-close.ts'
 import { installSidebarSwipe } from './effects/sidebar-swipe.ts'
 import { installDrawerPrewarm } from './effects/drawer-prewarm.ts'
-import { installSubagentChipTouch } from './effects/subagent-chip-touch.ts'
 import { installSessionMenuDelete } from './effects/session-menu.ts'
 import { installComposerKeyboardGuard } from './effects/composer-keyboard-guard.ts'
 import { installComposerKeyboardLift } from './effects/composer-keyboard-lift.ts'
@@ -244,10 +243,6 @@ export function apply(ctx: ClientContext): void {
   // window, so the first REAL open is warm instead of a ~1s main-thread mount.
   // Same host entry points as a real open (toggleSidebar / openFilesPanel).
   installDrawerPrewarm(ctx, openFilesPanel)
-
-  // Lineage-count chip: reliable open/close on touch pointers (upstream is
-  // hover-timer driven and has no onClick on the count variant).
-  installSubagentChipTouch(ctx)
 
   // iOS: tapping the composer's send/stop/+ buttons must not re-raise the
   // dismissed keyboard (upstream keepFocus focuses the editor on mousedown).

@@ -23,7 +23,7 @@
   │     ├─ components/       ← MobileNavToggle / ComposerFileButton / open-files-panel.ts / file-share-*（分享按钮·纯核·文案）
   │     ├─ core/             ← reconciler-core.ts（零 import）+ raf-scheduler.ts · css-rules.ts · sessions-compat.ts · layout-compat.ts · icon-compat.ts（图标跨代命名兼容）· attachment-mention-core.ts · prototype-focus-shadow.ts（键盘守卫共享 focus 影子）· plugin-card-tap-core.ts（卡片整卡可点判定）· image-zoom-core.ts（灯箱缩放数学）
   │     ├─ platform/         ← 跨效果共享浏览器基础设施（无特性语义；effects/components 只许依赖它）：frame.ts（getFrame/findFrame + 记忆化）· breakpoints.ts（MOBILE_QUERY/DESKTOP_QUERY/TOUCH_QUERY + installMobileEffect）· device.ts（detectIosWebKit）
-  │     ├─ effects/          ← 47 个效果模块（背景在各文件文档块；跨模块契约见同目录 AGENTS.md）
+  │     ├─ effects/          ← 46 个效果模块（背景在各文件文档块；跨模块契约见同目录 AGENTS.md）
   │     │     契约关键：reconciler-adapter（全树观察器）· viewport-meta · panel-exit · sidebar-swipe · gesture-guard · stats-line
   │     ├─ styles/           ← index.ts（base→layout→compat→misc 承载顺序）+ 4 个 .css.ts
   │     └─ i18n/locales.ts
@@ -41,7 +41,7 @@
   ├─ tests/                  ← 80 个 .test.ts（node --test，type-stripping 直跑）
   ├─ docs/
   │  ├─ specs/               ← 10 篇权威设计文档（入库）
-  │  ├─ maintenance/         ← pitfalls.md（75 坑原文）· verification-playbook.md（验收与探针流程）· collaboration-rules.md（团队与审查流程）· release-notes-spec.md · patch-registry.md · debt-backlog.md（刻意未动的技术债）← 入库
+  │  ├─ maintenance/         ← pitfalls.md（73 坑原文）· verification-playbook.md（验收与探针流程）· collaboration-rules.md（团队与审查流程）· release-notes-spec.md · patch-registry.md · debt-backlog.md（刻意未动的技术债）← 入库
   │  ├─ upstream/            ← runbook + 2 篇 compat audit + compat-contracts.json + host-jank-feedback.md ← 入库
   │  └─ audits/ · handover/ · fork-wzxmt-zhc/ · debug/ · superpowers/ ← 本地不入库（只上传 maintenance 与 debug）
   ├─ .github/workflows/ci.yml ← verify → test:core → build → bundle smoke → git diff --exit-code lib
@@ -55,7 +55,7 @@
 
 - 排查设置/插件市场区布局与弹层 → `docs/debug/settings-market-debug-map.md`（DOM 层级/哈希归属/干预点索引/CDP SOP）
 - 排查 composer/输入区 → `docs/debug/composer-tree-recon.md`（composer 子树考古；QA 会话种子配方同源）
-- 动手改某块代码前 → `docs/maintenance/pitfalls.md`（75 坑原文，名字=锚点，索引在下方 Pitfalls 节）
+- 动手改某块代码前 → `docs/maintenance/pitfalls.md`（73 坑原文，名字=锚点，索引在下方 Pitfalls 节）
 - 准备重构关闭/暗层链路、整理探针 → `docs/maintenance/debt-backlog.md`（刻意未动的 3 条债 + 各自「为什么不动」与验收线）
 - 改 `src/client/` 下代码前 → `src/client/AGENTS.md`（客户端半区契约）
 - 改 `src/client/effects/` 下代码前 → `src/client/effects/AGENTS.md`（跨模块形状约束 + 模块索引）
@@ -114,7 +114,7 @@ dsh web
 
 - Host/client split is load-bearing. 浏览器行为全在 `src/client/`——实现契约（slot 注册、reconciler 分层、样式、选择器与 DOM 标记、资源纪律、代码风格）见 **`src/client/AGENTS.md`**（披露层：改该目录文件时自动进入上下文）。宿主半区只做两件事：响应压缩、会话删除端点（纯核 `src/delete-session.ts`，按宿主代际适配）。
 - **依赖方向 `index.tsx → effects → platform → core`**，`tests/architecture.test.ts` 逐条强制（运行时环、层方向、`core/` DOM 纯净、行预算、模块级状态、entry inline 查询），台账只许缩不许涨——新增环或超行文件是红 CI。
-- **Effects（47 个模块）** — 逐模块背景写在各文件自己的文档块里；跨模块形状约束与源码装不下的细节见 **`src/client/effects/AGENTS.md`**。本文件只留三条跨模块契约：①分层不可破；②全树 `MutationObserver` 在 `reconciler-adapter.ts`（不是 `phone-chrome.ts`），任务注册面 `addReconcilerTask`；③形状禁令三则——`viewport-meta.ts` 的三个函数保持「返回 disposer 的普通函数」（改成各自 `installMobileEffect` 会让外层每次重武装多注册三个收不到的子 effect）、武装顺序 viewport meta → iOS 标记 → 稳定视口高度是行为、`panel-exit.ts` 退场先动画后提交。
+- **Effects（46 个模块）** — 逐模块背景写在各文件自己的文档块里；跨模块形状约束与源码装不下的细节见 **`src/client/effects/AGENTS.md`**。本文件只留三条跨模块契约：①分层不可破；②全树 `MutationObserver` 在 `reconciler-adapter.ts`（不是 `phone-chrome.ts`），任务注册面 `addReconcilerTask`；③形状禁令三则——`viewport-meta.ts` 的三个函数保持「返回 disposer 的普通函数」（改成各自 `installMobileEffect` 会让外层每次重武装多注册三个收不到的子 effect）、武装顺序 viewport meta → iOS 标记 → 稳定视口高度是行为、`panel-exit.ts` 退场先动画后提交。
 - Third-party compatibility is implemented through scoped DOM markers, stable `data-*` attributes, `MutationObserver`, and carefully scoped class/text anchors. Never modify third-party source packages.
 - Authoritative design docs: `docs/specs/2026-08-27-sidebar-swipe-gestures.md` (gesture parameters/state machine).
 
@@ -151,7 +151,7 @@ dsh web
 
 ## Pitfalls
 
-- **75 个坑的索引：名字 = 触发词 = 锚点**。原文在 `docs/maintenance/pitfalls.md`，锚点 `### <名字>`；新增坑位 = 名字进清单 + 原文进该档并补同名锚点。**动手前按名字读对应条目**。
+- **73 个坑的索引：名字 = 触发词 = 锚点**。原文在 `docs/maintenance/pitfalls.md`，锚点 `### <名字>`；新增坑位 = 名字进清单 + 原文进该档并补同名锚点。**动手前按名字读对应条目**。
 
 - `手势层`
 - `files 手势`
@@ -181,8 +181,6 @@ dsh web
 - `reconciler`
 - `文档漂移`
 - `合并冲突`
-- `子代理芯片`
-- `subagent 两代`
 - `irow`
 - `市场头`
 - `dshmarket`
@@ -232,6 +230,7 @@ dsh web
 ## Testing & QA
 
 - 门禁：`pnpm verify`（typecheck）+ `pnpm test:core`（80 个测试文件，另含 CSS 结构、补丁登记与探针语法三道结构门，都带变异用例）+ `pnpm build`；CI 另跑 bundle smoke 与 lib 新鲜度门。没有 linter/formatter/coverage。
+- **`lazy` 是存活门旁路（用户要求）**：`lazy: true` 令该条永不判红（缺失只 SKIP）＝改验收标准；`state` 必写门控理由，由 `tests/contracts-liveness.test.ts` 强制。
 - **验收场景（窄手机 ~390 / 平板 768–1023 / 桌面 ≥1024 与窄桌面窗口）+ 探针环境（Playwright MCP 配方、全新 context、Termux TMPDIR、真机读数通道）见 `docs/maintenance/verification-playbook.md`**；探针环境的坑 → `docs/maintenance/pitfalls.md` §探针运行环境。
 - 手机端调试加 `?mobile-nav-debug=1`；`pnpm smoke:cdp` 是定点冒烟探针，**不能替代**真实 profile 验收。
 - **认证 token 向用户索要（用户要求）**：需认证访问本机 dsh web 时**先向用户要 token**（重启输出的 `?token=…` URL 即可用），**不要自行跑 `.local-tests/mint-cookie.mjs` 铸 cookie**。
@@ -253,7 +252,7 @@ dsh web
 ## 维护入口
 
 - **GitHub Release 文案规格（用户要求）**：Release notes 照 `docs/maintenance/release-notes-spec.md`（分类词表固定、逐条挂 PR/issue 归属与作者、顶部本版必读、末尾 compare 收尾、升级策略矩阵），不许直接贴 README 段落。【README「更新内容」段发版时同步写】。
-- **PR 正文体例**（main 是 PR-only）：标题 `fix|refactor|docs(scope): 中文一句话`；正文五段 `## 症状`（行为类可写 `## 问题`）→ `## 根因`（含实测表格）→ `## 修法`/`## 改动` → `## 验证`（门禁命令与数字、变异验证、未真机项如实写「待真机验收」）→ `## 备注`（改动边界：动了哪些文件、没动什么）。体例范例见 #214。
+- **PR 正文体例**（main 是 PR-only）：标题 `fix|refactor|docs(scope): 中文一句话`，**按改动性质选标题类型与正文结构，别给不同 PR 套同一模板**：bug 修复走五段 `## 症状`（行为类可写 `## 问题`）→ `## 根因`（含实测表格）→ `## 修法` → `## 验证` → `## 备注`；重做/重构/新机制走 `## 背景`（为何重做、旧实现局限）→ `## 改动`（新结构、新机制、迁移）→ `## 验证` → `## 备注`，不要为了凑五段把重做硬写成「症状/根因」。`## 验证` 一律写门禁命令与数字、变异验证、未真机项如实写「待真机验收」；`## 备注` 写改动边界（动了哪些文件、没动什么）。体例范例见 #214。
 - **README 版本段必须覆盖同一版本线的全部 pre-release（用户要求，纠错）**：Release notes 按 tag 分页（`vX.Y.Z` 与 `vX.Y.Z-rc.N` 是两页），写某版 README「更新内容」前先把该版本线**每个 tag 页都取回**与最高版那页做 diff；**只要 diff 出 pre-release 独占条目就必须一并写进**。不许只读最高版就动笔，也不许凭「我是按 Release 写的」推定已覆盖——要 diff。
 - CI：`.github/workflows/ci.yml`——verify → test:core → build → `node scripts/client-bundle-smoke.mjs`（白屏门）→ `git diff --exit-code lib`（lib 新鲜度门）。**本地照抄这条会假绿**（比的是工作区↔索引）：本地正确判据＝源码与 `lib/` 同一提交 → 再 `pnpm build` → `git diff --exit-code HEAD -- lib`，另加 `git status --porcelain --ignored lib` 必须为空。**推 `fix/*` 分支不触发任何 CI**（workflow 只监听 main + PR）。
 - 引擎底线：`package.json` engines `node >=24.0.0`（tests 依赖 Node 原生 TS type-stripping）。

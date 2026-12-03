@@ -30,10 +30,10 @@
     {
       "id": "subagent-hover-gen",
       "kind": "hash",
-      "needle": "ZKlsPq_",
+      "needle": "l8Yn8G_",
       "owner": "dsh-client-ui-subagent",
       "lazy": false,
-      "note": "hover 代：count 触摸兼容/lineage 钉宽/尾随空格坑"
+      "note": "hover 代：count 触摸兼容/lineage 钉宽/尾随空格坑。原 ZKlsPq_，2026-12-03 起改名 l8Yn8G_（0.2.3 宿主整族重哈希，旧针在宿主与 profile 全树 0 命中，新针命中 l8Yn8G_root/_menu/_label 等；本仓 4e21924 已据此删掉锚在旧哈希上的 9 条死规则）"
     },
     {
       "id": "contextmeter",
@@ -55,9 +55,9 @@
       "id": "frame-class",
       "kind": "hash",
       "needle": "pI_x6G_",
-      "owner": "dsh-web-frontend",
+      "owner": "dsh-client-ui-layout",
       "lazy": false,
-      "note": "box-sizing/safe-area 规则落点"
+      "note": "box-sizing/safe-area 规则落点。owner 原记为 dsh-web-frontend（那是 Vite 打包外壳，只有 dist/ 产物、没有 lib/client.js），2026-12-03 改为实际声明该族的包：pI_x6G_frame/_drawerMask/_mainPanel/_sidebarCol… 全在 dsh-client-ui-layout"
     },
     {
       "id": "hero-header-actions",
@@ -71,18 +71,18 @@
       "id": "settings-close",
       "kind": "hash",
       "needle": "VOzbGW_",
-      "owner": "settings-dialog",
+      "owner": "dsh-client-ui-settings-general",
       "lazy": true,
       "state": "打开设置对话框后复扫",
-      "note": "唯一叉号，dshmarket 反制 nav 的关闭路径"
+      "note": "唯一叉号，dshmarket 反制 nav 的关闭路径。owner 原记为组件概念名 settings-dialog（不是包名，宿主里查无此目录），2026-12-03 改为实际声明它的包：全宿主+profile 唯一命中在 dsh-client-ui-settings-general（2 处）"
     },
     {
       "id": "user-bubble",
       "kind": "hash",
-      "needle": "Sixlwa_bubble",
+      "needle": "_userStack",
       "owner": "dsh-client-ui-chat",
       "lazy": false,
-      "note": "tooltip 压制规则的反断言元素；气泡已迁到 dsh-client-ui-chat（旧 gdEzaW_ 属 conversation，0 命中）"
+      "note": "tooltip 压制规则的反断言元素；气泡已迁到 dsh-client-ui-chat（旧 gdEzaW_ 属 conversation，0 命中）。原 Sixlwa_bubble，2026-12-03 起 _bubble 类已不存在：0.2.2 的 33046a2 把本仓那条规则改锚 [data-phase] [class*=\"_userStack\"] [data-message-bubble]，即气泡本体已由「哈希类 _bubble」换成「稳定属性 data-message-bubble」，后代锚点改认 _userStack。此处跟随后代锚点取 _userStack（与 workspace-session-row/_sessionRow 同族写法），保持 kind=hash 不变——kind 是契约语义，且运行时探针把 hash 针同时扫 DOM 与 cssText，标记针只走 querySelector，改 kind 会削弱覆盖"
     },
     {
       "id": "goal-bubble",
@@ -121,11 +121,11 @@
     {
       "id": "official-plugins-card",
       "kind": "hash",
-      "needle": "YyYd_a_",
-      "owner": "dsh-web-frontend",
+      "needle": "pbvGtq_",
+      "owner": "dsh-client-ui-settings-plugins",
       "lazy": true,
       "state": "打开设置→Plugins 后复扫",
-      "note": "官方 Plugins 配置卡头；0.1.6-alpha.2 删除 PluginCard.tsx 该族全灭（新卡头族 pbvGtq_/UYsYFG_/uedTFq_），卡头复活时改认领新族"
+      "note": "官方 Plugins 配置卡头。原 YyYd_a_（owner 记为 dsh-web-frontend），0.1.6-alpha.2 删除 PluginCard.tsx 后该族全灭，2026-12-03 全树复扫 0 命中；同代新卡头族 pbvGtq_ 落在 dsh-client-ui-settings-plugins（实测 12 命中：heading/cards/panel/section/tab…），另两个候选族 UYsYFG_/uedTFq_ 已 0 命中，故 needle 与 owner 一并改认领。卡头具体是 pbvGtq_heading 还是 pbvGtq_cards 属 DOM 判断，本轮无浏览器未核实"
     },
     {
       "id": "group-card-1",
@@ -229,6 +229,14 @@
       "lazy": true,
       "state": "Agent Teams 会话在场时复扫",
       "note": "团队 chip root；pin order:2/max-width:156/min-width:44 与可缩断言锚（task-3 T1b，2026-09-19）"
+    },
+    {
+      "id": "session-panel-toggle-attr",
+      "kind": "marker",
+      "needle": "[data-session-panel-toggle]",
+      "owner": "dsh-client-ui-session-panel",
+      "lazy": false,
+      "note": "插件侧 8 行规则（layout.css.ts 的 header-session-panel-seat 块）依赖这个宿主私有属性：托盘按它放行、条目按它放行、44px 热区与座位预留按它切换。它不在宿主公布的 slot 契约里（dsh-cordis-client-runner 的 conversation.session.header.utilities 只写 kind/scope/occupants），所以宿主一改名就是入口整体静默不可达——子代理 / 共享任务 / 后台任务在手机上没有任何入口，抽屉与行菜单都不覆盖这三类，且不会有任何测试变红。属性常驻 DOM（不需要先打开面板），故 lazy=false"
     }
   ]
 }

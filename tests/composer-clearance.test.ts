@@ -1,7 +1,7 @@
 // Issue #245 (owner, 2026-10-25): 「当输入时屏幕变为横屏时，输入框可能会错位甚至
 // 消失,目前只能进行刷新」. Mechanism pinned by these tests: the host composer seat
 // is pure-CSS `position: sticky; bottom: 0`, this plugin paints the conversation
-// header opaque and above the flow at z-index 30, and in a keyboard-shrunken
+// header opaque and above the flow at z-index 10, and in a keyboard-shrunken
 // landscape band (792x360 device, IME still up) the seat is taller than the band
 // minus the header — so its top half (the Lexical editing row) is laid out inside
 // the header's box and the header paints over it. sticky cannot be scrolled out;

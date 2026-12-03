@@ -102,8 +102,13 @@ test('every session-header selector carries the _headerLeading structural anchor
   // deleted. Count over the WHOLE sheet, not headerBlock(): header rules also
   // live in the dark-theme / wallpaper / keyboard sections (the #176 fill rule
   // among them), and a block-scoped count never saw them. This is the fixed
-  // ledger of anchored selector lines (83 as of 2026-11-27; the block itself
-  // holds 75, seven of them added by the Session-panel seat for issue #304).
+  // ledger of anchored selector lines (73 as of 2026-12-02: the 0.2.3
+  // generation trim deleted ten — the count-variant seat rule and its two
+  // pad-detent members, the count-variant pin partner, the views-more yield
+  // rule, and five more that the first pass wrongly re-anchored onto the live
+  // data-subagent-action marker: they had never matched either, and reviving
+  // them drags the chip over the views-more ⋯ (#281). A dead rule is deleted,
+  // never re-anchored.)
   // The old `>= 30` let 45 of them disappear in silence. Adding or removing
   // one means updating this.
   const selectorLine = (line: string): boolean => {
@@ -114,7 +119,7 @@ test('every session-header selector carries the _headerLeading structural anchor
     .split('\n')
     .filter((line) => line.includes('header:has([class*="_headerLeading"])') && selectorLine(line))
     .length
-  assert.equal(anchors, 83, `expected the full anchored set (83 selector lines), found ${anchors}`)
+  assert.equal(anchors, 73, `expected the full anchored set (73 selector lines), found ${anchors}`)
 })
 
 test('no pre-0.2.2 header generation branch survives', () => {
@@ -209,34 +214,19 @@ test('header chips (2026-10-12 换位后，手机档作用域): jobs dot in the 
   // ① 后台任务 chip：宿主 0.2.1 起包裹 div 无类名，QsffPG_root 那套座位规则已整块
   //    删除（2026-10-17）。现行规则按「trigger 直接挂 _count」的形状锚收窄，钉在
   //    文件末那条「job chip collapses by shape」里；这里只守「旧钥匙不得复活」。
-  //     唯一的合法残留是命中盒归零规则里的 :not(...) 排除项（它的特异性承重，不能删），
-  //     故这里只禁「正向锚」：注释挖空后每一处出现都必须紧跟在 :not( 之后。
+  //    2026-12-02：命中盒归零规则里最后一个 :not([class*="QsffPG_trigger"]) 已随死哈希
+  //    一并清掉（该前缀在本机全部宿主包里 0 命中，恒真的 :not 无承重价值），所以现在
+  //    这个前缀在整份 CSS 里出现即回归。
   const css = layoutSource().replace(/\/\*[\s\S]*?\*\//g, '')
-  for (let i = css.indexOf('[class*="QsffPG_root"]'); i !== -1; i = css.indexOf('[class*="QsffPG_root"]', i + 1)) {
-    assert.equal(css.slice(Math.max(0, i - 5), i), ':not(',
-      'QsffPG_root 只能作为 :not() 排除项存在；正向座位规则复活即静默死代码')
-  }
+  assert.doesNotMatch(css, /QsffPG/,
+    'QsffPG_root 座位规则与其 :not 残留都已被形状锚取代，任何复活都是静默死代码')
   assert.doesNotMatch(css, /\[class\*="_root"\][^{]*\[class\*="_count"\]/,
     '宽度门控的冗长计数隐藏规则已被形状锚规则取代，不得复活')
 
-  // ② 子智能体 chip：标签行右端；top 值手机档 42 / 共用档 48
-  assert.equal(sharedDecl(scoped, 'ZKlsPq_root', 'top: 48px !important'), true,
-    '共用移动档里聚合 chip 的 top 必须是本批之前的 48px')
-  assert.equal(sharedDecl(scoped, 'ZKlsPq_root', 'position: absolute !important'), true,
-    '共用移动档里聚合 chip 必须是绝对定位（贴标签行右缘）')
-  // 2026-10-20：页签行收到 21px 后，钉死的 top: 42px 偏低 13px 并压到正文；改为贴
-  // header 底边（bottom: 0 + top: auto），chip 盒与页签按钮同模型，行高一变自动跟随。
-  assert.equal(phoneDecl(scoped, 'ZKlsPq_root', 'bottom: -2px !important'), true,
-    '手机档作用域里 chip 的贴底偏移必须与页签文字同基线（截图实测 -2px）')
-  assert.equal(phoneDecl(scoped, 'ZKlsPq_root', 'top: auto !important'), true,
-    '手机档作用域里 chip 的 top 必须显式 auto，否则共用档的 48px 继续执政')
-  assert.doesNotMatch(layoutSource(), /max-width: 124px !important/, '标题行才需要的封顶应随换位撤掉')
-  const lineageBtn = phoneRule(scoped, 'ZKlsPq_root')
-  assert.ok(lineageBtn !== null, '手机档作用域里子智能体 chip 的规则缺失')
-  // 2026-10-20：标签条高度收到 21px（16 行高 + 5 下划线位）后，chip 的贴底下内边距
-  // 随之从 9px 改成 5px —— 两者文字底边都离 header 底边 5px，这才是「与对话齐平」。
-  assert.match(layoutSource(), /\[class\*="ZKlsPq_root"\] > button \{[^}]*padding: 0 4px 5px !important;/,
-    '子智能体 chip 的按钮下内边距要与页签的下划线位一致（5px）')
+  // ② 子智能体 chip 的几何规则已在 0.2.3 代际收窄里整块删除（见 layout.css.ts 同名注释）：
+  //    它们锚的 [class*="ZKlsPq_root"] 在 0.2.3 宿主 0 命中 —— 规则从未生效，DOM 实测 chip
+  //    是自然流 [97.6, 1, 103.8x26]，不是规则声明的 21px 绝对定位盒。这里改守反面：
+  //    任何人把锚换成活标记让这些死规则复活，都必须先有与「更多视图」⋯ 的让位方案（#281）。
 
   // ③ 标题：手机档可扩展 + 省略号；共用档仍是本批之前的 100px 横滑窗 + 硬切
   const crumb = phoneRule(scoped, '_crumbs')
@@ -270,20 +260,35 @@ test('header chips (2026-10-12 换位后，手机档作用域): jobs dot in the 
     '平板档才需要的 7px 不该出现在手机档作用域里')
 })
 
-// #281（2026-11-08）：页签行的 ⋯（宿主「更多视图」ViewsMoreMenu 的 anchor）与谱系 chip
-// 抢同一角。chip 钉 right:8px 时，390px 实测 chip 盒 282–382、⋯ 盒 360–382 —— ⋯ 整个
-// 落在 chip 里，且 chip 带 z-index:3，于是「⋯ 与子代理展开冲突」。判据 = 有 ⋯ 时 chip 让位。
-test('the lineage chip yields to the views-more ⋯ in the same corner (#281)', () => {
+// #281 的「⋯ 与谱系 chip 抢同一角」判据随 0.2.3 代际收窄撤掉：那条让位规则的锚是
+// 计数变体（[class*="ZKlsPq_root"]:not([class*="_switcherRoot"])），而该变体在宿主 0.2.3
+// 已被上游整体删除——规则命中率恒 0，连同本断言一并删除。活着的 switcher 变体不在页签行
+// 右缘与 ⋯ 同角（它钉在标题行槽位），无需让位。唯一保留的约束是下面这条：不得靠藏 ⋯ 消冲突。
+// 反面守卫（2026-12-02 回炉）：子代理 chip 的几何规则原本锚 [class*="ZKlsPq_root"]，在 0.2.3
+// 宿主 0 命中 = 从未生效（DOM 实测 chip 是自然流 [97.6, 1, 103.8x26]，不是 21px 的绝对定位盒）。
+// 它们已整块删除。**不许把锚换成活标记（data-subagent-action 等）来"救活"**：一旦生效，
+// chip 会被拽到 position:absolute; right:8px 与页签行右缘的「更多视图」⋯ 横向纵向双重重叠，
+// 正是 #281 的原症状。要重定几何属新的行为单，先有让位方案。
+test('the lineage chip keeps no geometry rules of its own (re-anchoring would revive #281)', () => {
+  const css = layoutSource().replace(/\/\*[\s\S]*?\*\//g, '')
+  // 任何 [data-subagent-action] 选择器都不得带几何声明
+  const sel = /\[data-subagent-action\][^{}]*\{([^}]*)\}/g
+  const bad = []
+  for (let m = sel.exec(css); m !== null; m = sel.exec(css)) {
+    const decls = m[1]
+    if (/position\s*:|right\s*:|left\s*:|top\s*:|bottom\s*:|height\s*:\s*21px|max-width\s*:/.test(decls)) {
+      bad.push(m[0].replace(/\s+/g, ' ').trim())
+    }
+  }
+  assert.deepEqual(bad, [], '子代理 chip 的几何规则不得借活标记复活（#281 会精确复现）')
+  // 窄档也不许：那条 top:auto/bottom:-2px 同样是与 ⋯ 抢角的几何
+  assert.doesNotMatch(css, /\[data-subagent-action\][^{}]*\{[^}]*bottom\s*:\s*-2px/)
+  // 死锚本身也不得回头出现
+  assert.doesNotMatch(css, /ZKlsPq/)
+})
+
+test('the views-more ⋯ stays reachable (never hidden to dodge a collision)', () => {
   const layout = layoutSource()
-  const scoped = scopedRules(layout)
-  const yieldRule = scoped.find((r) => inSharedMobile(r)
-    && r.sel.includes('ZKlsPq_root')
-    && r.sel.includes('viewsMoreAnchor'))
-  assert.ok(yieldRule !== undefined, '⋯ 与谱系 chip 的让位规则缺失（回到完全重合态）')
-  // 让位量 = 宿主右边距 8 + ⋯ 宽 22 + 间距 4
-  assert.match(yieldRule.body, /right: 34px !important/, 'chip 必须让到 ⋯ 左边 26px')
-  // 锚在页签行内：标题行的 switcher 变体不吃这条，也避免误伤其他 header chip
-  assert.ok(yieldRule.sel.includes('[role="tablist"]'), '让位规则必须锚在页签行')
   // ⋯ 是第三方 conversation.view 的唯一入口（pitfalls「更多视图入口」），只能让位不能藏
   assert.ok(!/viewsMoreAnchor[^{]*\{[^}]*display:\s*none/.test(layout),
     '手机档不得靠藏 ⋯ 来消除冲突')

@@ -175,7 +175,7 @@ async function main() {
 
   const menuItem = await waitFor('subagent menu item', async () => {
     return client.evaluate(`(() => {
-      const menus = [...document.querySelectorAll('[role="menu"], [class*="ZKlsPq_menu"], [class*="_menu"]')];
+      const menus = [...document.querySelectorAll('[role="menu"], [class*="_menu"]')];
       for (const m of menus) {
         if (m.getBoundingClientRect().width <= 0) continue;
         const rows = [...m.querySelectorAll('[role="menuitem"], [role="option"], [class*="_item"], li, [role="treeitem"]')];
@@ -212,23 +212,43 @@ async function main() {
     await sleep(400);
   }
 
-  // task-3 T1b: lineage chip geometry in the idle subagent view — the rc
-  // generation hide rule owns the leading "/" separator again (it resurfaced
-  // visible on 0.1.6-alpha.2, task-3 audit 2026-09-19), and the chip stays
-  // absolutely pinned at right:8 on the tab row.
+  // Lineage chip presence in the idle subagent view (2026-12-03 re-anchor).
+  //
+  // This used to assert two things that no longer exist, and asserted them
+  // through a dead hash, so the probe was permanently RED rather than merely
+  // stale: ① the chip was `position:absolute; right:8px` on the tab row, and
+  // ② a `/` separator (`ZKlsPq_separator`) had to be display:none.
+  //
+  // Host 0.2.3 renamed the whole hash family `ZKlsPq_` → `l8Yn8G_` and deleted
+  // the separator variant outright (`grep -c '_separator'` on the subagent
+  // client = 0; the 33-class table has no `separam*` member). The plugin's chip
+  // geometry rules went with the rename in 4e21924 — `layout.css.ts` records
+  // that the chip is now host-natural-flow `[97.6, 1, 103.8x26]` and that it
+  // must NOT be re-pinned to right:8 (that is exactly #281's ⋯ overlap). So
+  // "pinned right:8" is not a contract we hold any more; do not resurrect it.
+  //
+  // What survives is the real regression this probe exists for: the chip must
+  // still RENDER, i.e. the host still resolves the subagent's parent session.
+  // `SubagentHeaderLineage` returns null when `parentId === undefined` — that
+  // is a genuine host-side failure mode worth failing on. Anchor it on the
+  // host's stable semantic marker (`data-subagent-action`, which occurs exactly
+  // once in the host tree and sits on that switcher root) instead of a class,
+  // so neither a hash rename nor a CSS-module local rename can kill it again.
   const chip = await client.evaluate(`(() => {
-    const root = document.querySelector('[class*="ZKlsPq_root"]');
-    const sep = document.querySelector('[class*="ZKlsPq_separator"]');
+    const root = document.querySelector('[data-subagent-action]');
     if (!root) return null;
     const b = root.getBoundingClientRect();
-    return { right: Math.round(b.right), y: Math.round(b.y), h: Math.round(b.height), vw: innerWidth, sep: sep ? getComputedStyle(sep).display : 'absent' };
+    return { left: Math.round(b.left), right: Math.round(b.right), y: Math.round(b.y), h: Math.round(b.height), w: Math.round(b.width), vw: innerWidth };
   })()`);
   if (!chip) {
-    fails.push('lineage chip absent in idle subagent view');
+    fails.push('lineage chip absent in idle subagent view (host did not resolve the subagent parent, or the data-subagent-action marker moved)');
+  } else if (chip.w <= 0 || chip.h <= 0) {
+    fails.push(`lineage chip rendered but not laid out: ${chip.w}x${chip.h}`);
   } else {
-    if (chip.sep !== 'none') fails.push(`lineage separator visible: display=${chip.sep}`);
-    if (Math.abs(chip.right - (chip.vw - 8)) > 1) fails.push(`lineage chip not pinned right:8: right=${chip.right} expected ${chip.vw - 8}`);
-    console.log(`lineage chip: rect right=${chip.right} (vw-8=${chip.vw - 8}) y=${chip.y} h=${chip.h} separator=${chip.sep}`);
+    // Informational only: the chip is host natural flow now (see above), so its
+    // position is not ours to assert. Print it so a geometry drift is visible in
+    // the log without turning into a false red.
+    console.log(`lineage chip: rect ${chip.left}-${chip.right} (vw=${chip.vw}, w=${chip.w} h=${chip.h}) y=${chip.y} — natural flow, geometry owned by host`);
   }
   chrome.kill('SIGKILL');
   if (fails.length) { console.error(`RESULT FAIL (${fails.length} failures)`); process.exit(1); }
