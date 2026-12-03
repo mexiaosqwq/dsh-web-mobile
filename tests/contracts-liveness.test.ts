@@ -302,5 +302,20 @@ test('the contract table stays free of the drift shapes found on 2026-12-03', ()
     if (contract.kind === 'hash') {
       assert.match(contract.needle, /^[-.\w*]+$/, `contract ${contract.id} is kind=hash but its needle is not a class token: ${contract.needle}`)
     }
+    // `lazy: true` is a bypass of the gate above: it turns a MISS into a SKIP
+    // (see `audit()`), so a lazy row can never fail no matter how far the needle
+    // drifts. The written `state` is the only thing that says why the row is
+    // worth keeping — scripts/cdp-compat-contracts.mjs prints it for the same
+    // reason — so a lazy row without one is a row nobody is checking. This is
+    // asserted here, not in the two host-dependent tests above: those skip
+    // wholesale on a box with no DSH install, and "the data must carry its own
+    // justification" is true on every machine.
+    if (contract.lazy === true) {
+      assert.ok(
+        typeof contract.state === 'string' && contract.state.trim().length > 0,
+        `contract ${contract.id} is lazy but has no state (or only whitespace): a lazy row never`
+          + ' fails, so its gate reason must be written down (see AGENTS.md §Testing & QA)',
+      )
+    }
   }
 })
