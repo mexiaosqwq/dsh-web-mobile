@@ -252,7 +252,7 @@ dsh web
 ## 维护入口
 
 - **GitHub Release 文案规格（用户要求）**：Release notes 照 `docs/maintenance/release-notes-spec.md`（分类词表固定、逐条挂 PR/issue 归属与作者、顶部本版必读、末尾 compare 收尾、升级策略矩阵），不许直接贴 README 段落。【README「更新内容」段发版时同步写】。
-- **PR 正文体例**（main 是 PR-only）：标题 `fix|refactor|docs(scope): 中文一句话`；正文五段 `## 症状`（行为类可写 `## 问题`）→ `## 根因`（含实测表格）→ `## 修法`/`## 改动` → `## 验证`（门禁命令与数字、变异验证、未真机项如实写「待真机验收」）→ `## 备注`（改动边界：动了哪些文件、没动什么）。体例范例见 #214。
+- **PR 正文体例**（main 是 PR-only）：标题 `fix|refactor|docs(scope): 中文一句话`，**按改动性质选标题类型与正文结构，别给不同 PR 套同一模板**：bug 修复走五段 `## 症状`（行为类可写 `## 问题`）→ `## 根因`（含实测表格）→ `## 修法` → `## 验证` → `## 备注`；重做/重构/新机制走 `## 背景`（为何重做、旧实现局限）→ `## 改动`（新结构、新机制、迁移）→ `## 验证` → `## 备注`，不要为了凑五段把重做硬写成「症状/根因」。`## 验证` 一律写门禁命令与数字、变异验证、未真机项如实写「待真机验收」；`## 备注` 写改动边界（动了哪些文件、没动什么）。体例范例见 #214。
 - **README 版本段必须覆盖同一版本线的全部 pre-release（用户要求，纠错）**：Release notes 按 tag 分页（`vX.Y.Z` 与 `vX.Y.Z-rc.N` 是两页），写某版 README「更新内容」前先把该版本线**每个 tag 页都取回**与最高版那页做 diff；**只要 diff 出 pre-release 独占条目就必须一并写进**。不许只读最高版就动笔，也不许凭「我是按 Release 写的」推定已覆盖——要 diff。
 - CI：`.github/workflows/ci.yml`——verify → test:core → build → `node scripts/client-bundle-smoke.mjs`（白屏门）→ `git diff --exit-code lib`（lib 新鲜度门）。**本地照抄这条会假绿**（比的是工作区↔索引）：本地正确判据＝源码与 `lib/` 同一提交 → 再 `pnpm build` → `git diff --exit-code HEAD -- lib`，另加 `git status --porcelain --ignored lib` 必须为空。**推 `fix/*` 分支不触发任何 CI**（workflow 只监听 main + PR）。
 - 引擎底线：`package.json` engines `node >=24.0.0`（tests 依赖 Node 原生 TS type-stripping）。
