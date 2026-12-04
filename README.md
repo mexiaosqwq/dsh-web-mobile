@@ -34,7 +34,7 @@
 
 ### v3.4.0-alpha.1 (预发行 · 兼容 0.2.2 及以后)
 
-> ⚠️ **这是 alpha 预发行，还不是稳定版，请按「可能会坏」的心理预期升级。** 这一版改动面很大（手机档抽屉动画整层重做），已知仍有不少问题在跟进，还没到可以放心推给别人的程度。想稳妥用请留在 **v3.3.6**；愿意一起试错、帮忙反馈再升。
+> ⚠️ **这是 alpha 预发行，还不是稳定版，请按「可能会坏」的心理预期升级。** 这一版改动面很大（手机档抽屉动画整层重做），已知仍有不少问题在跟进，还没到可以放心推给别人的程度。**npm 的 `latest` 已指向本版**，`dsh plugin add dsh-web-mobile` 会装到它；想稳妥用请显式装 **`dsh-web-mobile@3.3.6`**。愿意一起试错、帮忙反馈再升。
 
 本版重做手机档抽屉的动画与层级，加上会话内四键跳转，并集中修掉一批真机反馈的小问题。
 
@@ -100,6 +100,12 @@
 
 ```sh
 dsh plugin --profile web add dsh-web-mobile
+```
+
+> ⚠️ npm 的 `latest` 当前指向 **3.4.0-alpha.1**（预发行）。想装稳定版请显式指定：
+
+```sh
+dsh plugin --profile web add dsh-web-mobile@3.3.6
 ```
 
 GitHub 直装：`dsh plugin --profile web add github:mexiaosqwq/dsh-web-mobile`
