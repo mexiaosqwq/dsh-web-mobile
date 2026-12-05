@@ -262,15 +262,19 @@ test('xdpool credit label and composer placeholder are hidden on mobile', () => 
     assert.ok(patch.includes(field), `@patch is missing ${field}`)
   }
 
-  // Rule 1 — the credit TEXT label goes away. Scoped under the xdpool wrap so a
-  // same-named label from another plugin cannot be swept up.
+  // Rule 1 — both xdpool TEXT nodes in the credit dot go away, scoped under the
+  // xdpool wrap so a same-named node from another plugin cannot be swept up:
+  //   .dsm-xdpool-dotlabel = the credit figure ("WorkBuddy ... 7,048 积分")
+  //   .dsm-xdpool-dotroute = the two-line "本会话走 X / 本会话账号 Y" hint,
+  //     rendered only when route.known — same flex:none lane, same overflow.
   const labelSel = '.dsm-xdpool-dotwrap .dsm-xdpool-dotlabel'
-  const labelAt = section.indexOf(labelSel + ' {')
-  assert.notEqual(labelAt, -1, 'xdpool credit label hide rule missing')
-  assert.match(section.slice(labelAt, section.indexOf('}', labelAt)), /display: none !important/)
+  const routeSel = '.dsm-xdpool-dotwrap .dsm-xdpool-dotroute'
+  const hideAt = section.indexOf(labelSel + ',\n  ' + routeSel + ' {')
+  assert.notEqual(hideAt, -1, 'xdpool credit label / route hide rule missing')
+  assert.match(section.slice(hideAt, section.indexOf('}', hideAt)), /display: none !important/)
 
   // The 16x16 dot BUTTON stays so the credit panel is still reachable: never
-  // hide the whole wrap, only its label child.
+  // hide the whole wrap, only its text children.
   assert.equal(
     section.includes('.dsm-xdpool-dotwrap {'),
     false,
