@@ -245,3 +245,45 @@ test('subagent composer: the ring anchor takes over the slack absorber (rc.2+)',
   const reserveRule = section.slice(section.indexOf('> [data-mobile-nav="stats-ring-reserve"]'))
   assert.match(reserveRule.slice(0, 400), /margin-left: auto !important/)
 })
+
+// 2026-12-05 用户报障「选择模型 UI 被挤出屏幕外」并附真机截图。Playwright 连真实
+// 3080 (390x844 touch) 量测：dsh-xdpool 注入 composer 的 CreditDot 积分文字
+// (.dsm-xdpool-dotlabel) 是 nowrap + max-width:180px + 父级 flex:none，注入
+// 「WorkBuddy 国内版 7,048 积分」后独占一行，把 composer 卡片从 100px 撑到 144px，
+// 同时把宿主占位提示 (.uV2eYG_placeholder) 顶到另一行。A/B：隐藏 label + 占位提示
+// 后卡片立刻回到 100px、模型条回屏内；撤销即复现。用户要求两者都去掉。
+test('xdpool credit label and composer placeholder are hidden on mobile', () => {
+  // Patch block self-declares the four ownership fields (the registry gate
+  // checks this mechanically too, but pin it here beside the rules it owns).
+  const patchAt = section.indexOf('id: xdpool-credit-label-and-composer-placeholder')
+  assert.notEqual(patchAt, -1, '@patch block for the credit-label/placeholder compat missing')
+  const patch = section.slice(patchAt, section.indexOf('*/', patchAt))
+  for (const field of ['for:', 'why:', 'until:', 'test: tests/third-party-model-seat.test.ts']) {
+    assert.ok(patch.includes(field), `@patch is missing ${field}`)
+  }
+
+  // Rule 1 — the credit TEXT label goes away. Scoped under the xdpool wrap so a
+  // same-named label from another plugin cannot be swept up.
+  const labelSel = '.dsm-xdpool-dotwrap .dsm-xdpool-dotlabel'
+  const labelAt = section.indexOf(labelSel + ' {')
+  assert.notEqual(labelAt, -1, 'xdpool credit label hide rule missing')
+  assert.match(section.slice(labelAt, section.indexOf('}', labelAt)), /display: none !important/)
+
+  // The 16x16 dot BUTTON stays so the credit panel is still reachable: never
+  // hide the whole wrap, only its label child.
+  assert.equal(
+    section.includes('.dsm-xdpool-dotwrap {'),
+    false,
+    'must not hide the whole xdpool wrap (the dot button is the panel entry)',
+  )
+
+  // Rule 2 — the host placeholder is a sibling of the composer input. Use the
+  // stable data-composer-input anchor, not the host's hashed class; visibility
+  // (not display) matches the host's own composing-time rule so the node keeps
+  // its box and the row never jumps.
+  const phSel = '[data-phase] [data-composer-input] + [class*="_placeholder"]'
+  const phAt = section.indexOf(phSel + ' {')
+  assert.notEqual(phAt, -1, 'composer placeholder hide rule missing')
+  assert.match(section.slice(phAt, section.indexOf('}', phAt)), /visibility: hidden !important/)
+  assert.doesNotMatch(section.slice(phAt, section.indexOf('}', phAt)), /display:\s*none/)
+})

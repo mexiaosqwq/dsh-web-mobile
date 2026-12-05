@@ -1415,6 +1415,20 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
   }
 
+  /* @patch
+     id: xdpool-credit-label-and-composer-placeholder
+     for: dsh-xdpool 注入 composer trailing 的 CreditDot 积分文字标签，与宿主 composer 的空输入占位提示
+     why: 2026-12-05 用户报障「选择模型 UI 被挤出屏幕」。真机 Playwright 量测：积分文字 nowrap + max-width:180px + 父级 flex:none，注入「WorkBuddy 国内版 7,048 积分」后独占一行，把 composer 卡片从 100px 撑到 144px，连带把占位提示顶到另一行；隐藏该标签与占位提示后卡片立刻回到 100px。用户要求两者都去掉
+     until: xdpool 的 CreditDot 在窄屏自带收起态（或宿主把积分标签与占位提示移进可收缩车道）——届时删本块
+     test: tests/third-party-model-seat.test.ts
+  */
+  .dsm-xdpool-dotwrap .dsm-xdpool-dotlabel {
+    display: none !important;
+  }
+  [data-phase] [data-composer-input] + [class*="_placeholder"] {
+    visibility: hidden !important;
+  }
+
   /* --- Composer file entry (0.1.6 host) ---
      The 0.1.6-alpha.2 host deleted the composer's paperclip attach button, so
      the only file entry left is the 文件 row inside the "+" listbox. The
