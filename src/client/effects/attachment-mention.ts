@@ -48,7 +48,7 @@ import type { AttachmentCandidate, AttachmentCopy, AttachmentInsert, DraftAttach
 /** Own locale namespace, package-prefixed (locales.ts stays untouched; same NS/zh/en shape as ui-reference). */
 export const ATTACHMENT_NS = 'dshWebMobileNav.attachments'
 
-export const ATTACHMENT_ZH = {
+const ATTACHMENT_ZH = {
   'section': '本次附件',
   'kind.file': '文件',
   'kind.image': '图片',
@@ -60,7 +60,7 @@ export const ATTACHMENT_ZH = {
 
 export type AttachmentMentionKey = keyof typeof ATTACHMENT_ZH
 
-export const ATTACHMENT_EN: Record<AttachmentMentionKey, string> = {
+const ATTACHMENT_EN: Record<AttachmentMentionKey, string> = {
   'section': 'Attachments in this message',
   'kind.file': 'File',
   'kind.image': 'Image',
@@ -144,7 +144,7 @@ function copyOf(ctx: ClientContext): AttachmentCopy {
 }
 
 /** The source object; `ctx` must be a scope where inputTriggers/sessions/conversation resolve. */
-export function createAttachmentSource(ctx: ClientContext): AttachmentSource {
+function createAttachmentSource(ctx: ClientContext): AttachmentSource {
   return {
     trigger: '@',
     name: ATTACHMENT_SOURCE,

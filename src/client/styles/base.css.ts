@@ -455,6 +455,19 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
   body[data-mobile-nav-drawer-open] [role="menu"] {
     z-index: 1400 !important;
   }
+  /* 0.3.0-rc.4 settings overlay — 齿轮/账户菜单打开设置时设置必须盖在抽屉上（spec
+     2026-10-20：抽屉留在背后未关）。0.2.x 的 SettingsRoot 还挂在抽屉 DOM 里
+     （layout.css.ts 的 transform:none 让它视口定宽）；0.3.0 起它把 overlay 挂到
+     body（position:absolute; z-index:1000），低于本插件抽屉列 1300 与命中层 1250：
+     设置确实开了，却被抽屉盖住；右侧露出的面条又被命中层吞掉点击，而
+     foreignModalOpen() 又让命中层/Escape 对抽屉让位，结果只剩点会话行才能关抽屉
+     （2026-12-18 用户录屏：点齿轮后 4s 才看到设置）。按既有 body-ported 带抬升
+     覆盖层根，门与同带一致（抽屉开着）；锚用稳定的 role=presentation +
+     data-shortcut-modal，不押 VOzbGW 哈希。 */
+  body[data-mobile-nav-drawer-open]
+    [role="presentation"]:has(> [data-shortcut-modal="settings"]) {
+    z-index: 1400 !important;
+  }
   /* Host modal dialogs (workspace rename, and any future dialog of the same
      shape) portal to a direct body child that carries the stacking context:
      body > div { position: fixed; z-index: 1000 } wrapping
@@ -746,6 +759,26 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
   */
   [data-conversation-content]:has([data-mobile-nav="chat-jump"][data-mobile-nav-available]) [data-conversation-scroll]:has([data-chat-flow]:not([hidden], [hidden] *)) button[class*="_toBottom"] {
     display: none !important;
+  }
+  /* 【2026-12-18 清单 P1-3】删除确认弹层只从触屏专属的会话菜单进入，却带着一张
+     40px 实时毛玻璃大面：打开期间它压在整屏之上，每帧多一趟全屏 backdrop 合成，
+     与 compat.css.ts 里已经降级的上游设置页是同一笔成本。粗指针档改实色层
+     （--dsw-alias-bg-layer-2 浅/深主题各自有值），桌面档的毛玻璃原样保留。 */
+  [data-mobile-nav="delete-dialog"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--dsw-alias-bg-layer-2, #fff) !important;
+  }
+}
+
+/* 宽屏触屏（≥1024，壳不生效）同样拿到删除三件套（TOUCH_QUERY 每一档都武装），
+   毛玻璃降级按同一口径覆盖这一档；鼠标/无指针窗口由 misc.css 的
+   @media (pointer: fine), (pointer: none) 隐藏，本来就不会显示。 */
+@media (min-width: 1024px) and (pointer: coarse) {
+  [data-mobile-nav="delete-dialog"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--dsw-alias-bg-layer-2, #fff) !important;
   }
 }
 

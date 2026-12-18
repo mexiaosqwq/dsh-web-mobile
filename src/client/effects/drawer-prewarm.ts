@@ -30,6 +30,13 @@ const IDLE_DELAY_MS = 1200
  * A one-shot deadline, not a poll. */
 const MOUNT_WAIT_MS = 1500
 
+/** Above this many DOM elements the idle prewarm is skipped. The hidden
+ * open→close is a pure optimization; on full-history pages (20k+ elements) its
+ * two mounts cost more than the first open it saves (measured 0.6–1.7s
+ * main-thread stalls), while the default paginated session sits around 4.7k.
+ * Heavy sessions therefore keep their first open cold. */
+export const PREWARM_MAX_ELEMENTS = 8000
+
 /** Input that means "the user is here": any of them abandons the prewarm. */
 const USER_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'wheel'] as const
 
@@ -162,6 +169,15 @@ export function installDrawerPrewarm(ctx: ClientContext, filesToggle: () => bool
       // Re-check the live conditions at the moment of truth, not at arm time: the
       // user may have opened a panel or a sheet during the idle wait.
       if (!window.matchMedia(PHONE_DRAWER_QUERY).matches || foreignModalOpen() || leftDrawerOpen() || rightDrawerOpen()) {
+        done = true
+        detach()
+        uncloak()
+        return
+      }
+      // Pure optimization: skip the hidden mounts on heavy sessions (full
+      // history loaded, 20k+ nodes) — there the prewarm's two mounts stall
+      // more than the first real open it would warm.
+      if (document.getElementsByTagName('*').length > PREWARM_MAX_ELEMENTS) {
         done = true
         detach()
         uncloak()

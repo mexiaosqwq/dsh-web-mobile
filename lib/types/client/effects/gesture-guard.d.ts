@@ -43,11 +43,4 @@ export declare function markGestureConsumed(target: EventTarget, windowMs: numbe
  * dropped lazily.
  */
 export declare function consumeIfGestured(event: Event): boolean;
-/**
- * Test-only probe: true when a gesture mark is still live for the given
- * element (tests/sidebar-swipe.test.ts asserts expiry with it; production
- * code never calls it — the swipe layer gates on its own consumedEl
- * instead). Returns false for stale marks.
- */
-export declare function isGestureConsumed(target: Element): boolean;
 //# sourceMappingURL=gesture-guard.d.ts.map

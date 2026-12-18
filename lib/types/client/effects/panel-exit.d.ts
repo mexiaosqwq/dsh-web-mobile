@@ -1,7 +1,5 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
 import type { ReconcilerTask } from '../core/reconciler-core.ts';
-/** Whether a panel owns the main area (DOM truth, ignoring the exit window). */
-export declare function panelOwnsMainArea(): boolean;
 /**
  * `ctx.layout.selectPanel` exists on 0.1.6-alpha.2 but NOT on rc.6, whose
  * layout face carries only toggleSidebar/openDetails/closeDetails (the same

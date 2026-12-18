@@ -21,7 +21,7 @@ import { applyIosMarker, preserveViewportMeta, syncStableViewportHeight } from '
 const HOST_TOGGLE_SELECTOR = '[data-dsh-responsive-part="sidebar-toggle"]:not([data-mobile-nav])'
 const DISMISS_SHADOW_SELECTOR = '[data-mobile-nav="dismiss-shadow"]'
 
-export function ensureDismissShadow(): void {
+function ensureDismissShadow(): void {
   if (typeof document === 'undefined') return
   const shadow = document.querySelector<HTMLElement>(DISMISS_SHADOW_SELECTOR)
   const real = document.querySelector<HTMLElement>(HOST_TOGGLE_SELECTOR)

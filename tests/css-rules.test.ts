@@ -312,7 +312,8 @@ test('the ask-question card title is not swallowed by the mobile header block (2
   // display 是 none；逐条禁用插件样式表定位到顶栏「隐藏日志胶囊」那条裸 header 规则：
   // 提问卡渲染在 composerSeat 里、同样在 [data-phase] 之下，它的
   // Mbwy4a_header > headingBlock > :last-child 正是问题正文 <h2>。
-  // 契约：作用在会话顶栏结构/后代上的规则必须锚宿主顶栏类 header:has([class*="_headerLeading"])；
+  // 契约：作用在会话顶栏结构/后代上的规则必须锚 renderer 的 [data-slot="conversation.header"]
+  // 槽包装（2026-12-18 P0-2 起替代旧的 header:has([class*="_headerLeading"]) 类子串锚）；
   // 裸 header 只允许按钮级 polish（tap-highlight / :active 压暗）。
   const blocks = findRuleBlocks(LAYOUT_CSS)
   // Direct-child rules of the conversation header only: the anchor is collapsed
@@ -321,14 +322,13 @@ test('the ask-question card title is not swallowed by the mobile header block (2
   // is not what this guard is about).
   const structural = blocks.filter((block) => {
     const normalized = block.selector
-      .split('header:has([class*="_headerLeading"])').join('header')
+      .split('[data-slot="conversation.header"] header').join('header')
     return /\bheader\s*>/.test(normalized)
   })
   assert.ok(structural.length >= 1, '顶栏直系子元素规则还在（没有误删整块）')
   for (const block of structural) {
-    assert.match(
-      block.selector,
-      /header:has\(\[class\*="_headerLeading"\]\)/,
+    assert.ok(
+      block.selector.includes('[data-slot="conversation.header"] header'),
       `裸 header 的直系子元素规则会把提问卡一起命中：${block.selector}`,
     )
   }
@@ -337,33 +337,37 @@ test('the ask-question card title is not swallowed by the mobile header block (2
   const hide = blocks.find(
     (block) =>
       block.selector
-      === '[data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) [data-slot="conversation.header.leading"]',
+      === '[data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header [data-slot="conversation.header.leading"]',
   )
   assert.ok(hide !== undefined, '按槽名隐藏 leading 槽的规则仍在位（收在顶栏锚上）')
   assert.match(hide.body, /display:\s*none !important/)
 })
 
 test('the ask-question card body stays selectable on phones (2026-10-20)', () => {
-  // 第五轮把「隐藏日志胶囊」收窄到 header:has([class*="_headerLeading"]) 后，问题正文能看见了，
-  // 但同族的 user-select:none（misc.css.ts 的 B1 选择收敛）仍是裸 header，
-  // 而提问卡的 header 也是 [data-phase] 下的 <header> ⇒ 正文吃到 none，
-  // 长按选不中、也复制不了问题。真机读数（inspector client realm 注入线上
-  // 样式表的隐藏 iframe 360×792）：提问卡 header 与 h2 的 computed
-  // user-select 都是 none。契约与会话顶栏同一条：锚宿主顶栏类。
+  // 第五轮把「隐藏日志胶囊」收窄到顶栏锚后，问题正文能看见了，但同族的
+  // user-select:none（misc.css.ts 的 B1 选择收敛）曾是裸 header，而提问卡的
+  // header 也是 [data-phase] 下的 <header> ⇒ 正文吃到 none，长按选不中、也
+  // 复制不了问题。真机读数（inspector client realm 注入线上样式表的隐藏
+  // iframe 360×792）：提问卡 header 与 h2 的 computed user-select 都是 none。
+  // 契约与会话顶栏同一条：锚 renderer 的 [data-slot="conversation.header"] 槽。
   const blocks = findRuleBlocks(MISC_CSS)
-  const headerRules = blocks.filter((block) => block.selector.includes('[data-phase] header'))
+  // The anchor moved to [data-slot="conversation.header"] header, so the
+  // predicate must match a header TYPE selector anywhere under [data-phase]
+  // (otherwise a bare header regression would silently fall out of the set).
+  const headerSubject = /(?:^|[\s>+~])header(?=[\s>+~:.#\[,]|$)/
+  const headerRules = blocks.filter((block) =>
+    block.selector.includes('[data-phase]') && headerSubject.test(block.selector))
   assert.ok(headerRules.length >= 2, '禁选与输入框放行两条顶栏规则都在位（没有误删整块）')
   for (const block of headerRules) {
-    assert.match(
-      block.selector,
-      /header:has\(\[class\*="_headerLeading"\]\)/,
+    assert.ok(
+      block.selector.includes('[data-slot="conversation.header"] header'),
       `裸 header 会把提问卡正文一起禁选：${block.selector}`,
     )
   }
   const none = headerRules.find((block) => block.body.includes('user-select: none'))
   assert.ok(none !== undefined, '会话顶栏禁选规则仍在位（只是收到顶栏类上）')
   assert.match(none.body, /-webkit-user-select: none !important/)
-  const text = headerRules.find((block) => block.selector.includes('header:has([class*="_headerLeading"]) input'))
+  const text = headerRules.find((block) => block.selector.includes('[data-slot="conversation.header"] header input'))
   assert.ok(text !== undefined, '顶栏输入框仍放行（否则 WebKit 上没法输入/粘贴）')
   assert.match(text.body, /user-select: text !important/)
 })
@@ -523,7 +527,7 @@ test('the phone header has no device-tuned negative pull: top spacing is the she
   // 店主 2026-11-05 定「自适应」：-8 / -12 / -16 与 max(-12px, -inset) 夹取都是按一台机器量的。
   // 顶部只认外壳 padding-top: env(safe-area-inset-top)；会话顶栏上不得再出现负的 margin-top。
   const pulls = findRuleBlocks(MISC_CSS + LAYOUT_CSS).filter((b) =>
-    b.selector.includes('header:has([class*="_headerLeading"])') && /margin-top:\s*(-|max\(-|calc\(-)/.test(b.body))
+    b.selector.includes('[data-slot="conversation.header"] header') && /margin-top:\s*(-|max\(-|calc\(-)/.test(b.body))
   assert.deepEqual(pulls.map((b) => b.selector.trim()), [])
 })
 
@@ -573,7 +577,7 @@ function scopedRules(css: string): { media: string[]; selector: string; body: st
   return out
 }
 
-const SETTINGS_IS = '[aria-modal="true"]:is([data-shortcut-modal="settings"], :has(> :first-child > :last-child > button + button)):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"])'
+const SETTINGS_IS = '[aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"])'
 
 test('settings sheet: the inset card form is tablet-only (≥768), phones get the host fullscreen form', () => {
   const rules = scopedRules(LAYOUT_CSS)
@@ -630,8 +634,11 @@ test('settings sheet: the open-config action is hidden across the mobile tier, t
   assert.ok(!LAYOUT_CSS.includes('> :last-child > [class*="_header"]'), 'dead 0.1.x settings toolbar chain is back')
 })
 
-test('settings sheet: the :is() family predicate keeps its shape (specificity contract)', () => {
-  // 特异性牵连：形态声明只改作用域，不改这条 :is() 的形状。
+test('settings sheet: the settings predicate keeps its specificity contract (dead 0.1.7 shape arm removed)', () => {
+  // 宿主下限 0.2.2-rc.1 起设置面板恒带 data-shortcut-modal="settings"；0.1.7 的形态兜底已按死 CSS 删除。
+  // 注释里保留着旧选择器的说明文字，所以剥掉注释再查。
+  const code = LAYOUT_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.ok(!code.includes(':has(> :first-child > :last-child > button + button)'), 'dead 0.1.7 settings shape arm is back')
   const count = LAYOUT_CSS.split(SETTINGS_IS).length - 1
   assert.ok(count >= 10, `settings :is() predicate still used by the whole block (found ${count})`)
 })
@@ -702,3 +709,54 @@ test('the frame prefers the app-provided safe-area inset over env()', () => {
   assert.ok(block !== undefined)
   assert.match(block.body, /padding-top: var\(--dsha-safe-area-inset-top, env\(safe-area-inset-top, 0px\)\) !important/)
 })
+
+// ---------- mobile cost ceilings (2026-12-18 checklist P0-1 / P1-3) ----------
+// Two plugin-owned frosted surfaces and the host's full-screen whale canvas are
+// live GPU passes on phones. The coarse-pointer tier turns them off / replaces
+// them with a solid elevated surface. Desktop (pointer: fine) keeps the original
+// declarations untouched.
+test('P1-3: plugin frosted surfaces fall back to solid elevated fills on touch devices', () => {
+  const base = scopedRules(BASE_CSS)
+  const dialogBase = base.find((r) => r.selector === '[data-mobile-nav="delete-dialog"]' && r.media.length === 0)
+  assert.ok(dialogBase, 'delete-dialog base rule exists')
+  assert.match(dialogBase.body, /-webkit-backdrop-filter: blur\(40px\) saturate\(1\.5\)/, 'desktop keeps the 40px frosted glass')
+  // The session-delete trio is armed by TOUCH_QUERY at every width, so the
+  // blur fallback has to cover both touch tiers (≤1023 and ≥1024) — the same
+  // split misc.css uses for the session-row reachability rule.
+  const dialogCoarse = base.filter((r) =>
+    r.selector === '[data-mobile-nav="delete-dialog"]'
+    && r.media.some((m) => /pointer: coarse/.test(m))
+    && /backdrop-filter:\s*none/.test(r.body))
+  assert.equal(dialogCoarse.length, 2, 'both coarse tiers override the delete-dialog blur')
+  assert.ok(dialogCoarse.some((r) => /max-width: 1023px/.test(r.media.join(' '))), 'phone/tablet tier covered')
+  assert.ok(dialogCoarse.some((r) => /min-width: 1024px/.test(r.media.join(' '))), 'wide touch tier covered')
+  for (const rule of dialogCoarse) {
+    assert.match(rule.body, /-webkit-backdrop-filter: none !important/)
+    assert.match(rule.body, /backdrop-filter: none !important/)
+    assert.match(rule.body, /background: var\(--dsw-alias-bg-layer-2, #fff\) !important/, 'solid theme-aware surface replaces the translucent fill')
+  }
+
+  const misc = scopedRules(MISC_CSS)
+  const menuBase = misc.find((r) => r.selector === '[data-mobile-nav="session-log-menu"]' && r.media.length === 0)
+  assert.ok(menuBase, 'session-log-menu base rule exists')
+  assert.match(menuBase.body, /backdrop-filter: var\(--dsw-menu-backdrop-filter, blur\(20px\)\)/, 'desktop keeps the host-style blur')
+  const menuCoarse = misc.find((r) => r.selector === '[data-mobile-nav="session-log-menu"]' && r.media.some((m) => /pointer: coarse/.test(m)))
+  assert.ok(menuCoarse, 'session-log-menu coarse-tier override exists')
+  assert.match(menuCoarse.media.join(' '), /\(max-width: 1023px\) and \(pointer: coarse\)/, 'the drawer only exists in the mobile tier')
+  assert.match(menuCoarse.body, /-webkit-backdrop-filter: none !important/)
+  assert.match(menuCoarse.body, /backdrop-filter: none !important/)
+  assert.match(menuCoarse.body, /background: var\(--dsw-alias-bg-layer-2, #fff\) !important/)
+})
+
+test('P0-1: the host home-whale canvas filter is off in the mobile tier only', () => {
+  // dsh-client-ui-brand-official 0.3.0-rc.4: PixelWhale.module.css puts
+  // filter: grayscale(1) on the full-bleed canvas (class q08b7a_canvas). Keeping
+  // it on phones adds a whole-screen filter pass to every drawer frame.
+  const rules = scopedRules(COMPAT_CSS)
+  const whale = rules.filter((r) => r.selector.includes('q08b7a_canvas'))
+  assert.equal(whale.length, 1, 'exactly one home-whale canvas override')
+  assert.match(whale[0].selector, /canvas\[class\*="q08b7a_canvas"\]/, 'hash class is matched as a substring, never a suffix')
+  assert.match(whale[0].media.join(' '), /\(max-width: 1023px\) and \(pointer: coarse\)/, 'mobile tier only; desktop keeps the whale filter')
+  assert.match(whale[0].body, /filter: none !important/)
+})
+

@@ -39,7 +39,7 @@ const section =
     : ''
 
 const PANEL_SELECTOR =
-  '[data-phase] [class*="_card"]:has(textarea, [data-composer-input]) [class*="_row"]:has([class*="_trailing"]) > [class*="_trailing"] [data-seat-root] > [data-seat-panel]'
+  '[data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] [data-seat-root] > [data-seat-panel]'
 
 test('model-seat rules live inside the mobile composer row section', () => {
   assert.notEqual(sectionStart, -1, 'composer row section marker not found')
@@ -148,7 +148,7 @@ test('dual-primary lane welds the stop/send cluster to the right edge (issue #19
   // model-present case already uses (:707-712): zero every auto, then pin the
   // lane with justify-content. Zeroing alone would hug the left edge.
   const blocks = findRuleBlocks(section)
-  const row = '[data-phase] [class*="_card"]:has(textarea, [data-composer-input]) [class*="_row"]:has([class*="_trailing"])'
+  const row = '[data-phase] [data-composer-card] > [class*="_row"]'
   const gate = ':has([class*="_primary"] ~ [class*="_primary"])'
   const lane = `${row} > [class*="_trailing"]`
   const laneGated = `${row}${gate} > [class*="_trailing"]`
@@ -222,7 +222,7 @@ test('dual-primary lane welds the stop/send cluster to the right edge (issue #19
 // 同时把发送键的 auto 清零（不清零则两个 auto 平分空隙，环仍回不去）。
 test('subagent composer: the ring anchor takes over the slack absorber (rc.2+)', () => {
   const blocks = findRuleBlocks(section)
-  const row = '[data-phase] [class*="_card"]:has(textarea, [data-composer-input]) [class*="_row"]:has([class*="_trailing"])'
+  const row = '[data-phase] [data-composer-card] > [class*="_row"]'
   const gate = ':not(:has([class*="_trigger"][aria-haspopup="menu"]))'
   const laneGated = `${row} > [class*="_trailing"]${gate}`
   const bySelector = (selector: string) => blocks.find((block) => block.selector === selector)

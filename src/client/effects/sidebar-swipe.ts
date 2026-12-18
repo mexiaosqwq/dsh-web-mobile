@@ -904,11 +904,23 @@ function applyFollow(ctx: ClientContext, dx: number, dy: number): void {
  * same-task retarget below overrides the initial leg before any paint).
  */
 function releaseFollowStyles(): void {
-  if (typeof followEngaged === 'object') followEngaged.release()
   const el = followDrawer
+  if (typeof followEngaged === 'object') {
+    // Phone follow: the settle owns every moving box (the drawer column is one
+    // of its panes on a left-drawer stroke; a files stroke never writes the
+    // right column), so it also owns the inline pair. `revert` paints the
+    // finger pose for two frames before dropping it — no forced layout.
+    const engaged = followEngaged
+    followEngaged = false
+    engaged.release('revert')
+    return
+  }
   const engaged = followEngaged
   followEngaged = false
   if (!engaged || el === null) return
+  // Wide-touch legacy follow: snapshot the inline start pose style-only (no
+  // layout) so the stylesheet transition starts from the finger position.
+  if (el.style.getPropertyValue('transform') !== '') void getComputedStyle(el).transform
   el.style.removeProperty('transition')
   el.style.removeProperty('transform')
 }
@@ -956,7 +968,7 @@ function commitWithAnimation(ctx: ClientContext, el: HTMLElement, targetTx: stri
   if (inFlight?.el === el && (inFlight.target === targetTx || inFlight.timer === -1)) return
   finishPendingCommit()
   pendingCommit?.dispose?.()
-  if (typeof followEngaged === 'object') followEngaged.release()
+  if (typeof followEngaged === 'object') followEngaged.release('commit')
   const frame = el.parentElement
   if (frame !== null) holdPhoneDrawerClosed(frame)
   // Inline transitions outrank the stylesheet's reduced-motion rule.
@@ -971,15 +983,16 @@ function commitWithAnimation(ctx: ClientContext, el: HTMLElement, targetTx: stri
     ? 'var(--mobile-drawer-motion)'
     : `${COMMIT_ANIM_MS}ms ease-in-out`
   el.style.setProperty('transition', `transform ${motion}`, 'important')
-  // Flush the before-change style ONLY when an inline transform is already
-  // present — that is the case this flush exists for: a finger-follow wrote the
-  // current position in this same frame, and the transition has to start from it
-  // instead of from a coalesced recalc. A click/Escape/backdrop close starts from
-  // the stylesheet's open state (`transform: none`, no inline value), so the
-  // transition is well defined without forcing a reflow of the whole column —
-  // measured 105ms of `onDrawerClick` on a 3.5k-node session, growing with the
-  // conversation.
-  if (el.style.getPropertyValue('transform') !== '') void el.getBoundingClientRect()
+  // Snapshot the before-change style ONLY when an inline transform is already
+  // present — a finger-follow wrote the current position in this same frame and
+  // the transition has to start from it. This used to be a forced synchronous
+  // layout (`el.getBoundingClientRect()`); the style-only read below captures the
+  // same before-change style without laying out the 3.5k-node column (2026-12-18
+  // P0-2). A click/Escape/backdrop close starts from the stylesheet's open state
+  // (`transform: none`, no inline value) and skips the read entirely. Phone
+  // follow-close already snapshotted inside `followEngaged.release('commit')`,
+  // so its inline value is empty by now and this branch does not run.
+  if (el.style.getPropertyValue('transform') !== '') void getComputedStyle(el).transform
   el.style.setProperty('transform', targetTx, 'important')
   // Fade the dimming in step with the slide-out: the marker flips only when
   // the drawer lands, so without this the screen would go drawer-then-dark

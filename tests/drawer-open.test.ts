@@ -183,7 +183,8 @@ class FakeNode {
     if (p !== null) p.children = p.children.filter((c) => c !== this)
     this.parentElement = null
   }
-  setAttribute(k: string, v: string): void { this.attrs.set(k, v); if (k === 'data-mobile-nav') this.dataset.mobileNav = v }
+  attrWrites: string[] = []
+  setAttribute(k: string, v: string): void { this.attrWrites.push(k); this.attrs.set(k, v); if (k === 'data-mobile-nav') this.dataset.mobileNav = v }
   getAttribute(k: string): string | null { return k === 'data-mobile-nav' ? this.dataset.mobileNav ?? null : this.attrs.get(k) ?? null }
   hasAttribute(k: string): boolean { return this.attrs.has(k) }
   removeAttribute(k: string): void { this.attrs.delete(k) }
@@ -269,6 +270,33 @@ test('the catcher is a role-less, aria-hidden hit target, inert while closed', a
   frame.removeAttribute('data-sidebar-collapsed')
   task.ensure()
   assert.equal(catcher.style.props.get('pointer-events'), 'auto', 'the hit target arms with the dim')
+  task.dispose()
+})
+
+
+test('the dim marker is written only when its value changes (P0-2 root-attribute thrash)', async () => {
+  // 2026-12-18 checklist P0-2: the opening hook and the reconciler's sync both
+  // reach for the same state (and the pre-fade and the closed branch do too). A
+  // same-value setAttribute still queues an attribute record and a style
+  // invalidation on the frame whose descendants carry the whole conversation; a
+  // plain open/close used to write this marker 6 times. The state machine must
+  // write only the two real transitions.
+  const { fadeDimOut } = await import('../src/client/effects/drawer-layer.ts')
+  const { frame, task } = await overlayHarness()
+  frame.attrWrites.length = 0
+  const dimWrites = (): number => frame.attrWrites.filter((k) => k === 'data-mobile-nav-dim').length
+  mod.drawerOpening()
+  assert.equal(dimWrites(), 1, 'the optimistic open writes the dim once')
+  frame.removeAttribute('data-sidebar-collapsed')
+  task.ensure()
+  task.ensure()
+  assert.equal(dimWrites(), 1, 'the open sync and an unrelated burst must not re-write the same value')
+  fadeDimOut()
+  assert.equal(dimWrites(), 2, 'the pre-fade writes 0 once')
+  frame.setAttribute('data-sidebar-collapsed', '')
+  task.ensure()
+  task.ensure()
+  assert.equal(dimWrites(), 2, 'the close sync must not re-write the already-0 value')
   task.dispose()
 })
 

@@ -69,7 +69,7 @@ export function drawerOpening(): void {
  * in --dsh-web-mobile-vh (falls back to innerHeight) against the visual
  * viewport height.
  */
-export function softKeyboardUp(): boolean {
+function softKeyboardUp(): boolean {
   const stable = Number.parseFloat(document.documentElement.style.getPropertyValue('--dsh-web-mobile-vh'))
   const base = Number.isFinite(stable) && stable > 0 ? stable : window.innerHeight
   const visible = window.visualViewport?.height ?? window.innerHeight

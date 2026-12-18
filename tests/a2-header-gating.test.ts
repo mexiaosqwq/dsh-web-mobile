@@ -76,11 +76,14 @@ function sharedRule(rules: ScopedRule[], selNeedle: string): string | null {
 
 // Host floor is DSH >=0.2.2-rc.1 (owner 2026-11-05): the three stacked header
 // generations (0.1.5 / 0.1.6-alpha.2 / 0.2.0-rc) were merged into ONE block.
-// header:has([class*="_headerLeading"]) is no longer a generation gate but the
-// structural anchor that tells the session header apart from the ask-question
-// card's Mbwy4a_header (pitfalls 「提问卡顶栏误伤」). The only rules allowed to
-// stay unanchored are the header:has(> *) row floors, which also govern the
-// question card's header.
+// [data-slot="conversation.header"] header is the structural anchor that tells
+// the session header apart from the ask-question card's Mbwy4a_header (pitfalls
+// 「提问卡顶栏误伤」). It replaced the old header:has([class*="_headerLeading"])
+// anchor on 2026-12-18 (P0-2): 73 selector lines each ran a class-substring :has
+// walk; the renderer's own [data-slot="conversation.header"] outlet (0.2.2+,
+// display:contents) identifies the same header with a constant-time match. The
+// only rules allowed to stay unanchored are the header:has(> *) row floors,
+// which also govern the question card's header.
 function headerBlock(): string[] {
   const source = layoutSource()
   const start = source.indexOf('/* --- Session header on mobile')
@@ -90,36 +93,38 @@ function headerBlock(): string[] {
   return source.slice(start, end).split('\n')
 }
 
-test('every session-header selector carries the _headerLeading structural anchor', () => {
+test('every session-header selector carries the conversation.header slot anchor', () => {
   const lines = headerBlock()
-  const offenders = lines
-    .filter((line) => line.includes('[data-phase] header'))
-    .filter((line) => !line.includes('header:has([class*="_headerLeading"])'))
-    .filter((line) => !line.includes('[data-phase] header:has(> *)'))
-    .filter((line) => !line.includes('[data-phase] header[class*="headerBlank"]'))
-  assert.deepEqual(offenders, [], 'unanchored session-header selectors would also hit the ask-question card header')
-  // Offenders only catch unanchored rules that exist, never rules that were
-  // deleted. Count over the WHOLE sheet, not headerBlock(): header rules also
-  // live in the dark-theme / wallpaper / keyboard sections (the #176 fill rule
-  // among them), and a block-scoped count never saw them. This is the fixed
-  // ledger of anchored selector lines (73 as of 2026-12-02: the 0.2.3
-  // generation trim deleted ten — the count-variant seat rule and its two
-  // pad-detent members, the count-variant pin partner, the views-more yield
-  // rule, and five more that the first pass wrongly re-anchored onto the live
-  // data-subagent-action marker: they had never matched either, and reviving
-  // them drags the chip over the views-more ⋯ (#281). A dead rule is deleted,
-  // never re-anchored.)
-  // The old `>= 30` let 45 of them disappear in silence. Adding or removing
-  // one means updating this.
   const selectorLine = (line: string): boolean => {
     const t = line.trim()
     return !t.startsWith('/*') && !t.startsWith('*') && (t.endsWith('{') || t.endsWith(','))
   }
+  // A bare header (or any ancestor form without the slot outlet) under
+  // [data-phase] would also hit the ask-question card's own <header>. The
+  // anchor is now the renderer's [data-slot="conversation.header"] wrapper, so
+  // the offender predicate must match a header TYPE selector anywhere after
+  // [data-phase], not only the old literal "[data-phase] header" prefix.
+  const headerSubject = /(?:^|[\s>+~])header(?=[\s>+~:.#\[,]|$)/
+  const offenders = lines
+    .filter((line) => selectorLine(line) && line.includes('[data-phase]') && headerSubject.test(line))
+    .filter((line) => !line.includes('[data-slot="conversation.header"] header'))
+    .filter((line) => !line.includes('[data-phase] header:has(> *)'))
+    .filter((line) => !line.includes('[data-phase] header[class*="headerBlank"]'))
+  assert.deepEqual(offenders, [], 'unanchored session-header selectors would also hit the ask-question card header')
+  assert.ok(lines.some((line) => line.includes('[data-slot="conversation.header"] header') && selectorLine(line)), 'the anchored header set exists')
+  // Offenders only catch unanchored rules that exist, never rules that were
+  // deleted. Count over the WHOLE sheet, not headerBlock(): header rules also
+  // live in the dark-theme / wallpaper / keyboard sections (the #176 fill rule
+  // among them), and a block-scoped count never saw them. This is the fixed
+  // ledger of anchored selector lines (62 after the 2026-12-18 0.2.x-compat trim: 11 more
+  // 0.2.x-only header selectors removed — switcher/count-chip pins, the 0.2.1 job-chip
+  // collapse patch, the crumbSeg <button> window and the 320px mode-label hide. A
+  // dead rule is deleted, never re-anchored; adding/removing one updates this.)
   const anchors = layoutSource()
     .split('\n')
-    .filter((line) => line.includes('header:has([class*="_headerLeading"])') && selectorLine(line))
+    .filter((line) => line.includes('[data-slot="conversation.header"] header') && selectorLine(line))
     .length
-  assert.equal(anchors, 73, `expected the full anchored set (73 selector lines), found ${anchors}`)
+  assert.equal(anchors, 62, `expected the full anchored set (62 selector lines), found ${anchors}`)
 })
 
 test('no pre-0.2.2 header generation branch survives', () => {
@@ -128,7 +133,7 @@ test('no pre-0.2.2 header generation branch survives', () => {
     '0.1.6-alpha.2 session-header adaptation',
     'header:not(:has([class*="_headerLeading"]))',
     ':has(> [data-conversation-header-leading])',
-    'header:has([class*="_headerLeading"]) > :first-child',
+    '[data-slot="conversation.header"] header > :first-child',
     '[class*="_crumbs"] [class*="_separator"]',
     '[data-phase] header [class*="_menu"]',
     '[data-team-action] [class*="_panel"]',
@@ -145,7 +150,7 @@ test('no pre-0.2.2 header generation branch survives', () => {
 // the title row keeps exactly 22px (owner 2026-11-03).
 test('the title row carries its seat through the host clearance variable', () => {
   const source = layoutSource()
-  const anchor = '[data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"])'
+  const anchor = '[data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header'
   // 行首锚定：html[data-mobile-nav-selecting] 等更长的选择器也以同一串结尾。
   const header = source.slice(source.indexOf(`\n  ${anchor} {`) + 3)
   assert.ok(header.startsWith(anchor), 'session header rule not found')
@@ -171,7 +176,7 @@ test('the title row carries its seat through the host clearance variable', () =>
 test('the chip containing block stays pinned to the header', () => {
   assert.ok(
     layoutSource().includes(
-      'header:has([class*="_headerLeading"]) [class*="_titleCluster"] > [class*="_headerActions"] {\n    position: static !important;',
+      '[data-slot="conversation.header"] header [class*="_titleCluster"] > [class*="_headerActions"] {\n    position: static !important;',
     ),
   )
 })
@@ -334,10 +339,10 @@ test('tablet tier keeps the pre-batch geometry through the shared mobile block (
     '预留必须记在 margin 上：padding 预留挡不住溢出（滚动容器的裁剪线在 padding box）')
   assert.equal(sharedDecl(scoped, '[data-mobile-nav="files"]', 'right: 8px !important'), true,
     '共用档文件夹按钮必须是本批之前的 right:8px')
-  assert.equal(sharedDecl(scoped, 'header:has([class*="_headerLeading"]) [data-mobile-nav="files"]', 'flex: 0 0 36px !important'), true,
+  assert.equal(sharedDecl(scoped, '[data-slot="conversation.header"] header [data-mobile-nav="files"]', 'flex: 0 0 36px !important'), true,
     '共用档文件夹座位必须是本批之前的 36px')
   // 2026-11-05 店主定「自适应」：纵向不再写死 top:2px，改由静态位置随动作行居中（两档同步）。
-  assert.equal(sharedDecl(scoped, 'header:has([class*="_headerLeading"]) [data-mobile-nav="files"]', 'top: auto !important'), true,
+  assert.equal(sharedDecl(scoped, '[data-slot="conversation.header"] header [data-mobile-nav="files"]', 'top: auto !important'), true,
     '共用档文件夹座位纵向随动作行居中（top:auto）')
   assert.equal(sharedDecl(scoped, '_titleCluster', 'gap: 0 4px !important'), true,
     '共用档标题簇间距必须是本批之前的 0 4px')
@@ -347,31 +352,7 @@ test('tablet tier keeps the pre-batch geometry through the shared mobile block (
   assert.equal(phoneDecl(scoped, '_titleCluster', 'margin-right: 34px !important'), true)
   assert.equal(phoneDecl(scoped, '_titleCluster', 'gap: 0 6px !important'), true)
   assert.equal(phoneDecl(scoped, '_headerActions', 'gap: 6px !important'), true)
-  assert.equal(phoneDecl(scoped, 'header:has([class*="_headerLeading"]) [data-mobile-nav="files"]', 'flex: 0 0 30px !important'), true)
-})
-
-// 2026-10-17 真机：宿主 0.2.1 的后台任务 chip 只渲染一个**无类名**包裹 div
-// (旧代是 QsffPG_root)。全库以那个 root 为钥匙的规则（隐藏冗长计数 / absolute
-// 座位 / order 搬位）因此全部静默失配 —— 8 字文案回到标题行，标题簇 scrollWidth
-// 372 > clientWidth 342，溢出的 30px 画进文件按钮的预留带、被文件夹图标压住。
-// 这条测试把「不依赖包裹类名」的选择器形状钉住：谁把锚改回 [_root]，手机端就
-// 会再长回那颗长文案 chip。
-test('the job chip collapses by shape, not by the host root class', () => {
-  const scoped = scopedRules(layoutSource())
-  const orderRule = scoped.find((r) => inPhone(r) && r.sel.includes('_headerActions') && r.sel.includes('div:has(> button[class*="_trigger"] > [class*="_count"])'))
-  assert.ok(orderRule !== undefined, 'job chip order rule missing (phone scope)')
-  assert.ok(orderRule.body.includes('order: 9 !important'), 'job chip must sort after the team chip (order 2)')
-  assert.equal(orderRule.sel.includes('_root'), false, 'the 0.2.1 wrapper has no class: do not key on _root')
-
-  const hideRule = scoped.find((r) => inPhone(r) && r.sel.includes('[class*="_headerActions"] button[class*="_trigger"] > [class*="_count"]'))
-  assert.ok(hideRule !== undefined, 'job chip label-collapse rule missing (phone scope)')
-  assert.ok(hideRule.body.includes('display: none !important'), 'the verbose count label must be hidden')
-  assert.equal(hideRule.sel.includes('_root'), false, 'the 0.2.1 wrapper has no class: do not key on _root')
-
-  // 预留必须记在 margin 上：标题簇是滚动容器，padding 预留挡不住溢出。
-  for (const r of scoped.filter((x) => x.sel.includes('_titleCluster'))) {
-    assert.equal(/padding-right:\s*(?!0)[0-9]+px/.test(r.body), false, `reservation must not ride on padding: ${r.sel}`)
-  }
+  assert.equal(phoneDecl(scoped, '[data-slot="conversation.header"] header [data-mobile-nav="files"]', 'flex: 0 0 30px !important'), true)
 })
 
 // 2026-10-22 dsh-zen-remote 2.2.5 判例：它在手机档把 titleRow 改成
@@ -500,7 +481,7 @@ test('phone title row hugs its content: cluster and actions floors are cleared o
 // 托盘上、且标题簇同步归零（两处叠加会白吃一条标题道）；③手机档把 46 收到 34、与 files 的 30 配对。
 test('the session-panel toggle leaves the hidden utilities tray only when it is present (issue #304)', () => {
   const source = layoutSource()
-  const anchor = '[data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"])'
+  const anchor = '[data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header'
   const tray = `${anchor} [class*="_headerUtilities"]`
 
   // ① 裸托盘仍然整条藏（0.2.2 / 没装 session-panel 的宿主），放行的是 :has 版本，特异性更高。

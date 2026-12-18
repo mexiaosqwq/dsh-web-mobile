@@ -21,7 +21,8 @@ const DEBT = {
   // P2/P3 清：超过行数预算的非 CSS 模块（上限即快照：只许带理由在同一提交里
   // 上调，P2 拆分后必须大幅下降）
   bigFiles: {
-    'src/client/effects/sidebar-swipe.ts': 1569, // C01/C03 修复 +8；P1 搬运 import 拆行 +1（platform/breakpoints + platform/frame）
+    'src/client/effects/sidebar-swipe.ts': 1574, // 2026-12-18 +5：P0-2 消除两处强制回流 —— commitWithAnimation 改样式只读快照（+4 注释/实现）与 releaseFollowStyles 的 revert 双 rAF 分支（+5，净 +5）；
+    // C01/C03 修复 +8；P1 搬运 import 拆行 +1（platform/breakpoints + platform/frame）
     // 2026-11-15 +52（1517 → 1569）：issue #297「滚动误触 + 关抽屉卡半空 + 手势开关」。
     // 末 +6 = effects/gesture-toggle.ts 的 gesturesEnabled import 与 beginStroke
     // 首行的开关 gate（关掉后 FAB / 顶栏 toggle 仍走点击路径，不受影响）。

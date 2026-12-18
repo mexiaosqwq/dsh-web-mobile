@@ -68,7 +68,7 @@ let panelLeaving = false
 let panelLeavingOwner: symbol | null = null
 
 /** Whether a panel owns the main area (DOM truth, ignoring the exit window). */
-export function panelOwnsMainArea(): boolean {
+function panelOwnsMainArea(): boolean {
   return document.querySelector(PANEL_ROW_ACTIVE) !== null
 }
 

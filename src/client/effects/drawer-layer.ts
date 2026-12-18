@@ -105,7 +105,14 @@ export function createDrawerLayerTask(
   }
 
   const setDim = (frame: HTMLElement, on: boolean): void => {
-    frame.setAttribute('data-mobile-nav-dim', on ? '1' : '0')
+    // Conditional writes only: the opening hook and the reconciler's sync both
+    // reach for the same state (and so do the pre-fade and the closed branch),
+    // and a same-value setAttribute still queues an attribute record + a style
+    // invalidation on the frame whose descendants carry the whole conversation.
+    // Measured 2026-12-18 (P0-2 checklist): a plain open/close wrote this marker
+    // 6 times where 2 state changes are enough.
+    const value = on ? '1' : '0'
+    if (frame.getAttribute('data-mobile-nav-dim') !== value) frame.setAttribute('data-mobile-nav-dim', value)
   }
 
   /**

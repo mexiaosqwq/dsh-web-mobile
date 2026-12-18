@@ -7,12 +7,6 @@ export declare function onDrawerOpening(hook: () => void): () => void;
 /** Run the registered opening hook (no-op when none is registered). */
 export declare function drawerOpening(): void;
 /**
- * Whether the soft keyboard is up: the keyboard-less height viewport-meta keeps
- * in --dsh-web-mobile-vh (falls back to innerHeight) against the visual
- * viewport height.
- */
-export declare function softKeyboardUp(): boolean;
-/**
  * Blur the focused text-entry element, if any.
  * @returns true when focus was released AND the soft keyboard was up at that moment.
  */

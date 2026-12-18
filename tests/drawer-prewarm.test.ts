@@ -133,3 +133,19 @@ test('the entry injects it next to the swipe layer that shares the same toggle',
   assert.match(entry, /import \{ installDrawerPrewarm \} from '\.\/effects\/drawer-prewarm\.ts'/)
   assert.match(entry, /installDrawerPrewarm\(ctx, openFilesPanel\)/, '必须注入同一个宿主右栏入口')
 })
+
+test('skips the hidden open→close on heavy (full-history) sessions', () => {
+  // Full-history pages (20k+ DOM) pay more for the prewarm's two hidden mounts
+  // than the cold first open it would warm; the default paginated session is
+  // ~4.7k elements. The guard must run before the invisible marker is set, so a
+  // skipped prewarm never cloaks the drawer animation.
+  assert.match(source, /PREWARM_MAX_ELEMENTS = 8000/, '节点数阈值被打包/删改')
+  const runBody = source.match(/const run = \(\): void => \{[\s\S]*?\n    \}/)
+  assert.ok(runBody, 'run() 存在')
+  const at = runBody![0].indexOf('PREWARM_MAX_ELEMENTS')
+  assert.notEqual(at, -1, 'run() 必须按 DOM 节点数跳过')
+  assert.match(runBody![0], /if \(document\.getElementsByTagName\('\*'\)\.length > PREWARM_MAX_ELEMENTS\) \{/,
+    '用实时节点数判断，不能缓存')
+  assert.ok(at < runBody![0].indexOf("documentElement.dataset.mobileDrawerPrewarm = ''"),
+    '跳过必须发生在挂不可见标记之前')
+})

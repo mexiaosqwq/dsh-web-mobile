@@ -20,7 +20,6 @@ import {
 import {
   markGestureConsumed,
   consumeIfGestured,
-  isGestureConsumed,
   markStrokeLocked,
   clearStrokeLocked,
   isStrokeLocked,
@@ -90,7 +89,8 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     follow.move(0.5)
     // Anti-vacuous guard: the follow body really ran, so radiusWrites===0
     // cannot be a "function never reached here" false green.
-    assert.match(style.transform, /translateX/)
+    assert.match(style.transform, /translate3d\(/)
+    assert.doesNotMatch(style.transform, /scaleY/, 'P0-1: follow writes translate3d only, never a second scale track')
     follow.release()
     assert.equal(radiusWrites, 0, 'no per-frame inline radius; CSS snap owns it')
     assert.equal(radiusRemovals, 0, 'release must not remove an inline radius it never wrote')
@@ -392,7 +392,6 @@ test('gesture-guard: mark → consume → expires', () => {
   const t0 = performance.now()
   while (performance.now() - t0 < 10) { /* spin */ }
   assert.equal(consumeIfGestured({ target: child }), false, 'expired mark no longer consumes')
-  assert.equal(isGestureConsumed(child), false)
 })
 
 test('gesture-guard: ancestor-chain coverage with upTo', () => {
@@ -764,15 +763,94 @@ test('a new pointer epoch heals a leaked follow pair (issue #297 ②)', () => {
   assert.match(epoch.slice(0, 900), /clearStaleFollowStyles\(\)/, 'the heal must run on every new pointer epoch')
 })
 
-test('the close commit only forces a reflow when a finger wrote the start position', () => {
-  // 点击/Escape/backdrop 关闭时抽屉不带 inline transform（起点就是样式表的
-  // 打开态），强制 reflow 只会让整列同步重排 —— 实测在 3.5k 节点会话上
-  // `onDrawerClick` 占 105ms，且随上下文变长而增长。手势关闭仍必须 flush：
-  // 起点是同一帧里刚写下的手指位置。
+test('the close commit snapshots a finger-written start pose style-only, never by forcing layout', () => {
+  // P0-2 (2026-12-18): click/Escape/backdrop closes start from the stylesheet's
+  // open pose (no inline transform) and must do no synchronous work at all —
+  // measured 105ms of `onDrawerClick` on a 3.5k-node session when the old code
+  // forced a reflow. A finger-written inline pose still has to become the
+  // transition's before-change style; `getComputedStyle(el).transform` forces
+  // style (not layout) and runs only in that branch. Phone follow-close is
+  // snapshotted inside `followEngaged.release('commit')` instead.
   const src = readFileSync(new URL('../src/client/effects/sidebar-swipe.ts', import.meta.url), 'utf8')
   const body = src.slice(src.indexOf('function commitWithAnimation('), src.indexOf('function commitFollowClose('))
-  assert.match(body, /if \(el\.style\.getPropertyValue\('transform'\) !== ''\) void el\.getBoundingClientRect\(\)/)
-  assert.doesNotMatch(body, /\n  void el\.getBoundingClientRect\(\)/)
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+  assert.doesNotMatch(code, /getBoundingClientRect/, 'no forced synchronous layout in the close commit')
+  assert.match(code, /if \(el\.style\.getPropertyValue\('transform'\) !== ''\) void getComputedStyle\(el\)\.transform/)
+  assert.doesNotMatch(code, /\n  void getComputedStyle\(el\)/, 'the style-only snapshot stays guarded by the inline-start check')
+  assert.match(code, /followEngaged\.release\('commit'\)/, 'phone follow-close snapshots inside drawer-motion')
+})
+
+test('phone follow revert paints the finger pose for two frames instead of forcing layout', () => {
+  // P0-2 (2026-12-18): drawer-motion.release() used to call
+  // frame.getBoundingClientRect() so the just-written finger pose became the
+  // stylesheet transition's before-change style. `revert` now keeps the inline
+  // poses through a double-rAF paint barrier and then clears them; the deferred
+  // clear backs off if a newer writer moved a box in the meantime.
+  const source = readFileSync(new URL('../src/client/effects/drawer-motion.ts', import.meta.url), 'utf8')
+  const code = source.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.doesNotMatch(code, /getBoundingClientRect/, 'drawer-motion must never force layout')
+  assert.match(code, /release\(mode: FollowReleaseMode = 'cleanup'\)/)
+  const g = globalThis as { document?: unknown; HTMLElement?: unknown; requestAnimationFrame?: unknown }
+  const prevDoc = g.document
+  const prevEl = g.HTMLElement
+  const prevRaf = g.requestAnimationFrame
+  class StubElement {}
+  g.HTMLElement = StubElement
+  const makeStyle = () => {
+    const values = new Map<string, string>()
+    const style = {
+      values,
+      setProperty(key: string, value: string) { values.set(key, value) },
+      removeProperty(key: string) { values.delete(key) },
+      getPropertyValue(key: string) { return values.get(key) ?? '' },
+    }
+    Object.defineProperty(style, 'transform', {
+      get() { return values.get('transform') ?? '' },
+      set(v: string) { values.set('transform', v) },
+    })
+    return style
+  }
+  const frames: Array<() => void> = []
+  g.requestAnimationFrame = (cb: () => void) => { frames.push(cb); return frames.length }
+  const centerStyle = makeStyle()
+  const center = { style: centerStyle, dataset: {} as Record<string, string> }
+  const frame = {
+    isConnected: false,
+    style: makeStyle(),
+    dataset: {} as Record<string, string>,
+    getAttribute: () => null,
+    querySelector: (selector: string) => selector.includes('_centerCol') ? center : null,
+  }
+  g.document = {
+    querySelector: (selector: string) =>
+      selector.includes('data-mobile-nav="frame"') ? frame : null,
+  }
+  try {
+    const follow = beginPhoneDrawerFollow(frame as never, 1, false)
+    follow.move(0.5)
+    assert.match(centerStyle.getPropertyValue('transform'), /translate3d\(/)
+    follow.release('revert')
+    assert.match(centerStyle.getPropertyValue('transform'), /translate3d\(/, 'pose is kept through the paint barrier')
+    assert.ok(frames.length >= 1, 'a rAF barrier is armed')
+    frames.shift()!()
+    assert.match(centerStyle.getPropertyValue('transform'), /translate3d\(/, 'still kept before the second frame')
+    frames.shift()!()
+    assert.equal(centerStyle.getPropertyValue('transform'), '', 'cleared after the paint barrier')
+    // A newer follow that rewrote the pose before the barrier elapses cancels
+    // the deferred clear, so it can never strip a live stroke's transform.
+    const next = beginPhoneDrawerFollow(frame as never, 1, false)
+    next.move(0.5)
+    next.release('revert')
+    next.move(0.8)
+    frames.splice(0).forEach((cb) => cb())
+    frames.splice(0).forEach((cb) => cb())
+    assert.match(centerStyle.getPropertyValue('transform'), /translate3d\(0\.8|translate3d\(/, 'old barrier must not clear a newer pose')
+    assert.notEqual(centerStyle.getPropertyValue('transform'), '')
+  } finally {
+    g.document = prevDoc
+    g.HTMLElement = prevEl
+    g.requestAnimationFrame = prevRaf
+  }
 })
 
 test('a repeat close inside the commit window is claimed, not force-settled', () => {

@@ -42,7 +42,7 @@ export function parseBundleRev(url: string | null | undefined): string | null {
  * row: the only `<script src>` row belongs to the client-modules bootstrap
  * batch and carries a different, unrelated revision.
  */
-export function readBundleRev(): string | null {
+function readBundleRev(): string | null {
   for (const el of document.head.querySelectorAll<HTMLElement>('script[src], link[rel="preload"]')) {
     const url = el.getAttribute('src') ?? el.getAttribute('href')
     if (url !== null && BUNDLE_ID.test(url)) return parseBundleRev(url)
