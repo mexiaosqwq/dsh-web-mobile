@@ -1,5 +1,5 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
-import type { AttachmentCandidate, AttachmentInsert, DraftAttachment } from '../core/attachment-mention-core.ts';
+import type { DraftAttachment } from '../core/attachment-mention-core.ts';
 /**
  * 「本次附件」 @ source: while the composer rail above the input holds draft
  * attachments (uploaded files and images), typing `@` lists them in their own
@@ -35,7 +35,7 @@ import type { AttachmentCandidate, AttachmentInsert, DraftAttachment } from '../
  */
 /** Own locale namespace, package-prefixed (locales.ts stays untouched; same NS/zh/en shape as ui-reference). */
 export declare const ATTACHMENT_NS = "dshWebMobileNav.attachments";
-export declare const ATTACHMENT_ZH: {
+declare const ATTACHMENT_ZH: {
     readonly section: "本次附件";
     readonly 'kind.file': "文件";
     readonly 'kind.image': "图片";
@@ -45,46 +45,17 @@ export declare const ATTACHMENT_ZH: {
     readonly mention: "附件";
 };
 export type AttachmentMentionKey = keyof typeof ATTACHMENT_ZH;
-export declare const ATTACHMENT_EN: Record<AttachmentMentionKey, string>;
 declare module '@deepseek-ai/dsh-client-ui-slots' {
     interface LocaleNamespaceMap {
         /** 「本次附件」 @ source copy. */
         'dshWebMobileNav.attachments': AttachmentMentionKey;
     }
 }
-interface SessionProjection {
-    readonly sessionId: string;
-}
-interface CandidateRequestLike {
-    readonly query: string;
-    readonly drilled?: boolean;
-    readonly signal: AbortSignal;
-}
-interface AttachmentSource {
-    readonly trigger: '@';
-    readonly name: string;
-    readonly order: number;
-    readonly showGroupTitle: false;
-    candidates(session: SessionProjection, req: CandidateRequestLike): Promise<readonly AttachmentCandidate[]>;
-    onPick(pick: {
-        readonly candidate: {
-            readonly value?: unknown;
-        };
-    }): {
-        insert: AttachmentInsert;
-    } | undefined;
-    readonly codec: {
-        clipboardText(ref: string): string;
-        serialize(ref: string, signal: AbortSignal): Promise<string>;
-    };
-}
 /**
  * The current draft rail of one session, or [] when this host generation
  * does not expose it (missing members = capability absent, not an error).
  */
 export declare function readDraftAttachments(ctx: ClientContext, sessionId: string): DraftAttachment[];
-/** The source object; `ctx` must be a scope where inputTriggers/sessions/conversation resolve. */
-export declare function createAttachmentSource(ctx: ClientContext): AttachmentSource;
 /**
  * Register the 「本次附件」 @ source while the mobile breakpoint matches.
  * `inputTriggers` is optional at the fiber level (ctx.inject): a host

@@ -126,19 +126,3 @@ export function consumeIfGestured(event: Event): boolean {
   }
   return false
 }
-
-/**
- * Test-only probe: true when a gesture mark is still live for the given
- * element (tests/sidebar-swipe.test.ts asserts expiry with it; production
- * code never calls it — the swipe layer gates on its own consumedEl
- * instead). Returns false for stale marks.
- */
-export function isGestureConsumed(target: Element): boolean {
-  const until = consumed.get(target)
-  if (until === undefined) return false
-  if (until <= performance.now()) {
-    consumed.delete(target)
-    return false
-  }
-  return true
-}

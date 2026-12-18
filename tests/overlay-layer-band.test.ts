@@ -48,6 +48,29 @@ test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
   assert.match(ruleBodyAt(band, '[class*="_overlayLayer"]', selectorAt), /z-index: 1400 !important/)
 })
 
+// 0.3.0-rc.4 moved the SettingsRoot overlay out of the drawer DOM and onto <body>
+// (position:absolute; z-index:1000), below our drawer column 1300 and hit layer
+// 1250: "gear → settings" opened the panel BEHIND the drawer, the exposed strip's
+// taps hit the hit layer, and foreignModalOpen() made hit/Escape ignore the drawer
+// so only a session-row tap could reveal it (2026-12-18 screen recording). The
+// raise must stay drawer-open-gated inside the popover band at the 1400 band value,
+// and anchor on stable role/data markers — not the VOzbGW CSS-module hash.
+test('0.3.0 body-portaled settings overlay is raised above the open drawer', () => {
+  const gate = 'body[data-mobile-nav-drawer-open]'
+  const sel = '[role="presentation"]:has(> [data-shortcut-modal="settings"])'
+  const at = band.indexOf(sel)
+  assert.notEqual(at, -1, 'settings overlay raise missing from the popover band')
+  const gateAt = band.lastIndexOf(gate, at)
+  assert.ok(gateAt !== -1, 'settings overlay raise must be drawer-open-gated')
+  assert.doesNotMatch(
+    band.slice(gateAt + gate.length, at),
+    /\}/,
+    'gate must belong to the settings overlay rule itself',
+  )
+  assert.match(ruleBodyAt(band, sel, at), /z-index: 1400 !important/, 'overlay root must out-rank the 1300 drawer band')
+  assert.ok(!band.slice(gateAt, at + sel.length).includes('VOzbGW'), 'must not anchor on the settings hash')
+})
+
 // 0.1.7 fullscreen sidebar panels (terminal / files / preview / browser) put the
 // dockkit cell at z 40 (--dsh-dockkit-dock-layer: 40), above the host's overlay
 // layer (20) and our FAB (21). Measured 2026-09-23 at 390px with the terminal

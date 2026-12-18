@@ -87,25 +87,82 @@ test('performance red line: no opacity or inherited fade on the conversation', (
     assert.doesNotMatch(rule, /(^|[\s;{])opacity\s*:/, '主会话不得写 opacity（整树重绘，掉帧根因）')
     assert.doesNotMatch(rule, /filter\s*:/, '主会话不得写 filter（同样触发整树重绘）')
   }
-  // The card's own translate/scale/border-radius stay on the composited path.
+  // P0-1: the moving column is a pure 3D translate (compositor-only).
   assert.match(block,
-    /\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translateX\(/,
-    '主会话位移仍在 transform 上')
+    /\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translate3d\(/,
+    '主会话位移仍在 composited transform 上（translate3d）')
 })
 
-test('the drawer is a card: rounded edge plus a shadow toward the session', () => {
+// P0-1 (2026-12-18 checklist): the phone drawer used to be a "card" — the
+// conversation column animated scaleY(.96) and snapped a 20px radius, while the
+// sidebar swapped a 30px-blur shadow and its own radius. Every one of those was
+// re-rasterized on each frame together with the whole conversation subtree and
+// the host whale canvas (GPU 90th/95th/99th measured 4950ms). The moving poses
+// are now pure 3D translations; the drawer is a flat sheet with a crisp 1px
+// zero-blur edge toward the session and no radius morph.
+test('phone drawer moves only on the compositor: translate3d, no scale/radius morph, no blurred shadow', () => {
   const block = phone()
+  // Strip design-record comments: they legitimately name the removed shapes.
+  const code = block.replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.doesNotMatch(code, /scaleY\(/, '主会话列不得再 scaleY（整树重光栅化）')
+  assert.doesNotMatch(code, /border-radius:\s*20px/, '抽屉/主列不得再做 0↔20px 圆角切换')
+  assert.doesNotMatch(code, /0 30px var\(--mobile-drawer-cast\)/, '侧栏不得再投 30px 模糊大阴影')
   assert.match(block,
-    /\[data-mobile-nav="frame"\]:where\([^{}]* > \[class\*="_sidebarCol"\] \{[^}]*border-radius: 20px !important;/,
-    '抽屉必须做成圆角卡片')
+    /\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translate3d\(/,
+    '打开态主列走 translate3d')
   assert.match(block,
-    /\[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] \{[^}]*box-shadow: calc\(var\(--mobile-drawer-side\) \* 10px\) 0 30px var\(--mobile-drawer-cast\)/,
-    '抽屉必须朝向会话投出阴影（主次层级的一半）')
-  // The inner host surface paints its own fill over the column, so it has to
-  // repeat the radius or square corners show through the rounded column.
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[class\*="_sidebarCol"\] \{[^}]*transform: translate3d\(/,
+    '关闭态侧栏走 translate3d')
+  // The flat sheet keeps a crisp 1px edge toward the session (zero blur).
   assert.match(block,
-    /\[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] > \[data-shortcut-modal="sidebar"\] \{[^}]*border-radius: inherit;/,
-    '宿主内表面必须继承圆角')
+    /\[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] \{[^}]*box-shadow: calc\(var\(--mobile-drawer-side\) \* 1px\) 0 0 var\(--mobile-drawer-cast\)/,
+    '打开态侧栏只有 1px 零模糊细边，不再是大模糊阴影')
+  // Compositing hints live on the MOVING poses (see the 102px invariant test
+  // below for why the resting sidebar cannot carry them).
+  for (const selector of [
+    '[data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [class*="_centerCol"]',
+    '[data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [class*="_centerCol"]',
+    '[data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_centerCol"]',
+  ]) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const rule = block.match(new RegExp(escaped + ' \\{[^}]*\\}'))
+    assert.ok(rule !== null, `moving center rule exists: ${selector}`)
+    assert.match(rule[0], /will-change:\s*transform;/, '移动中的主列提前声明合成提示')
+    assert.match(rule[0], /backface-visibility:\s*hidden;/, '移动中的主列固定合成层')
+    assert.match(rule[0], /contain:\s*layout style;/, '移动中的主列隔离 layout/style')
+  }
+  // And the moving sidebar states that can coexist with the open rule override
+  // its will-change:auto reset so the exit keeps its layer.
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[class\*="_sidebarCol"\] \{[^}]*will-change: transform;/,
+    '关闭态侧栏提前合成')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag\]:not\(\[data-sidebar-collapsed\]\) > \[class\*="_sidebarCol"\] \{[^}]*will-change: transform !important;/,
+    '拖拽态侧栏保持合成层')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-closing\] > \[class\*="_sidebarCol"\] \{[^}]*will-change: transform !important;/,
+    '关闭退场态侧栏保持合成层')
+})
+
+test('the open drawer never becomes a containing block for the portaled settings sheet (102px drift)', () => {
+  // Spec 2026-08-27 + layout.css.ts's open-state comment: the settings dialog's
+  // fixed overlay is portaled INTO the sidebar DOM. transform, will-change and
+  // contain: layout/paint all make the column a containing block for fixed
+  // descendants; with an open drawer the 100vw sheet then scrolls the overflow
+  // and shifts 102px off-screen. The phone compositing hints must therefore be
+  // reset in the resting open state.
+  const block = phone()
+  const restingSidebar = block.match(/\[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] \{[^}]*\}/)
+  assert.ok(restingSidebar !== null, 'phone sidebar resting rule exists')
+  const restingCode = restingSidebar[0].replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.doesNotMatch(restingCode, /will-change:\s*transform/, '开态侧栏不得常驻 will-change: transform')
+  assert.doesNotMatch(restingCode, /contain:\s*(?:layout|paint|strict|content)/, '开态侧栏不得加 layout/paint containment')
+  const openRule = layout.match(/\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\]\) > \[class\*="_sidebarCol"\] \{[^}]*\}/)
+  assert.ok(openRule !== null, 'open-state sidebar rule exists')
+  const openCode = openRule[0].replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(openCode, /transform:\s*none !important;/, '开态侧栏维持 transform:none')
+  assert.match(openCode, /will-change:\s*auto !important;/, '开态侧栏显式撤销合成提示')
+  assert.doesNotMatch(openCode, /contain:\s*(?:layout|paint|strict|content)/, '开态侧栏最多只做 style containment')
 })
 
 test('reduced motion drops the tween, not the state', () => {
@@ -123,7 +180,7 @@ test('right push pose is driven by a local frame marker, not a whole-tree :has',
   // A mutation-synced local marker carries the same signal, so the pose rules
   // become constant-time attribute matches.
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translateX\(/,
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translate3d\(/,
     'center push must key on the local right-open marker')
   assert.match(block,
     /\[data-mobile-nav="frame"\][^{]*\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="hit"\] \{[^}]*pointer-events: auto/,
@@ -149,13 +206,14 @@ test('right marker mirrors the visible host panel in a microtask, not a rAF', ()
     'must ignore hidden panels like the original frame predicate')
 })
 
-test('the card treatment does not clip the portaled settings sheet', () => {
+test('the card treatment does not clip overlays inside the drawer subtree', () => {
   const block = phone()
-  const sidebarRules = block.match(/\[data-mobile-nav="frame"\][^{]*(?:_sidebarCol|data-shortcut-modal="sidebar")[^{]*\{[^}]*\}/g) ?? []
+  const sidebarRules = block.match(/\[data-mobile-nav="frame"\][^{]*_sidebarCol[^{]*\{[^}]*\}/g) ?? []
   assert.ok(sidebarRules.length > 0, '抽屉规则存在')
   for (const rule of sidebarRules) {
-    // overflow clipping here would re-create the documented 102px drift: the
-    // settings sheet is portaled INTO this subtree as a fixed overlay.
+    // 0.2.x portaled the settings sheet INTO this subtree (the documented 102px
+    // drift); 0.3.0 moved it to <body>. Keep the drawer subtree unclipped so any
+    // future in-drawer fixed overlay cannot be cropped or shifted.
     assert.doesNotMatch(rule, /overflow(-[xy])?\s*:\s*(hidden|clip)/, '不得裁切抽屉子树（设置弹层会漂移 102px）')
   }
 })

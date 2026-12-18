@@ -62,11 +62,13 @@ const TIGHT_MARKER = 'data-mobile-nav-composer-tight'
 /** Host composer seat, scoped under the plugin frame marker. */
 const SEAT_SELECTOR = '[class*="_composerSeat"]'
 
-/** The conversation header — the host header class, never a bare `header`.
- *  The anchor is the underscore suffix, not a hash prefix: the host renamed
- *  its CSS-module prefix (wSkVaW_ → tlcmdG_ in 0.2.1-rc.2) and every
- *  prefix-anchored rule silently stopped matching. */
-const HEADER_SELECTOR = 'header:has([class*="_headerLeading"])'
+/** The conversation header — the host's `conversation.header` slot wrapper,
+ *  never a bare `header`. The renderer anchors every slot outlet with
+ *  `[data-slot="<key>"]` (display:contents) in 0.2.2+; the ask-question card's
+ *  own `<header>` lives inside composerSeat and is not under this slot.
+ *  Replaces the old `header:has([class*="_headerLeading"])` class-substring
+ *  probe (2026-12-18 P0-2: the same anchor was removed from the stylesheet). */
+const HEADER_SELECTOR = '[data-slot="conversation.header"] header'
 
 export function installComposerClearance(ctx: ClientContext): void {
   installMobileEffect(ctx, 'dsh-web-mobile: composer clearance', () => {

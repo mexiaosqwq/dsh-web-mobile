@@ -482,23 +482,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      empty" report 2026-09-24 — and was removed in full. If an older host
      generation ever needs stacking again, reintroduce behind a generation
      guard, not as a blanket [class*="_row"] override. */
-  /* Models provider editor: a CLOSED <details> ("_customized", the customized
-     models section) must not paint its body. This engine paints the ~1500px
-     model catalog of the closed details as a ghost layer anyway: it overlays
-     the editor's own action rows (Fetch/Cancel/Apply/Add model) and the
-     provider rows BEFORE the editor row in DOM order (those paint under the
-     ghost and lose hit-testing), while rows after it paint above. Result
-     (owner report 2026-09-19): providers cannot be deleted, "fetch available
-     models" does nothing — every tap lands on whatever row overlaps the
-     ghost. The host layout is computed for the collapsed details (editor
-     217px, rows 903px), so the fix is to restore what the browser should do
-     on its own: hide the body while the details is closed. Tapping the
-     summary then opens it for real (details 33 → 1532px, rows re-flow,
-     every button hittable — verified in place before this rule was written). */
-  [aria-modal="true"] details[class*="_customized"]:not([open]) > [class*="_customizedBody"] {
-    display: none !important;
-  }
-  /* Owner dialog footers (_w1urq family: the provider delete confirm, the
+    /* Owner dialog footers (_w1urq family: the provider delete confirm, the
      workspace rename dialog, ...): the footer buttons keep white-space
      normal, so any width squeeze — a narrow viewport, a long provider name,
      Android font scaling (owner report 2026-09-19, verified at 320px with a
@@ -873,7 +857,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   [data-mobile-nav="frame"] [data-phase="hero"] [data-gitgraph-chip-anchor] {
     top: 134.9px !important;
   }
-  [data-mobile-nav="frame"] [class*="_composerStack"]:has([data-gitgraph-chip-anchor]) [class*="_card"]:has(textarea, [data-composer-input]) {
+  [data-mobile-nav="frame"] [class*="_composerStack"]:has([data-gitgraph-chip-anchor]) [data-composer-card] {
     padding-top: 44px !important;
   }
 
@@ -937,11 +921,11 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      left-anchors at left:12px, leaving 12/18px asymmetric gaps), add a
      drag-handle affordance, breathing room, and softer top radius; the
      inner viewport keeps scrolling. Scoped to the agent-preset item class
-     (cubgiG_*) so other role=menu dropdowns (model/access mode) are
-     untouched. Desktop ≥1024px is outside the media query, so it keeps the
+     (_5cW4aa_* on 0.3.0-rc.4) so other role=menu dropdowns (model/access
+     mode) are untouched. Desktop ≥1024px is outside the media query, so it keeps the
      official large dropdown. */
-  /* agent-preset 菜单依赖 @deepseek-ai/dsh-client-ui-agent-preset 的 CSS Module 哈希 (cubgiG_*)，升级该包时需验证此选择器是否仍有效 */
-  [role="menu"]:has([class*="cubgiG_item"]) {
+  /* agent-preset 菜单依赖 @deepseek-ai/dsh-client-ui-agent-preset 的 CSS Module 哈希：0.3.0-rc.4 的菜单项是 _5cW4aa_item（PresetPicker.module.css）；升级该包时对账（compat-contracts 的 agent-preset-menu）。 */
+  [role="menu"]:has([class*="_5cW4aa_item"]) {
     top: auto !important;
     left: 50% !important;
     right: auto !important;
@@ -953,7 +937,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     padding: 30px 6px 10px !important;
     border-radius: 16px !important;
   }
-  [role="menu"]:has([class*="cubgiG_item"])::before {
+  [role="menu"]:has([class*="_5cW4aa_item"])::before {
     content: '';
     position: absolute;
     top: 10px;
@@ -968,18 +952,18 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   /* 菜单内部滚动条：默认 WebKit 滚动条在竖屏太粗,会占 ~15px 宽度把文字描述
      挤窄,导致描述换行/截断不自然。压成 4px 细条(与表情网格一致),文字区域
      恢复自适应宽度。 */
-  [role="menu"]:has([class*="cubgiG_item"]) [class*="_viewport_"] {
+  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"] {
     scrollbar-width: thin !important;
     scrollbar-color: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, .3)) transparent !important;
   }
-  [role="menu"]:has([class*="cubgiG_item"]) [class*="_viewport_"]::-webkit-scrollbar {
+  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"]::-webkit-scrollbar {
     width: 4px !important;
   }
-  [role="menu"]:has([class*="cubgiG_item"]) [class*="_viewport_"]::-webkit-scrollbar-thumb {
+  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"]::-webkit-scrollbar-thumb {
     background: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, .3)) !important;
     border-radius: 999px !important;
   }
-  [role="menu"]:has([class*="cubgiG_item"]) [class*="_viewport_"]::-webkit-scrollbar-track {
+  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"]::-webkit-scrollbar-track {
     background: transparent !important;
   }
 
@@ -1429,6 +1413,23 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      复用宿主 OiOZ0a_scroll 的滚动容器，不改列比例、吸顶表头或统计逻辑。 */
   [class*="OiOZ0a_table"] {
     min-width: 1440px;
+  }
+}
+
+/* @patch
+   id: home-whale-canvas-filter-mobile
+   for: dsh-client-ui-brand-official 0.3.0-rc.4 的 home-whale 全屏背景画布（PixelWhale.module.css 的 canvas.q08b7a_canvas，filter: grayscale(1)）
+   why: 画布铺满会话区并随抽屉开合与整棵会话树一起重绘；手机档 grayscale 滤镜让每帧多一趟整屏 GPU 合成
+   until: 上游给该画布提供无滤镜的移动端形态，或不再对 canvas 应用 filter —— 届时删本块
+   test: tests/css-rules.test.ts
+*/
+@media (max-width: 1023px) and (pointer: coarse) {
+  /* 【2026-12-18 清单 P0-1】home-whale 画布在 0.3.0-rc.4 的类名是
+     q08b7a_canvas（模块哈希）。按仓库规矩用哈希子串匹配、绝不写属性后缀：
+     宿主换代换哈希时这条自然失配（inert），不会误伤别的 canvas。只关滤镜，
+     画布本身、opacity 与层级都不动；桌面档保留鲸鱼的灰度观感。 */
+  canvas[class*="q08b7a_canvas"] {
+    filter: none !important;
   }
 }
 

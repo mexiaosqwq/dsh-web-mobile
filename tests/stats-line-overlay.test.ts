@@ -16,7 +16,7 @@ const layout = await readFile(new URL('../src/client/styles/layout.css.ts', impo
 
 // Conversation-header anchor, regex-escaped once (host CSS-module prefix changed
 // 2026-10-30; the stable form keys on the leading marker).
-const HEADER_RE = 'header:has\\(\\[class\\*="_headerLeading"\\]\\)'
+const HEADER_RE = '\\[data-slot="conversation\\.header"\\] header'
 
 test('stats-line never relocates a host node (issue #104 contract)', () => {
   // The two historic movers: ring into the trailing row, TPS into the strip.

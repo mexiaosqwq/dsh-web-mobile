@@ -24,7 +24,7 @@ test('fullscreen panel restores the 0.1.5 sheet band', () => {
 // opaque background hid the panel's own tab strip. Header drops to 10, the sheet
 // rises to 11, so the sheet covers the header and the strip stays visible.
 test('the sheet out-ranks the session header while staying under the overlay layer', () => {
-  const header = /header:has\(\[class\*="_headerLeading"\]\) \{[\s\S]*?z-index: (\d+) !important/.exec(layout)?.[1]
+  const header = /\[data-slot="conversation\.header"\] header \{[\s\S]*?z-index: (\d+) !important/.exec(layout)?.[1]
   const sheet = /\[data-sidebar-right-open\]\[data-sidebar-right-panel="fullscreen"\] \{[\s\S]*?z-index: (\d+) !important/.exec(layout)?.[1]
   assert.equal(header, '10')
   assert.equal(sheet, '11')

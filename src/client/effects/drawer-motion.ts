@@ -7,6 +7,22 @@ const CLOSING = 'data-mobile-drawer-closing'
 const DURATION = '--mobile-drawer-duration'
 const DOCKED = '[data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]'
 
+/** How a follow hands its inline poses back to the stylesheet.
+ * - `cleanup`: drop the pair right away (a new follow is about to overwrite
+ *   it, or the effect is tearing down). No reads.
+ * - `revert`: let the compositor paint the finger pose first (double rAF),
+ *   then drop the inline pair so the stylesheet transition starts from it.
+ *   The old code forced a synchronous layout (`getBoundingClientRect`) to
+ *   capture that pose; the two-frame handoff gets the same before-change
+ *   style without touching layout (2026-12-18 P0-2). Self-cancelling: if a
+ *   newer follow/commit already rewrote the poses, the deferred clear backs
+ *   off.
+ * - `commit`: the close commit writes its own transition + target in the same
+ *   task, so the finger pose must be snapshotted *now*; a style-only
+ *   `getComputedStyle` read (no layout) does that before the inline pair is
+ *   dropped. */
+export type FollowReleaseMode = 'cleanup' | 'revert' | 'commit'
+
 export function drawerProgress(width: number, dx: number, start: number, side: 1 | -1): number {
   const value = start + dx / width
   return side === 1 ? Math.max(0, Math.min(1, value)) : Math.min(0, Math.max(-1, value)) + 0
@@ -19,33 +35,70 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
   const panes = left ? [left] : Array.from(right?.querySelectorAll<HTMLElement>(DOCKED) ?? [])
   const direction = rtl ? -1 : 1
   const width = 100 * PHONE_DRAWER_FRACTION
+  const clear = (): void => {
+    frame.style.removeProperty(DURATION)
+    delete frame.dataset.mobileDrawerDrag
+    center?.style.removeProperty('transform')
+    for (const pane of panes) pane.style.removeProperty('transform')
+  }
+  /** Style-only snapshot (no layout) of the poses a transition must start from. */
+  const snapshot = (): void => {
+    if (center !== null) void getComputedStyle(center).transform
+    for (const pane of panes) void getComputedStyle(pane).transform
+  }
+  // Drag state: zero the transition while the finger owns the pose, and flag
+  // the frame so the stylesheet's pointer-rate (`drag`) poses apply. Both are
+  // dropped together with the inline pair by `clear()`.
   frame.style.setProperty(DURATION, '0s')
   frame.dataset.mobileDrawerDrag = ''
+  // Epoch stamp for the deferred revert: a new follow or a later release bumps
+  // it, so a stale two-frame clear can never strip a live stroke's drag state.
+  const epochKey = Symbol.for('dsh-web-mobile.drawer-follow-epoch')
+  const epochState = frame as unknown as Record<symbol, number>
+  epochState[epochKey] = (epochState[epochKey] ?? 0) + 1
   return {
     frame,
     move(progress: number): void {
-      const amount = Math.abs(progress)
       if (center !== null) {
-        // 8c317ed: radius is a CSS state SNAP (drag=0, open=20px). An animated
-        // radius cannot be composited and repaints the whole conversation card
-        // every frame, so do NOT write it inline here — transform only.
-        center.style.transform = `translateX(${direction * width * progress}vw) scaleY(${1 - .04 * amount})`
+        // P0-1: translate3d only. The old follow also wrote scaleY per frame;
+        // that second track forced a full re-rasterization of the conversation
+        // card (2101 nodes) on every move even after the stylesheet dropped it.
+        center.style.transform = `translate3d(${direction * width * progress}vw, 0, 0)`
       }
       const offset = side === 1 ? `${direction * (progress - 1) * 100}%` : `${direction * (1 + progress) * width}vw`
-      for (const pane of panes) pane.style.setProperty('transform', `translateX(${offset})`, 'important')
+      for (const pane of panes) pane.style.setProperty('transform', `translate3d(${offset}, 0, 0)`, 'important')
     },
-    release(): void {
-      void frame.getBoundingClientRect()
-      frame.style.removeProperty(DURATION)
-      delete frame.dataset.mobileDrawerDrag
-      center?.style.removeProperty('transform')
-      for (const pane of panes) pane.style.removeProperty('transform')
+    release(mode: FollowReleaseMode = 'cleanup'): void {
+      const token = epochState[epochKey] = (epochState[epochKey] ?? 0) + 1
+      if (mode === 'cleanup') {
+        clear()
+        return
+      }
+      if (mode === 'commit') {
+        snapshot()
+        clear()
+        return
+      }
+      // revert: keep the inline poses through two frames so the last finger
+      // pose is painted, then drop them. The epoch cancels us if a newer follow
+      // or release took over; the value check also backs off when the
+      // stale-style heal already dropped the pair.
+      const centerPose = center?.style.getPropertyValue('transform') ?? null
+      const panePoses = panes.map((pane) => pane.style.getPropertyValue('transform'))
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (epochState[epochKey] !== token) return
+          if (centerPose !== null && center !== null && center.style.getPropertyValue('transform') !== centerPose) return
+          if (panes.some((pane, index) => pane.style.getPropertyValue('transform') !== panePoses[index])) return
+          clear()
+        })
+      })
     },
   }
 }
 
 export function holdPhoneDrawerClosed(frame: HTMLElement): void {
-  if (window.matchMedia(PHONE_DRAWER_QUERY).matches) frame.setAttribute(CLOSING, '')
+  if (window.matchMedia(PHONE_DRAWER_QUERY).matches && !frame.hasAttribute(CLOSING)) frame.setAttribute(CLOSING, '')
 }
 
 /** The host layout store can commit React after toggleSidebar returns. Keep

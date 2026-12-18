@@ -56,7 +56,7 @@
 
 ## agent preset 模式选择菜单手机端撑满屏
 
-新会话主界面点「Agent preset」模式选择，打开的是官方 `@deepseek-ai/dsh-client-ui-agent-preset` 的 `[role="menu"]` portal（挂在 `document.body`，不在 `[data-mobile-nav="frame"]` 内），其 CSS `position:fixed; max-height:820px; bottom:12px` 在手机视口下从触发器一直拉到距底 12px，几乎占满整屏。`compat.css` 里用 `[role="menu"]:has([class*="cubgiG_item"])`（`:has` 精确圈定该菜单，不误伤 model/access mode 等其他 `role=menu`）改成打磨过的底部弹层：水平居中（官方 max-width 360px 默认 left:12 会留 12/18px 不对称边距）、`top:auto; left:50%; transform:translateX(-50%); bottom:12px; width:min(100% - 24px,360px); max-height:min(55dvh,440px); padding:30px 6px 10px; border-radius:16px`，加顶部 36×4px 拖拽手柄（`::before`，pointer-events:none），内部 viewport 滚动。竖屏下该菜单内部滚动条默认 WebKit 太粗会占 ~15px 挤窄文字描述，已加 `[class*="_viewport_"] { scrollbar-width:thin }` + `::-webkit-scrollbar { width:4px }` 圆角细条。桌面 ≥1024px 在 media query 外，保持官方大下拉。注意：`cubgiG_` 是 agent-preset 包的 CSS module 哈希，包升级时需回来对账。
+新会话主界面点「Agent preset」模式选择，打开的是官方 `@deepseek-ai/dsh-client-ui-agent-preset` 的 `[role="menu"]` portal（挂在 `document.body`，不在 `[data-mobile-nav="frame"]` 内），其 CSS `position:fixed; max-height:820px; bottom:12px` 在手机视口下从触发器一直拉到距底 12px，几乎占满整屏。`compat.css` 里用 `[role="menu"]:has([class*="_5cW4aa_item"])`（`:has` 精确圈定该菜单，不误伤 model/access mode 等其他 `role=menu`）改成打磨过的底部弹层：水平居中（官方 max-width 360px 默认 left:12 会留 12/18px 不对称边距）、`top:auto; left:50%; transform:translateX(-50%); bottom:12px; width:min(100% - 24px,360px); max-height:min(55dvh,440px); padding:30px 6px 10px; border-radius:16px`，加顶部 36×4px 拖拽手柄（`::before`，pointer-events:none），内部 viewport 滚动。竖屏下该菜单内部滚动条默认 WebKit 太粗会占 ~15px 挤窄文字描述，已加 `[class*="_viewport_"] { scrollbar-width:thin }` + `::-webkit-scrollbar { width:4px }` 圆角细条。桌面 ≥1024px 在 media query 外，保持官方大下拉。注意：0.3.0-rc.4 的菜单项是 `_5cW4aa_item`（PresetPicker.module.css）；0.2.x 的 `cubgiG_item` 兼容已随 0.2 兼容 CSS 一并删除，包升级时对账 compat-contracts 的 `agent-preset-menu`。
 
 ---
 
@@ -509,7 +509,7 @@ hero 态存在一个**空的、宿主隐藏但仍在文档流**的 session heade
 
 ### preset 菜单
 
-- **agent preset 模式选择菜单底部弹层**：`[role="menu"]:has([class*="cubgiG_item"])`（`:has` 圈定，不误伤其他 role=menu）；水平居中+顶部手柄+内部 viewport 滚动+细滚动条；桌面保持官方大下拉。参数 → `docs/maintenance/pitfalls.md` §preset 菜单。
+- **agent preset 模式选择菜单底部弹层**：`[role="menu"]:has([class*="_5cW4aa_item"])`（`:has` 圈定，不误伤其他 role=menu）；水平居中+顶部手柄+内部 viewport 滚动+细滚动条；桌面保持官方大下拉。参数 → `docs/maintenance/pitfalls.md` §preset 菜单。
 
 ### header 拥挤
 
@@ -724,6 +724,7 @@ hero 态存在一个**空的、宿主隐藏但仍在文档流**的 session heade
 - **实测（390×844，headless 真浏览器打真宿主）**：面板开着时 `elementFromPoint`(FAB 中心) 命中面板子节点（`hitInPanel: true`），真实 tap 后 `data-sidebar-collapsed` 仍为 true（抽屉没开）；同一次修复后：FAB `z-index: 55`、命中自身、tap 打开抽屉、Escape 关上。第 1 处 chip 的 A/B 同批跑（见「工作区 chip 再点关闭」）。
 - **修法**：`base.css.ts` 的 mobile「popover band」节加一条同形 gate——`body:has([data-sidebar-right-open][data-sidebar-right-panel="fullscreen"])` 下把本插件 FAB 抬到 **55**（本插件「抽屉之下」带：仍在遮罩 1250 / 抽屉 1300 之下，抽屉开着时照旧被盖住，不回退 09-13 的遮挡事故），并把 `[class*="_overlayLayer"]` 抬到 **1400**（与抽屉 gate 同值；两条 gate 同值时无论哪条胜出结果一样，不会出现「右侧栏开着反而把层压低到抽屉之下」）。**门必须带 `[data-sidebar-right-open]`**：`data-sidebar-right-panel="fullscreen"` 是展示档、面板关着也在（实测 restore 后仍在），只按它会把 band 常驻抬高、FAB 就会浮在打开的抽屉之上。docker 档（层 10）本来就低于 FAB 21，不进这条门。
 - **被否决**：把 FAB 抬到 1400（会浮在打开的抽屉上）；只抬 `_overlayLayer` 不抬 FAB（FAB 是 frame 子节点、不在该层里，实测 `fabChain[0] = pI_x6G_frame`)；降抽屉/遮罩 z（09-13 全黑事故）；按面板逐个打补丁（宿主的 fullscreen 档是通用形态）。回归锚＝`tests/overlay-layer-band.test.ts` 三条新断言（FAB 带值区间、overlayLayer 同值、门必须含 open 属性）。
+- **0.3.0-rc.4 设置弹层挂到 body 后落到抽屉之下（2026-12-18 用户录屏）**：`SettingsRoot` 仍注册在 `sidebar.settings` 槽，但 0.3.0 起 overlay 被 portal 到 `body`（`position:absolute; z-index:1000`），而本插件抽屉列 1300 / 命中层 1250 在根层压着它。点齿轮后设置**其实已打开**，却被抽屉盖住；右侧露出的面条被命中层吞掉点击，`foreignModalOpen()` 又让命中层/Escape 对抽屉让位，只能点会话行才能关抽屉（录屏里 13.0s 点齿轮 → 17.5s 才看到设置，之前看起来像「卡了 4 秒」）。0.2.x 的 overlay 挂在抽屉 DOM 里，视口定宽由 `transform:none` 保证，所以老代际没这问题。修法：`base.css.ts` popover band 按既有 body-ported 带抬升覆盖层根——`body[data-mobile-nav-drawer-open] [role="presentation"]:has(> [data-shortcut-modal="settings"]) { z-index: 1400 !important }`；门与同带一致（抽屉开着），锚用稳定 role/data（不押 `VOzbGW_*` 哈希），0.2.x 同规则无害。关设置后抽屉仍在（spec 2026-10-20「抽屉留在背后未关」），再关抽屉即可。回归锚＝`tests/overlay-layer-band.test.ts` 的「0.3.0 body-portaled settings overlay」断言。
 - **手机工具栏控件显隐不得依据测量结果反复改变测量对象**：`data-dockkit-split-blocked` 来自工具栏宽度判定，若只在该属性存在时 `display:none` 分栏键，隐藏后空间增大使其可用、恢复后空间不足又禁用，阈值附近会在每次 commit 的测量中形成两态循环。手机断点固定隐藏分栏及包装，保留收起键；平板和桌面保持原样。`tests/mobile-navigation-behavior.test.ts` 锁定规则不得依赖 blocked。
 
 ### 搬宿主 React 节点

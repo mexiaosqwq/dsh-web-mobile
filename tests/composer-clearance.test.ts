@@ -114,10 +114,10 @@ test('the marker is a hysteresis state machine, not a threshold compare', () => 
 
 test('the effect measures the host seat/header under the plugin frame and publishes a marker', () => {
   assert.match(EFFECT, /\[class\*="_composerSeat"\]/)
-  // The header must be anchored on the host header class: a bare header would
-  // also match the ask-question card's own header inside the seat
+  // The header must be scoped to the conversation.header slot wrapper: a bare
+  // header would also match the ask-question card's own header inside the seat
   // (pitfalls §提问卡顶栏误伤).
-  assert.match(EFFECT, /header:has\(\[class\*="_headerLeading"\]\)/)
+  assert.match(EFFECT, /\[data-slot="conversation\.header"\] header/)
   assert.ok(!/'header'/.test(EFFECT), 'no bare header selector string')
   // The marker contract the stylesheet keys on.
   assert.match(EFFECT, /const TIGHT_MARKER = 'data-mobile-nav-composer-tight'/)
@@ -158,7 +158,7 @@ test('the installer is registered next to the composer guards', () => {
 test('the CSS lets the seat outrank the header only while the marker is set', () => {
   const blocks = findRuleBlocks(LAYOUT_CSS)
   const headerRule = blocks.find(
-    (rule) => rule.selector === '[data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"])',
+    (rule) => rule.selector === '[data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header',
   )
   const seatRule = blocks.find((rule) =>
     rule.selector.includes('[data-mobile-nav-composer-tight] [class*="_composerSeat"]'),

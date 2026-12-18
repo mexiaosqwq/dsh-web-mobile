@@ -40,7 +40,7 @@ CSS module 哈希是包版本的函数；下列前缀是本插件选择器/探�
 | 哈希前缀 | 归属 | 涉及契约 |
 | --- | --- | --- |
 | `eGUBIq_` | dshmarket | 已安装列表 outer-row（`:not([class*="irowActions"]):not([class*="irowTrailing"])`）、标题行 wrap、Tasks 弹卡 fixed 居中；profile `^caret` 范围会静默升 minor，升级后按调试地图 §7 对账 |
-| `cubgiG_` | agent-preset | 模式选择菜单底部弹层 `[role="menu"]:has([class*="cubgiG_item"])` |
+| `_5cW4aa_` | agent-preset（0.3.0-rc.4） | 模式选择菜单底部弹层 `[role="menu"]:has([class*="_5cW4aa_item"])`（0.2.x 的 `cubgiG_item` 已随 0.2 兼容 CSS 删除） |
 | `ZKlsPq_` / `h8S2Va_` | dsh-client-ui-subagent 两代 | count 触摸兼容（hover 代/onClick 代）、lineage 计数钉宽、class 尾随空格坑；判定看 served bundle 行为，别看版本号 |
 | `JObwrW_` | ContextMeter | trigger 无 `aria-haspopup="menu"`，右簇钉住规则依赖 |
 | `uV2eYG_` | composer 卡 | hero/tools/scroll；Lexical `<p>` 命中 `_scroll` 的 `:not(:has([data-composer-input]))` 排除 |

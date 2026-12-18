@@ -9,7 +9,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      the official centered hero, shrink the textarea line box, slim the card
      padding and the tool row, and close the gap under the headline. */
 
-  [data-phase="hero"] [class*="_card"]:has(textarea, [data-composer-input]) {
+  [data-phase="hero"] [data-composer-card] {
     gap: 8px !important;
   }
   /* Composer stacks carrying the git branch chip must keep compat.css's 44px
@@ -25,7 +25,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      the chip painted over the input line (2026-09-06). Excluding
      chip-bearing stacks restores the clearance; the textarea collapse below
      still applies to them. */
-  [data-phase="hero"] [class*="_composerStack"]:not(:has([data-gitgraph-chip-anchor])) [class*="_card"]:has(textarea, [data-composer-input]) {
+  [data-phase="hero"] [class*="_composerStack"]:not(:has([data-gitgraph-chip-anchor])) [data-composer-card] {
     padding-top: 6px !important;
   }
   /* The official composer autosizes the textarea and writes an inline
@@ -52,7 +52,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      scripts/probes/hero-composer-clip-probe.mjs). The textarea generation this
      collapse was written for has no such floor — its input is a transparent
      height:100% layer over the wrappers — so it still collapses there. */
-  [data-phase="hero"] [class*="_card"]:has(textarea, [data-composer-input]) > [class*="_row"] {
+  [data-phase="hero"] [data-composer-card] > [class*="_row"] {
     padding-top: 2px !important;
   }
   [data-phase="hero"] [class*="_headline"] {
@@ -231,26 +231,6 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     font-size: 16px !important;
   }
 
-  /* ---------- drawer session tree: skip off-screen rendering ----------
-     The drawer mounts ~389 nodes at once (the open gesture early-commits
-     the host state while the drawer is still off-screen), and during
-     streaming every token commit re-lays-out tree rows that are not even
-     visible. content-visibility: auto lets the engine skip layout and
-     paint of the session tree while it is outside the viewport (the arm
-     moment of the open gesture) and of off-screen rows when the drawer is
-     open on a long conversation. contain-intrinsic-size keeps the scroll
-     geometry stable while rows are skipped. Scoped to the drawer tree via
-     the frame marker + first child so the explorer sheet tree (a different
-     subtree) is not affected. Measured with CDP Tracing on an empty
-     conversation at 1x CPU (2026-08-29): biggest script task 104 -> 66ms,
-     max rAF gap 167 -> 33ms; the benefit scales with conversation length.
-     Desktop untouched (this block lives inside the max-width: 1023px
-     media query). */
-  [data-mobile-nav="frame"] > [class*="_sidebarCol"] [role="tree"] {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 600px;
-  }
-
   /* ---------- text selection stays inside content (B1, 2026-10-04) ----------
      Report (Android): long-press a word in an AI reply, drag the selection
      handle up over the session header, and the selection jumps to "select
@@ -291,7 +271,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      composer side only the input card ([data-composer-card], host marker
      since 0.1.2) and the plugin stats row. */
   [data-mobile-nav="frame"] > [class*="_sidebarCol"],
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]),
+  [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header,
   [data-mobile-nav="frame"] [data-composer-card],
   [data-mobile-nav="stats"],
   [data-mobile-nav="fab"],
@@ -304,7 +284,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   [data-mobile-nav="frame"] > [class*="_sidebarCol"] [role="dialog"],
   [data-mobile-nav="frame"] > [class*="_sidebarCol"] input,
   [data-mobile-nav="frame"] > [class*="_sidebarCol"] textarea,
-  [data-mobile-nav="frame"] [data-phase] header:has([class*="_headerLeading"]) input {
+  [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header input {
     -webkit-user-select: text !important;
     user-select: text !important;
   }
@@ -672,6 +652,14 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     left: 8px !important;
     right: auto !important;
     max-width: calc(min(88vw, 280px) - 16px) !important;
+  }
+  /* 【2026-12-18 清单 P1-3】抽屉下载菜单只在这个触屏壳里出现，却沿用宿主的
+     20px backdrop 毛玻璃；它和 base.css 的删除弹层是同一档成本。此档关滤镜、
+     换 --dsw-alias-bg-layer-2 实色底（浅/深主题各自有值），桌面档不动。 */
+  [data-mobile-nav="session-log-menu"] {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: var(--dsw-alias-bg-layer-2, #fff) !important;
   }
 }
 

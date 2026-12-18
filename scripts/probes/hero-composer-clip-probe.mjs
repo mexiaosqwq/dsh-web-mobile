@@ -44,7 +44,7 @@ async function waitFor(fn, label, timeoutMs) {
 
 // Reads the hero composer chain plus every plugin rule that matches it.
 const MEASURE = `(() => {
-  const card = document.querySelector('[data-phase="hero"] [class*="_card"]:has(textarea, [data-composer-input])')
+  const card = document.querySelector('[data-phase="hero"] [data-composer-card]')
   if (card === null) return JSON.stringify({ card: false })
   const scroll = card.querySelector('[class*="_scroll"]')
   const grow = card.querySelector('[class*="_grow"]')

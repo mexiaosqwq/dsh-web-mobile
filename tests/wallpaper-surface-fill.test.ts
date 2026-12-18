@@ -22,7 +22,7 @@ const layout = await readFile(new URL('../src/client/styles/layout.css.ts', impo
 // The conversation header anchor, regex-escaped once (the host renamed its CSS
 // module prefix on 2026-10-30; the stable form keys on the host's own
 // the host's leading marker instead of a hashed class).
-const HEADER_RE = 'header:has\\(\\[class\\*="_headerLeading"\\]\\)'
+const HEADER_RE = '\\[data-slot="conversation\\.header"\\] header'
 
 test('wallpaper: the drawer refills from the static sidebar palette', () => {
   assert.match(layout,
