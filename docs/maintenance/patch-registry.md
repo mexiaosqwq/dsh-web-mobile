@@ -70,6 +70,7 @@
 | `src/client/effects/composer-keyboard-lift.ts` | 0 | 2 | 0 |
 | `src/client/effects/composer-plus-toggle.ts` | 0 | 1 | 0 |
 | `src/client/effects/drawer-close.ts` | 0 | 10 | 0 |
+| `src/client/effects/drawer-jank-bypass.ts` | 0 | 0 | 2 |
 | `src/client/effects/drawer-layer.ts` | 0 | 1 | 3 |
 | `src/client/effects/drawer-motion.ts` | 0 | 1 | 0 |
 | `src/client/effects/drawer-open-marker.ts` | 0 | 0 | 1 |
@@ -90,6 +91,6 @@
 | `src/client/effects/workspace-chip-toggle.ts` | 0 | 1 | 0 |
 | `src/client/platform/composer-anchor.ts` | 0 | 1 | 0 |
 | `src/client/platform/frame.ts` | 0 | 1 | 0 |
-| **合计** | **1045** | **621** | **180** |
+| **合计** | **1045** | **621** | **182** |
 
 <!-- END:inventory -->

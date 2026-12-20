@@ -33,6 +33,7 @@ import { installAionuiCompat } from './effects/aionui-compat.ts'
 import { installComposerPasteGuard } from './effects/composer-paste-guard.ts'
 import { installComposerEnterNewline } from './effects/composer-enter-newline.ts'
 import { installFocusGestureGuard } from './effects/focus-gesture-guard.ts'
+import { installDrawerJankBypass } from './effects/drawer-jank-bypass.ts'
 import { installComposerFilePicker } from './effects/composer-file-picker.ts'
 import { installAttachmentMention } from './effects/attachment-mention.ts'
 import { installFileShare } from './effects/file-share.ts'
@@ -311,6 +312,7 @@ export function apply(ctx: ClientContext): void {
   // autoFocus, returning from a subpage, switching tabs) otherwise pops the IME
   // over the page.
   installFocusGestureGuard(ctx)
+  installDrawerJankBypass(ctx)
 
   // Composer paperclip (owner report 2026-10-06): the system file picker is the
   // wrong shape and cannot pick "images only", so the tap opens the plugin's own
