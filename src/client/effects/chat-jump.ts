@@ -2,6 +2,7 @@ import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 import { landingScrollTop, pickStepRow } from '../core/chat-jump.ts'
 import { NS } from '../i18n/locales.ts'
 import { installMobileEffect } from '../platform/breakpoints.ts'
+import { drawerTransitionRemainingMs } from '../platform/drawer-open.ts'
 import { VISIBLE_BAND_EVENT } from '../platform/visible-band.ts'
 import { firstPromptCommitted, loadChatJumpPage, USER_ROW } from './chat-jump-history.ts'
 import { addReconcilerTask } from './reconciler-adapter.ts'
@@ -104,22 +105,22 @@ export function installChatJump(ctx: ClientContext): void {
     }
 
     let bandHeight = 0
+    let measureTimer = 0
+    const clearMeasureTimer = (): void => { if (measureTimer !== 0) { window.clearTimeout(measureTimer); measureTimer = 0 } }
     const measure = (): void => {
-      const element = scroller
-      const host = cluster?.parentElement
+      const wait = drawerTransitionRemainingMs()
+      if (wait > 0) { if (measureTimer === 0) measureTimer = window.setTimeout(() => { measureTimer = 0; measure() }, Math.ceil(wait) + 16); return }
+      clearMeasureTimer()
+      const element = scroller, host = cluster?.parentElement
       if (!element || !cluster || !host || !flow) return
       const viewportTop = viewport?.offsetTop ?? 0
       const top = Math.max(viewportTop, header?.getBoundingClientRect().bottom ?? bandTopOf(element))
-      const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight),
-        element.getBoundingClientRect().bottom, seat?.getBoundingClientRect().top ?? top)
+      const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight), element.getBoundingClientRect().bottom, seat?.getBoundingClientRect().top ?? top)
       bandHeight = Math.max(0, bottom - top)
       const clearance = cluster.offsetHeight / 2 + 6
       const fits = ownsFlow(element) && bandHeight >= clearance * 2 && Boolean(flow.querySelector(USER_ROW)) && maxScroll(element) > 1
       cluster.toggleAttribute('data-mobile-nav-available', fits)
-      if (!fits) {
-        setShown(false)
-        return
-      }
+      if (!fits) { setShown(false); return }
       const center = Math.min(bottom - clearance, Math.max(top + clearance, top + (bottom - top) * .7))
       const next = `${center - host.getBoundingClientRect().top - host.clientTop}px`
       if (cluster.style.top !== next) cluster.style.top = next
@@ -312,6 +313,7 @@ export function installChatJump(ctx: ClientContext): void {
       paging = null
       view.abort()
       stopMotion()
+      clearMeasureTimer()
       resize.disconnect()
       seat = header = null
       cluster?.remove()
@@ -381,18 +383,12 @@ export function installChatJump(ctx: ClientContext): void {
     }
 
     const removeTask = addReconcilerTask({ name: 'chat-jump', scopes: ['*'], ensure: mount, dispose: detach })
-    window.addEventListener('resize', measure)
-    viewport?.addEventListener('resize', measure)
-    viewport?.addEventListener('scroll', measure)
+    window.addEventListener('resize', measure); viewport?.addEventListener('resize', measure); viewport?.addEventListener('scroll', measure)
     const onMotionChange = (): void => { if (reducedMotion.matches) stopMotion() }
-    reducedMotion.addEventListener('change', onMotionChange)
-    document.addEventListener(VISIBLE_BAND_EVENT, measure)
+    reducedMotion.addEventListener('change', onMotionChange); document.addEventListener(VISIBLE_BAND_EVENT, measure)
     return () => {
-      removeTask()
-      reducedMotion.removeEventListener('change', onMotionChange)
-      window.removeEventListener('resize', measure)
-      viewport?.removeEventListener('resize', measure)
-      viewport?.removeEventListener('scroll', measure)
+      removeTask(); reducedMotion.removeEventListener('change', onMotionChange)
+      window.removeEventListener('resize', measure); viewport?.removeEventListener('resize', measure); viewport?.removeEventListener('scroll', measure)
       document.removeEventListener(VISIBLE_BAND_EVENT, measure)
     }
   })

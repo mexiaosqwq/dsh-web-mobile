@@ -3,7 +3,7 @@ import { foreignModalOpen, getDrawer, getFrame, getRightDrawer } from '../platfo
 import { installMobileEffect, PHONE_DRAWER_FRACTION, PHONE_DRAWER_QUERY } from '../platform/breakpoints.ts'
 import { drawerOpening, releaseTextFocus } from '../platform/drawer-open.ts'
 import { markGestureConsumed, consumeIfGestured, markStrokeLocked, clearStrokeLocked } from './gesture-guard.ts'
-import { beginPhoneDrawerFollow, drawerProgress, finishPhoneDrawerClose, holdPhoneDrawerClosed } from './drawer-motion.ts'
+import { beginPhoneDrawerFollow, drawerProgress, finishPhoneDrawerClose, holdPhoneDrawerClosed, type FollowReleaseMode } from './drawer-motion.ts'
 import { fadeDimOut } from './drawer-layer.ts'
 import { gesturesEnabled } from './gesture-toggle.ts'
 
@@ -794,31 +794,29 @@ function armOpenFollow(ctx: ClientContext): void {
     const pinned = followOpenTransform(0.0001, strokeRtl)
     drawer.style.setProperty('transform', pinned ?? `translateX(-${CLOSED_SLOT_PCT}%)`, 'important')
   }
-  // Split the mount cost (2026-08-29, user report 「滑动不会立刻生效，而是卡
-  // 那么零点几秒」): the toggle below synchronously mounts the 389-node
-  // drawer subtree, and reconcile + style + layout + paint all land in ONE
-  // long task — measured 308ms at 4x CPU throttle, a quarter-second of
-  // frozen screen on a phone. content-visibility:hidden (set BEFORE the
-  // flip, on the column that survives the subtree swap) makes the mount
-  // frame skip subtree layout+paint — the panel BOX still paints and the
-  // compositor keeps following the finger — and the contents materialize
-  // two frames later via revealDrawerContent(), where the motion masks the
-  // second (smaller) block. Ignored by browsers without support (no-op).
-  drawer.style.setProperty('content-visibility', 'hidden', 'important')
-  cvDeferred = true
+  // Split the mount cost only on a COLD drawer (no rendered treeitem yet):
+  // when already warm, hiding the content for two frames flashes a blank shell
+  // on every swipe-open with zero benefit.
+  const coldMount = drawer.querySelector('[role="treeitem"]') === null
+  if (coldMount) {
+    drawer.style.setProperty('content-visibility', 'hidden', 'important')
+    cvDeferred = true
+  }
   openFollowArmed = true
   releaseTextFocus() // drawer-jank R2: blur before the flip; no wait, the finger is moving
   drawerOpening() // R3: the backdrop mounts with the flip, not one rAF later
   ctx.layout.toggleSidebar()
-  // Two frames (layout flush, then reveal). Kept in module state so a dispose
-  // between them cancels the chain instead of revealing a drawer that no
-  // longer belongs to this effect (issue #86).
-  armRevealRaf = requestAnimationFrame(() => {
+  if (coldMount) {
+    // Two frames (layout flush, then reveal). Kept in module state so a dispose
+    // between them cancels the chain instead of revealing a drawer that no
+    // longer belongs to this effect (issue #86).
     armRevealRaf = requestAnimationFrame(() => {
-      armRevealRaf = 0
-      revealDrawerContent()
+      armRevealRaf = requestAnimationFrame(() => {
+        armRevealRaf = 0
+        revealDrawerContent()
+      })
     })
-  })
+  }
 }
 
 function followPhoneDrawer(frame: HTMLElement, progress: number, side: 1 | -1): void {
@@ -831,11 +829,9 @@ function followPhoneDrawer(frame: HTMLElement, progress: number, side: 1 | -1): 
 
 /** Paint the locked stroke. On phones the same progress moves all surfaces;
  * wider touch layouts retain the legacy standalone sidebar follow. */
-function applyFollow(ctx: ClientContext, dx: number, dy: number): void {
+function applyFollow(ctx: ClientContext, dx: number, dy: number, phone: HTMLElement | null, width: number): void {
   if (!tracking) return
   const travel = strokeRtl ? -dx : dx
-  const phone = window.matchMedia(PHONE_DRAWER_QUERY).matches ? getFrame() : null
-  const width = window.innerWidth * PHONE_DRAWER_FRACTION
   if (phone === null && typeof followEngaged === 'object') releaseFollowStyles()
   if (strokeMode === 'files') {
     if (phone !== null && !lockDrawerOpen && followDrawer !== null) {
@@ -903,7 +899,7 @@ function applyFollow(ctx: ClientContext, dx: number, dy: number): void {
  * every end-stroke branch (revert: this IS the spring-back; commit: the
  * same-task retarget below overrides the initial leg before any paint).
  */
-function releaseFollowStyles(): void {
+function releaseFollowStyles(mode: FollowReleaseMode = 'revert'): void {
   const el = followDrawer
   if (typeof followEngaged === 'object') {
     // Phone follow: the settle owns every moving box (the drawer column is one
@@ -912,7 +908,7 @@ function releaseFollowStyles(): void {
     // finger pose for two frames before dropping it — no forced layout.
     const engaged = followEngaged
     followEngaged = false
-    engaged.release('revert')
+    engaged.release(mode)
     return
   }
   const engaged = followEngaged
@@ -1349,7 +1345,7 @@ function endStroke(
     commitFollowClose(ctx)
     return
   }
-  releaseFollowStyles()
+  releaseFollowStyles(verdict === 'files' ? 'commit' : 'revert')
   if (verdict === 'open') {
     // Unreachable for a tracked stroke (an unarmed stroke is by definition
     // drawer-open at start), but keep the host-service commit symmetric.
@@ -1453,32 +1449,27 @@ export function installSidebarSwipe(ctx: ClientContext, filesToggle: () => boole
       beginStroke(event)
     }
 
+    let moveGuardAt = 0
+    let lockedPhone: HTMLElement | null = null
+    let lockedWidth = 0
+
     const onPointerMove = (event: PointerEvent): void => {
       if (event.pointerId !== trackingPointer) return
-      // A modal may rise mid-stroke (e.g. an a11y trap opening) — spec review
-      // 缺陷 1's guard, now per-MOVE because B 档 paints a transform the
-      // modal must not inherit: abandon and spring the drawer back.
-      if (modalOpen() || takeoverActive()) {
-        abortStroke(ctx)
-        return
+      if (!tracking || event.timeStamp - moveGuardAt >= 120) {
+        moveGuardAt = event.timeStamp
+        if (modalOpen() || takeoverActive()) { abortStroke(ctx); return }
       }
       if (!tracking) {
-        // A long-press selection can appear AFTER pointerdown but BEFORE the
-        // axis lock (#43 second timing window): abandon the stroke and hand
-        // the touch back so the handles become draggable (reset() also lifts
-        // the touchmove preventDefault). Once locked the gesture stays
-        // committed — a selection never appears mid-swipe.
-        if (selectionOwnsStroke()) {
-          reset()
-          return
-        }
+        if (selectionOwnsStroke()) { reset(); return }
         if (tryLock(event, frameRtl())) {
+          lockedPhone = window.matchMedia(PHONE_DRAWER_QUERY).matches ? getFrame() : null
+          lockedWidth = viewportWidth() * PHONE_DRAWER_FRACTION
           pushSample(event)
-          applyFollow(ctx, event.clientX - startX, event.clientY - startY)
+          applyFollow(ctx, event.clientX - startX, event.clientY - startY, lockedPhone, lockedWidth)
         }
       } else {
         pushSample(event)
-        applyFollow(ctx, event.clientX - startX, event.clientY - startY)
+        applyFollow(ctx, event.clientX - startX, event.clientY - startY, lockedPhone, lockedWidth)
       }
     }
 

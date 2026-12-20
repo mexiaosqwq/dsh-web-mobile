@@ -35,11 +35,11 @@ test('the four drawer-open gates no longer use the whole-tree :has selector', ()
   }
   // All four consumers keep their own target and declaration; only the gate
   // prefix changed. Counts pin that none of them was dropped in the swap.
-  for (const target of ['[role="menu"]', '[data-usage-stats-panel]', '[class*="_overlayLayer"]']) {
+  for (const target of ['[role="menu"]', '[data-usage-stats-panel]', '[data-shell-overlay]']) {
     assert.ok(BASE.includes(`${NEW_GATE} ${target}`) || BASE.includes(`${NEW_GATE}\n    ${target}`),
       `base.css.ts lost the marker-gated ${target} rule`)
   }
-  assert.ok(MISC.includes(`${NEW_GATE} [class*="moreMenu"]`), 'misc.css.ts lost the marker-gated moreMenu rule')
+  assert.ok(MISC.includes(`${NEW_GATE} > [role="menu"][class*="moreMenu"]`), 'misc.css.ts lost the marker-gated moreMenu rule')
 })
 
 test('marker has a producer (module) and a consumer (CSS), visible to static checks', () => {

@@ -329,7 +329,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   /* Settings sections (e.g. Agent presets) often carry a desktop max-width
      (720px) that leaves a dead strip on the right once the sheet is capped to
      the same width; let them fill the sheet body instead. */
-  [aria-modal="true"] [class*="_section"] {
+  [data-mobile-nav-modal] [class*="_section"] {
     width: 100% !important;
     max-width: none !important;
   }
@@ -444,7 +444,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      移动块里（同一条家族谓词），这里只按粗指针补同样的几何与横向页签导航，
      不动内容列。谓词与手机档完全一致：首孩子末孩子里有 button、且不是导航树 /
      目录选择器 / 快捷键弹层。 */
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) {
+  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) {
     position: absolute !important;
     left: 8px !important;
     top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
@@ -461,11 +461,11 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      超出部分被 panel 的 overflow:hidden 裁掉。与手机档（layout.css 设置 sheet 内容列）同形。
      max-height 仍用 100dvh：平板档不跑 syncStableViewportHeight，没有 --dsh-web-mobile-vh 可用；
      sheet 顶边贴齐，键盘弹起时 dvh 变矮只是让内容区多滚一截，不会把 sheet 推走。 */
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child {
+  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child {
     flex: 1 1 auto;
     min-height: 0;
   }
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child {
+  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child {
     width: 100%;
     flex-direction: row !important;
     align-items: center;
@@ -473,10 +473,10 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     padding: 10px 12px 8px;
   }
   /* 手机档隐藏的是导航标题（整宽 sheet 上冗余）；横排后页签独占一行。 */
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child > :first-child {
+  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child > :first-child {
     display: none !important;
   }
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"] {
+  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"] {
     flex: 1 1 auto;
     min-width: 0;
     flex-direction: row !important;
@@ -485,7 +485,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     gap: 6px;
     margin-right: 42px;
   }
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] {
+  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] {
     flex: 0 0 auto !important;
     white-space: nowrap !important;
     padding: 6px 8px !important;
@@ -648,7 +648,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
    左缘起算会越过 min(88vw,280px) 的抽屉右缘。把菜单钉在抽屉内：左缘 8px、
    宽度跟着抽屉算，右侧留 8px。 */
 @media (max-width: 1023px) and (pointer: coarse) {
-  body[data-mobile-nav-drawer-open] [class*="moreMenu"] {
+  body[data-mobile-nav-drawer-open] > [role="menu"][class*="moreMenu"] {
     left: 8px !important;
     right: auto !important;
     max-width: calc(min(88vw, 280px) - 16px) !important;

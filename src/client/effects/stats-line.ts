@@ -1,5 +1,6 @@
 import { TEXT_MUTATION_SCOPE, type ReconcilerTask } from '../core/reconciler-core.ts'
 import { locateRing } from '../platform/composer-anchor.ts'
+import { drawerTransitionRemainingMs } from '../platform/drawer-open.ts'
 
 // The official conversation status row (turns / steps / LLM time / TTFT /
 // cache) has a hashed class, so the stylesheet cannot target it directly.
@@ -302,6 +303,10 @@ export function createStatsLineTask(): ReconcilerTask {
   // path, which runs on every tree mutation (scopes: the tree key).
   let relayoutRaf = 0
   let relayoutKey = ''
+  let drawerDeferTimer = 0
+  const clearDrawerDefer = (): void => {
+    if (drawerDeferTimer !== 0) { window.clearTimeout(drawerDeferTimer); drawerDeferTimer = 0 }
+  }
   // The ring overlay's visual anchor is its reserve span, and that span lives in
   // the composer card's trailing lane — NOT in the dock the stats strip sits in.
   // The lane re-lays out on its own: measured 2026-10-11 on a live host session
@@ -370,6 +375,15 @@ export function createStatsLineTask(): ReconcilerTask {
     return located.ring === foldedRing
   }
   const mark = (): void => {
+    // During a left/right drawer slide the frame is style-dirty; reading
+    // anchor.getBoundingClientRect() here forces a full-page style+layout flush
+    // on frame 1 (measured 120.3ms left / 62.6ms right). Defer once until settled.
+    const wait = drawerTransitionRemainingMs()
+    if (wait > 0) {
+      if (drawerDeferTimer === 0) drawerDeferTimer = window.setTimeout(() => { drawerDeferTimer = 0; mark() }, Math.ceil(wait) + 16)
+      return
+    }
+    clearDrawerDefer()
     // Keyboard open/close and viewport rotations relayout the composer without
     // any DOM mutation, so the overlays need their own re-layout channel.
     if (viewportHandler === null) {
@@ -534,6 +548,7 @@ export function createStatsLineTask(): ReconcilerTask {
         cancelAnimationFrame(relayoutRaf)
         relayoutRaf = 0
       }
+      clearDrawerDefer()
       relayoutKey = ''
       if (viewportHandler !== null) {
         window.removeEventListener('resize', viewportHandler)

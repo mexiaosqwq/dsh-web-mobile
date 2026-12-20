@@ -614,7 +614,7 @@ function scopedRules(css: string): { media: string[]; selector: string; body: st
   return out
 }
 
-const SETTINGS_IS = '[aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"])'
+const SETTINGS_IS = '[data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"])'
 
 test('settings sheet: the inset card form is tablet-only (≥768), phones get the host fullscreen form', () => {
   const rules = scopedRules(LAYOUT_CSS)
@@ -639,16 +639,16 @@ test('settings sheet: the inset card form is tablet-only (≥768), phones get th
 test('settings sheet: phone tier keeps only the fixes the host lacks', () => {
   const rules = scopedRules(LAYOUT_CSS)
   const phone = rules.filter((r) => r.media.some((m) => m.includes('(max-width: 767px) and (pointer: coarse)'))
-    && r.selector.startsWith('[aria-modal="true"][data-shortcut-modal="settings"]'))
+    && r.selector.startsWith('[data-shortcut-modal="settings"]'))
   const by = (sel: string) => phone.find((r) => r.selector === sel)
-  const panel = by('[aria-modal="true"][data-shortcut-modal="settings"]')
+  const panel = by('[data-shortcut-modal="settings"]')
   assert.ok(panel, 'phone settings panel rule present')
   // 导出弹层的 calc(100vw - 32px) 封顶与宿主全屏规则同特异性、书写在后，必须显式撤顶。
   assert.match(panel.body, /max-width:\s*none !important/)
   assert.match(panel.body, /padding-top:\s*env\(safe-area-inset-top, 0px\) !important/)
   assert.match(panel.body, /box-sizing:\s*border-box !important/)
   assert.doesNotMatch(panel.body, /animation/, 'no entrance animation on the fullscreen phone sheet')
-  const bar = by('[aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar')
+  const bar = by('[data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar')
   assert.ok(bar, 'tab strip hairline scrollbar present')
   assert.match(bar.body, /display:\s*block !important/)
   assert.match(bar.body, /height:\s*2px !important/)
@@ -659,11 +659,11 @@ test('settings sheet: the open-config action is hidden across the mobile tier, t
   const rules = scopedRules(LAYOUT_CSS)
   const mobileOnly = (r: { media: string[] }) =>
     r.media.length === 1 && r.media[0] === '@media (max-width: 1023px) and (pointer: coarse)'
-  const hide = rules.find((r) => r.selector === '[aria-modal="true"][data-shortcut-modal="settings"] [data-slot="settings.action"]')
+  const hide = rules.find((r) => r.selector === '[data-shortcut-modal="settings"] [data-slot="settings.action"]')
   assert.ok(hide, 'config action hidden by its slot wrapper inside the settings sheet')
   assert.ok(mobileOnly(hide), `hide rule must sit in the plain mobile block (both tiers), got ${hide.media.join(' && ')}`)
   assert.match(hide.body, /display:\s*none !important/)
-  const hit = rules.find((r) => r.selector === '[aria-modal="true"][data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after')
+  const hit = rules.find((r) => r.selector === '[data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after')
   assert.ok(hit, 'close-button hit area present')
   assert.ok(mobileOnly(hit), 'hit area shared by phone and tablet')
   assert.match(hit.body, /inset:\s*-8px/)

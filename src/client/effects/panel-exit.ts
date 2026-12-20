@@ -3,6 +3,7 @@ import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { panelSelectorOf } from '../core/layout-compat.ts'
 import { getFrame } from '../platform/frame.ts'
 import { installMobileEffect } from '../platform/breakpoints.ts'
+import { drawerTransitionRemainingMs } from '../platform/drawer-open.ts'
 
 /**
  * Sidebar panel exit.
@@ -79,6 +80,8 @@ function panelViewOpen(): boolean {
 
 /** Marker set on the frame while the incoming conversation fades in. */
 const PANEL_EXIT_ATTR = 'data-mobile-panel-exit'
+/** Mirror of PANEL_ROW_ACTIVE on the frame so CSS avoids frame:has(panelRow). */
+const PANEL_OPEN_ATTR = 'data-mobile-panel-open'
 
 /** Safety net: clears the marker if the reveal animation never fires. */
 const PANEL_EXIT_FALLBACK_MS = 2000
@@ -421,20 +424,15 @@ export function createPanelExit(layout: unknown): PanelExit {
    * ownership-scoped: `finishGhost` drops the one snapshot this instance
    * created, so a stale disposer cannot take down a newer instance's.
    */
-  function dispose(): void {
-    disposed = true
-    finishMain()
-    finishGhost()
+  function syncPanelOpen(open: boolean): void {
+    const f = getFrame()
+    if (f === null) return
+    if (open) { if (!f.hasAttribute(PANEL_OPEN_ATTR)) f.setAttribute(PANEL_OPEN_ATTR, '') }
+    else if (f.hasAttribute(PANEL_OPEN_ATTR)) f.removeAttribute(PANEL_OPEN_ATTR)
   }
+  function dispose(): void { disposed = true; finishMain(); finishGhost(); syncPanelOpen(false) }
 
-  return {
-    exit,
-    back,
-    panelOpen: panelOwnsMainArea,
-    subpageOpen,
-    task: createPanelBackExitTask(exit, supported, back, subpageControl),
-    dispose,
-  }
+  return { exit, back, panelOpen: panelOwnsMainArea, subpageOpen, task: createPanelBackExitTask(exit, supported, back, subpageControl, syncPanelOpen), dispose }
 }
 
 
@@ -502,6 +500,7 @@ export function createPanelBackExitTask(
   supported: boolean,
   backOneLevel: () => void,
   subpageControl: (open?: boolean) => HTMLElement | null,
+  syncPanelOpen: (open: boolean) => void = () => {},
 ): ReconcilerTask {
   /** Entries currently on the history stack for our layers. */
   let armed = 0
@@ -512,6 +511,8 @@ export function createPanelBackExitTask(
   let listening = false
   let selfBackPending = false
   let selfBackTimer: number | null = null
+  let deferTimer: number | null = null
+  const clearDefer = (): void => { if (deferTimer !== null) { window.clearTimeout(deferTimer); deferTimer = null } }
 
   function clearSelfBack(): void {
     selfBackPending = false
@@ -560,9 +561,9 @@ export function createPanelBackExitTask(
    * dialogs/menus sit above the panel but the count is enough to decide push/pop;
    * the DOM decides which layer a back closes.
    */
-  function targetEntries(): number {
+  function targetEntries(panelOpen: boolean): number {
     const overlays = backLayers().length
-    if (!supported || !panelViewOpen()) return overlays
+    if (!supported || panelLeaving || !panelOpen) return overlays
     return overlays + 1 + levelOf(subpageControl(true))
   }
 
@@ -621,7 +622,7 @@ export function createPanelBackExitTask(
     listening = false
   }
 
-  return {
+  const task: ReconcilerTask = {
     name: 'panel-back-exit',
     // The drawer's open state reaches the DOM as data-sidebar-collapsed on the
     // frame (and a class swap on the sidebar root); a modal/menu portal adds or
@@ -639,30 +640,27 @@ export function createPanelBackExitTask(
      */
     ensure: (): void => {
       listen()
-      const target = targetEntries()
-      // A deferred React close makes the target drop a frame later. Settle the
-      // count it belongs to before deciding whether we are short of entries.
+      const panelOpen = panelOwnsMainArea()
+      syncPanelOpen(panelOpen)
+      const wait = drawerTransitionRemainingMs()
+      if (wait > 0) {
+        const frame = getFrame()
+        if (armed === 0 && frame !== null && !frame.hasAttribute('data-sidebar-collapsed') && pushEntry()) armed = 1
+        if (deferTimer === null) deferTimer = window.setTimeout(() => { deferTimer = null; task.ensure() }, Math.ceil(wait) + 16)
+        return
+      }
+      clearDefer()
+      const target = targetEntries(panelOpen)
       if (pending > 0 && target < lastTarget) pending = Math.max(0, pending - (lastTarget - target))
       lastTarget = target
       const wanted = Math.max(0, target - pending)
-      if (armed < wanted) {
-        while (armed < wanted) {
-          if (!pushEntry()) break
-          armed += 1
-        }
-        return
-      }
-      if (armed > wanted) {
-        // A layer was dismissed through its own button/tap: give its entry back
-        // one at a time so a burst of closes cannot leave a self-back echo
-        // behind for the next real back press.
-        armed -= 1
-        selfBack()
-      }
+      if (armed < wanted) { while (armed < wanted) { if (!pushEntry()) break; armed += 1 } return }
+      if (armed > wanted) { armed -= 1; selfBack() }
     },
     dispose: (): void => {
       unlisten()
       clearSelfBack()
+      clearDefer()
       pending = 0
       if (armed > 0) {
         armed = 0
@@ -670,6 +668,7 @@ export function createPanelBackExitTask(
       }
     },
   }
+  return task
 }
 
 /**

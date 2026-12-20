@@ -270,11 +270,11 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      the sheet's options area). Let the row wrap: the tabs keep the first
      line and the search box gets its own full-width second line. */
 
-  [aria-modal="true"] [class*="_tabs"] {
+  [data-mobile-nav-modal] [class*="_tabs"] {
     flex-wrap: wrap !important;
     row-gap: 8px !important;
   }
-  [aria-modal="true"] [class*="_searchInline"] {
+  [data-mobile-nav-modal] [class*="_searchInline"] {
     flex: 1 1 100% !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -489,15 +489,15 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      1.3x font bump) — wraps the label inside the fixed 36px row where the
      second line clips. Keep each label on one line and let the footer wrap
      whole buttons to a second row instead. */
-  [role="dialog"][aria-modal="true"] [class*="_footer"] {
+  [role="dialog"][data-mobile-nav-modal] [class*="_footer"] {
     flex-wrap: wrap !important;
   }
-  [role="dialog"][aria-modal="true"] [class*="_footer"] button[class*="_button"] {
+  [role="dialog"][data-mobile-nav-modal] [class*="_footer"] button[class*="_button"] {
     white-space: nowrap !important;
   }
   /* Appearance mode group: give the cube row a consistent bordered
      segmented look (the official borders differ per state). */
-  [aria-modal="true"] [class*="_cubeRow"] > * {
+  [data-mobile-nav-modal] [class*="_cubeRow"] > * {
     border: 1px solid var(--dsw-alias-border-l1, rgba(0, 0, 0, .12)) !important;
   }
 
@@ -554,14 +554,16 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   /* @patch
      id: pet-hidden-under-sheets
      for: dsh-pet 0.3.x 的 .dsh-pet-root（slot shell.overlay）+ 老代际 _float/_sprite 根节点
-     why: 宠物根节点是拖拽层，弹层与全屏右侧栏面板期间压住面板内容并吞点击；旧选择器打不到 0.3.x 的根节点
+     why: 宠物根节点是拖拽层，弹层与全屏右侧栏面板期间压住面板内容并吞点击；用 frame 局部标记与 body 直接子代锚点替代 body:has([aria-modal="true"]) / body:has(> [frame][right-open]) > [class*="_float"]，避免每次开关左右抽屉触发 Blink 对 5k+ 节点全树做 105ms class 样式失效
      until: 宠物插件提供「背景 inert 时自行收起」的接缝，或稳定暴露一个语义标记——届时合并本块
      test: tests/pet-overlay.test.ts
   */
-  body:has([aria-modal="true"]) .dsh-pet-root,
-  body:has(> [data-mobile-nav="frame"][data-mobile-nav-right-open]) .dsh-pet-root,
-  body:has([aria-modal="true"]) > [class*="_float"]:has([class*="_sprite"][role="button"]),
-  body:has(> [data-mobile-nav="frame"][data-mobile-nav-right-open])
+  [data-mobile-nav="frame"][data-mobile-nav-right-open] .dsh-pet-root,
+  body[data-mobile-nav-modal-band] .dsh-pet-root,
+  body:has(> [role="presentation"] > [data-shortcut-modal]) .dsh-pet-root,
+  body:has(> [data-mobile-nav="delete-dialog-backdrop"]) .dsh-pet-root,
+  body[data-mobile-nav-modal-band] > [class*="_float"]:has([class*="_sprite"][role="button"]),
+  body:has(> [role="presentation"] > [data-shortcut-modal])
     > [class*="_float"]:has([class*="_sprite"][role="button"]) {
     display: none !important;
   }
@@ -968,7 +970,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   }
 
 /* 搜索框底部间距修复 */
-  [aria-modal="true"] [class*="tabSearchRow"] {
+  [data-mobile-nav-modal] [class*="tabSearchRow"] {
   padding: 2px 4px 16px !important;
   }
 

@@ -11,28 +11,38 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const compat = await readFile(new URL('../src/client/styles/compat.css.ts', import.meta.url), 'utf8')
+const compatCode = compat.replace(/\/\*[\s\S]*?\*\//g, '')
 
 test('pet: the 0.3.x root is hidden under a modal dialog', () => {
-  assert.match(compat, /body:has\(\[aria-modal="true"\]\) \.dsh-pet-root,/)
+  assert.match(compatCode, /body\[data-mobile-nav-modal-band\] \.dsh-pet-root,/)
+  assert.match(compatCode, /body:has\(> \[role="presentation"\] > \[data-shortcut-modal\]\) \.dsh-pet-root,/)
+  // Must not key on whole-tree body:has([aria-modal="true"]): host 0.2.2+ marks
+  // the sidebar drawer itself aria-modal="true", so that selector triggered a
+  // ~105ms whole-document class invalidation on every drawer open/close.
+  assert.doesNotMatch(compatCode, /body:has\(\[aria-modal="true"\]\)/)
   // The selector list is worthless without the declaration: prove the block that
   // starts with the pet root actually ends in a hide, not some other property.
-  assert.match(compat, /\.dsh-pet-root,[\s\S]{0,500}?display: none !important;/)
+  assert.match(compatCode, /\.dsh-pet-root,[\s\S]{0,600}?display: none !important;/)
 })
 
 test('pet: the 0.3.x root is hidden under the fullscreen right panel', () => {
-  // The gate is the frame marker effects/right-drawer-marker.ts syncs from the
-  // host's visible fullscreen panel. `> ` keeps the :has search to body's direct
-  // children (the frame is one), so it never walks the conversation tree.
+  // .dsh-pet-root lives inside the frame's shell.overlay slot, so keying
+  // directly on the frame's local right-open marker avoids body:has(...)
+  // whole-document invalidation (~105ms -> <4ms on 5k-node sessions).
   assert.match(
-    compat,
-    /body:has\(> \[data-mobile-nav="frame"\]\[data-mobile-nav-right-open\]\) \.dsh-pet-root,/,
+    compatCode,
+    /\[data-mobile-nav="frame"\]\[data-mobile-nav-right-open\] \.dsh-pet-root,/,
+  )
+  assert.doesNotMatch(
+    compatCode,
+    /body:has\(> \[data-mobile-nav="frame"\]\[data-mobile-nav-right-open\]\)/,
   )
 })
 
 test('pet: the older generation selector is still supported', () => {
   assert.match(
     compat,
-    /body:has\(\[aria-modal="true"\]\) > \[class\*="_float"\]:has\(\[class\*="_sprite"\]\[role="button"\]\)/,
+    /body\[data-mobile-nav-modal-band\] > \[class\*="_float"\]:has\(\[class\*="_sprite"\]\[role="button"\]\)/,
   )
 })
 

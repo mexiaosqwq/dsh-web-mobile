@@ -1,5 +1,7 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 import { installMobileEffect } from '../platform/breakpoints.ts'
+import { drawerTransitionRemainingMs } from '../platform/drawer-open.ts'
+import { getFrame } from '../platform/frame.ts'
 
 /**
  * 触屏：只有「手指点在输入框上」才允许唤起软键盘（owner 2026-11-05）。
@@ -105,6 +107,8 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
     const record = (event: Event): void => {
       const target = event.target
       if (target instanceof Element) {
+        cancelDeferredFocus()
+        cancelDeferredScroll()
         gestureTarget = target
         gestureAt = performance.now()
         blurUnfocusedTap(target)
@@ -118,13 +122,96 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
         gestureTarget === null ? Number.POSITIVE_INFINITY : performance.now() - gestureAt,
       )
 
-    /** 包一层 focus：只拦文本输入面的「非手势」聚焦。 */
+    let pendingFocusTimer = 0
+    let pendingFocusEl: Element | null = null
+    const cancelDeferredFocus = (): void => {
+      if (pendingFocusTimer !== 0) {
+        window.clearTimeout(pendingFocusTimer)
+        pendingFocusTimer = 0
+      }
+      pendingFocusEl = null
+    }
+    const deferDrawerFocus = (
+      el: Element,
+      original: Focusable['focus'],
+      options: FocusOptions | undefined,
+      waitMs: number,
+    ): void => {
+      cancelDeferredFocus()
+      pendingFocusEl = el
+      pendingFocusTimer = window.setTimeout(() => {
+        pendingFocusTimer = 0
+        const target = pendingFocusEl
+        pendingFocusEl = null
+        if (target === null || !target.isConnected) return
+        const remaining = drawerTransitionRemainingMs()
+        if (remaining > 0) {
+          deferDrawerFocus(target, original, options, remaining)
+          return
+        }
+        if (isTextEntry(document.activeElement)) return
+        original.call(target, options)
+      }, Math.ceil(waitMs) + 16)
+    }
+
+    let pendingScrollTimer = 0
+    let pendingScrollEl: Element | null = null
+    const cancelDeferredScroll = (): void => {
+      if (pendingScrollTimer !== 0) {
+        window.clearTimeout(pendingScrollTimer)
+        pendingScrollTimer = 0
+      }
+      pendingScrollEl = null
+    }
+    const deferRightScroll = (
+      el: Element,
+      original: (arg?: boolean | ScrollIntoViewOptions) => void,
+      arg: boolean | ScrollIntoViewOptions | undefined,
+      waitMs: number,
+    ): void => {
+      cancelDeferredScroll()
+      pendingScrollEl = el
+      pendingScrollTimer = window.setTimeout(() => {
+        pendingScrollTimer = 0
+        const target = pendingScrollEl
+        pendingScrollEl = null
+        if (target === null || !target.isConnected) return
+        const remaining = drawerTransitionRemainingMs()
+        if (remaining > 0) {
+          deferRightScroll(target, original, arg, remaining)
+          return
+        }
+        const frame = getFrame()
+        if (frame === null || !frame.hasAttribute('data-mobile-nav-right-open')) return
+        original.call(target, arg)
+      }, Math.ceil(waitMs) + 16)
+    }
+
+    /** 包一层 focus：只拦文本输入面的「非手势」聚焦；抽屉开合动画期内
+     *  对抽屉内非文本节点的焦点转移延后到过渡落稳，避免 React layout effect
+     *  在第 1 帧同步 flush 整页样式（实测 159.6ms）。 */
     const patch = (owner: { focus?: unknown } | undefined): (() => void) => {
       if (owner === undefined) return () => {}
       const original = owner.focus
       if (typeof original !== 'function') return () => {}
       const wrapper = function focus(this: Element, options?: FocusOptions): void {
-        if (isAllowed(this)) (original as Focusable['focus']).call(this, options)
+        if (!isTextEntry(this)) {
+          const wait = drawerTransitionRemainingMs()
+          const inForeignModal = typeof this.closest === 'function'
+            && this.closest('[role="dialog"][aria-modal="true"]') !== null
+            && this.closest('[class*="_sidebarCol"]') === null
+          if (wait > 0 && !inForeignModal) {
+            deferDrawerFocus(this, original as Focusable['focus'], options, wait)
+            return
+          }
+          cancelDeferredFocus()
+          ;(original as Focusable['focus']).call(this, options)
+          return
+        }
+        if (isAllowed(this)) {
+          cancelDeferredFocus()
+          ;(original as Focusable['focus']).call(this, options)
+        }
       }
       try {
         Object.defineProperty(owner, 'focus', {
@@ -145,10 +232,45 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
       }
     }
 
+    /** 右侧抽屉首帧挂载时，dockkit TabPanel / sidebar-files 的 useLayoutEffect 会
+     *  对激活标签/文件行同步调用 scrollIntoView()，强刷整页样式+布局（实测 136.4ms）。
+     *  在过渡期内延后到滑入落稳后执行，保证首次打开的丝滑与定位语义都不丢。 */
+    const patchScrollIntoView = (owner: { scrollIntoView?: unknown } | undefined): (() => void) => {
+      if (owner === undefined) return () => {}
+      const original = owner.scrollIntoView
+      if (typeof original !== 'function') return () => {}
+      const wrapper = function scrollIntoView(this: Element, arg?: boolean | ScrollIntoViewOptions): void {
+        const wait = drawerTransitionRemainingMs()
+        if (wait > 0 && typeof this.closest === 'function' && this.closest('[data-sidebar-right-panel]') !== null) {
+          deferRightScroll(this, original as (a?: boolean | ScrollIntoViewOptions) => void, arg, wait)
+          return
+        }
+        ;(original as (a?: boolean | ScrollIntoViewOptions) => void).call(this, arg)
+      }
+      try {
+        Object.defineProperty(owner, 'scrollIntoView', {
+          configurable: true, writable: true,
+          enumerable: Object.getOwnPropertyDescriptor(owner, 'scrollIntoView')?.enumerable ?? false,
+          value: wrapper,
+        })
+      } catch {
+        return () => {}
+      }
+      return () => {
+        if (Object.getOwnPropertyDescriptor(owner, 'scrollIntoView')?.value !== wrapper) return
+        try {
+          Object.defineProperty(owner, 'scrollIntoView', { configurable: true, writable: true, value: original })
+        } catch {
+          // 被外部改写：保持现状即可。
+        }
+      }
+    }
+
     const disposers: Array<() => void> = []
     disposers.push(patch(globalThis.HTMLElement?.prototype))
     if (typeof HTMLInputElement !== 'undefined') disposers.push(patch(HTMLInputElement.prototype))
     if (typeof HTMLTextAreaElement !== 'undefined') disposers.push(patch(HTMLTextAreaElement.prototype))
+    disposers.push(patchScrollIntoView(globalThis.Element?.prototype))
 
     /**
      * 兜底：**任何**来源的聚焦都在 focusin 复核一次。
@@ -172,6 +294,8 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
     document.addEventListener('focusin', onFocusIn, true)
 
     return () => {
+      cancelDeferredFocus()
+      cancelDeferredScroll()
       document.removeEventListener('focusin', onFocusIn, true)
       document.removeEventListener('pointerdown', record, true)
       document.removeEventListener('touchstart', record, true)

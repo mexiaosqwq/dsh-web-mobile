@@ -87,7 +87,7 @@ test('the prewarm pins the CLOSED geometry, never transform:none', () => {
   const cloakBlock = layout.slice(layout.indexOf('html[data-mobile-drawer-prewarm]'))
   const sidebarRule = cloakBlock.match(/html\[data-mobile-drawer-prewarm\] \[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] \{[\s\S]*?\n    \}/)
   assert.ok(sidebarRule, '抽屉盒子的预热规则存在')
-  assert.match(sidebarRule![0], /transform: translateX\(calc\(-100% \* var\(--mobile-drawer-side\)\)\) !important/,
+  assert.match(sidebarRule![0], /transform: translate3d\(calc\(-100% \* var\(--mobile-drawer-side\)\), 0, 0\) !important/,
     '预热必须把抽屉钉在屏外（关闭几何），不能用 transform:none 把它拉到屏幕上')
   assert.doesNotMatch(sidebarRule![0], /transform: none/,
     'transform:none 会让关闭态抽屉在预热窗口内可见（实测 x 从 -280 变 0）')

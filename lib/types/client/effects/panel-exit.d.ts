@@ -93,7 +93,7 @@ export declare function createPanelExit(layout: unknown): PanelExit;
  *   screen.
  * @param subpageControl - whether that host control is on screen right now.
  */
-export declare function createPanelBackExitTask(exitPanel: () => void, supported: boolean, backOneLevel: () => void, subpageControl: (open?: boolean) => HTMLElement | null): ReconcilerTask;
+export declare function createPanelBackExitTask(exitPanel: () => void, supported: boolean, backOneLevel: () => void, subpageControl: (open?: boolean) => HTMLElement | null, syncPanelOpen?: (open: boolean) => void): ReconcilerTask;
 /**
  * Tapping the already-selected panel row again returns to the conversation.
  * Unselected rows are left alone — they still go through the host's own

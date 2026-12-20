@@ -26,5 +26,5 @@ test('the compat contract tracks the 0.3.0 anchor only', () => {
 test('dead 0.1.7 settings shape arm stays gone', () => {
   const code = layout.replace(/\/\*[\s\S]*?\*\//g, '')
   assert.ok(!code.includes(':has(> :first-child > :last-child > button + button)'), '0.1.7 settings shape arm is back')
-  assert.ok(code.includes('[aria-modal="true"][data-shortcut-modal="settings"]'), 'settings selector lost its stable attribute anchor')
+  assert.ok(code.includes('[data-shortcut-modal="settings"]'), 'settings selector lost its stable attribute anchor')
 })

@@ -308,7 +308,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      a min(88vw, 280px) column translated -110% of its own width, i.e. -308px
      at 390px. The gesture layer never depended on this rule - it writes an
      inline transform !important - so only the CSS-driven click paths regressed. */
-  [data-mobile-nav="frame"][data-sidebar-collapsed] > [class*="_sidebarCol"] {
+  [data-mobile-nav="frame"][data-sidebar-collapsed] > [data-mobile-nav="sidebar"] {
     /* Width must stay IDENTICAL to the open state (var(--mobile-drawer-width),
        i.e. 80vw on phones). This block used to pin the closed column to
        min(88vw, 280px), which is 280px at a 390px viewport while the open state
@@ -334,7 +334,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      overflow:hidden drawer to scrollLeft=102, and every static child (plus the
      fixed overlay) shifts 102px off-screen. With transform:none the overlay is
      viewport-anchored: it dims the full screen and the sheet sits at left:8. */
-  [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [class*="_sidebarCol"] {
+  [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="sidebar"] {
     transform: none !important;
     /* Open-state containment invariant (spec 2026-08-27): will-change:transform
        and contain:layout/paint all make this column a containing block for any
@@ -452,157 +452,288 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       --mobile-drawer-width: 80vw;
       --mobile-drawer-duration: .28s;
       --mobile-drawer-side: 1;
-      --mobile-drawer-motion: var(--mobile-drawer-duration) var(--ds-ease-in-out, ease-in-out);
-      /* Visual hierarchy (spec 2026-11-28 visual-hierarchy-design): the black
-         scrim that used to press the whole main session dark is replaced by a
-         light veil so the session reads as faded, not blacked out. The veil
-         rides the existing frame ::after (base.css.ts) — restyling that mask's
-         own background is the ONLY lever allowed here: giving the conversation
-         subtree, or any of its ancestors, an opacity is what repainted the whole
-         tree and produced the dropped frames the spec forbids revisiting. */
-      --mobile-drawer-veil: rgba(255, 255, 255, .62);
-      --mobile-drawer-cast: rgba(15, 23, 42, .26);
+      /* easeOutCubic: smooth start and soft landing (front-loaded 0.32/0.72/0/1
+         teleported the drawer when the first mount frame ran late). Matches the
+         280ms close commit timer (COMMIT_ANIM_MS) and dim fade (DIM_FADE_MS). */
+      --mobile-drawer-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+      --mobile-drawer-motion: var(--mobile-drawer-duration) var(--mobile-drawer-ease);
+      /* Native push-card illusion (2026-12-20): pure compositor transform
+         (translate3d + gentle 0.95 scale with transform-origin at the inner
+         edge) on the conversation column — zero border-radius, zero overflow
+         clip, zero box-shadow on the 3k-node subtree. The 28px rounded corners
+         and soft ambient drop shadow ride lightweight _sidebarCol pseudo-
+         elements (::after concave cutout + ::before card veil and curved
+         shadow) with _sidebarCol overflow: visible so they are never clipped. */
+      --mobile-drawer-bg: var(--dsw-specific-sidebar-fill, #f9fafb);
+      --mobile-drawer-radius: 28px;
+      --mobile-drawer-inset-y: calc(var(--dsha-mobile-visible-vh, 100vh) * 0.025);
+      --mobile-drawer-veil: rgba(255, 255, 255, .42);
+      --mobile-drawer-edge: rgba(15, 23, 42, .05);
+      --mobile-drawer-cast: rgba(15, 23, 42, .09);
+      --mobile-drawer-cast-tight: rgba(15, 23, 42, .04);
+      background: var(--dsw-specific-sidebar-fill, #f9fafb);
       overflow: clip;
     }
-    /* Dark theme: a white veil over a dark conversation reads as glare, not
-       depth, so the veil flips to a dark translucent one of the same job. */
     body[data-ds-dark-theme] [data-mobile-nav="frame"] {
-      --mobile-drawer-veil: rgba(12, 12, 14, .58);
-      --mobile-drawer-cast: rgba(0, 0, 0, .5);
+      --mobile-drawer-veil: rgba(12, 12, 14, .42);
+      --mobile-drawer-edge: rgba(255, 255, 255, .08);
+      --mobile-drawer-cast: rgba(0, 0, 0, .54);
+      --mobile-drawer-cast-tight: rgba(0, 0, 0, .28);
     }
-    /* Only the moving surfaces and veil change with the open state. Keeping
-       their poses out of inherited frame variables leaves the conversation
-       descendants outside that part of the style update. The veil follows
-       the committed left drawer, and fades before the late close commit.
-       The background is painted on the frame ::after in EVERY state, never
-       behind the dim marker (2026-12-20): switching conversations can mount
-       the frame while the marker is off, and the base.css.ts black scrim would
-       otherwise paint a grey flash. opacity stays 0 on the dim and closing
-       arms until the drawer is committed open. */
+    body[data-dsh-bg] [data-mobile-nav="frame"] {
+      --mobile-drawer-bg: var(--dsw-static-neutral-bluish-50, #f9fafb);
+    }
+    body[data-ds-dark-theme][data-dsh-bg] [data-mobile-nav="frame"] {
+      --mobile-drawer-bg: var(--dsw-static-neutral-bluish-900, #1b1b1c);
+    }
+    /* The background is painted on the frame ::after in EVERY state, never
+       behind the dim marker (PR #320): switching conversations can mount the
+       frame while the marker is off, and base.css.ts's fallback scrim would
+       otherwise paint a grey flash. On the phone tier both left and right
+       drawers paint their veil through the zero-child hit overlay so pointer-
+       rate opacity follows finger progress 1:1 without touching frame. */
     html [data-mobile-nav="frame"]::after {
       background: var(--mobile-drawer-veil);
+      opacity: 0;
+      transition: opacity var(--mobile-drawer-motion);
     }
     html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]::after,
     html [data-mobile-nav="frame"][data-mobile-drawer-closing]::after {
       opacity: 0;
     }
-    html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]:where(:not([data-sidebar-collapsed], [data-mobile-drawer-closing]))::after {
-      opacity: 1;
-    }
     [data-mobile-nav="frame"]:dir(rtl) { --mobile-drawer-side: -1; }
 
-    /* P0-1: the phone drawer moves only on the compositor. The old centre pose
-       added scaleY(.96) and snapped a 20px card radius; the sidebar swapped a
-       30px-blur shadow and its own radius. Every one of those forced Chromium
-       to re-rasterize the whole conversation (the centre subtree plus the host
-       whale canvas) on each frame. Only translate3d animates now — no scale, no
-       radius, no blurred shadow.
-       Compositing hints are scoped to the moving transforms below rather than
-       declared on the resting rules: will-change:transform and contain:layout
-       both establish a containing block for fixed descendants. The sidebar's
-       open state hosts the portaled settings sheet (the documented 102px drift
-       invariant) and the resting centre column hosts inline position:fixed host
-       tooltips, so neither rest state may carry those properties. */
-    [data-mobile-nav="frame"] > [class*="_centerCol"] {
+    /* Compositor-only transform on center column (data-mobile-nav="center"):
+       NO border-radius, NO overflow clip, NO box-shadow, NO opacity — left
+       drawer applies a gentle 0.95 scale anchored on the inner edge
+       (transform-origin 0 50%) so header and footer sit completely intact
+       inside the 2.5% top/bottom card margins; right files drawer stays pure
+       1:1 translate3d. Matching on [data-mobile-nav="center"] instead of
+       [class*="_centerCol"] prevents Blink from invalidating every classed
+       descendant in the conversation tree on state/drag flips. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="center"] {
+      transform-origin: 0 50%;
       transition: transform var(--mobile-drawer-motion);
       will-change: auto;
       contain: style;
     }
-    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [class*="_centerCol"] {
+    [data-mobile-nav="frame"]:dir(rtl) > [data-mobile-nav="center"] {
+      transform-origin: 100% 50%;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="center"] {
       transform: translate3d(calc(-1 * var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0);
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
-    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [class*="_centerCol"] {
-      transform: translate3d(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0);
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [data-mobile-nav="center"] {
+      transform: translate3d(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0) scale(0.95);
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
-    [data-mobile-nav="frame"][data-mobile-drawer-drag] > [class*="_centerCol"],
-    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_centerCol"] {
+    [data-mobile-nav="frame"][data-mobile-drawer-drag] > [data-mobile-nav="center"],
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="center"] {
       transform: translate3d(0px, 0, 0);
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
 
-    [data-mobile-nav="frame"] > [class*="_sidebarCol"] {
+    /* Flat seamless left drawer (no radius, no box-shadow, no overflow hacks). */
+    [data-mobile-nav="frame"] > [data-mobile-nav="sidebar"] {
       width: var(--mobile-drawer-width) !important;
       inset: 0 auto 0 0 !important;
       inset-inline: 0 auto !important;
-      /* Flat sheet, not a card: a 1px zero-blur edge toward the session keeps a
-         crisp separation; the closed/closing arms drop it so it cannot paint a
-         1px mark at the screen edge. */
       border-radius: 0 !important;
-      box-shadow: calc(var(--mobile-drawer-side) * 1px) 0 0 var(--mobile-drawer-cast);
+      box-shadow: none !important;
       transition: transform var(--mobile-drawer-motion) !important;
       will-change: auto;
       contain: style;
     }
-    [data-mobile-nav="frame"][data-sidebar-collapsed] > [class*="_sidebarCol"] {
+    /* Unified zero-child veil & push-card overlay on [data-mobile-nav="hit"]:
+       - Left drawer: shares the EXACT full-width geometry, transform-origin,
+         and translate3d + scale(0.95) transform as center at every frame,
+         carrying 28px concave corner masks (::before) and rounded card veil +
+         curved ambient drop shadow (::after) at z-index 1301.
+       - Right files sheet: sits flat at z-index 11 (above header 10, under
+         right dock 12) with a plain full-screen veil (::after, no corners or
+         shadow).
+       Because hit has zero children, drawer-motion.ts drives hit.style.opacity
+       at pointer rate (0..1) on BOTH sides with zero subtree style recalc. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="hit"] {
+      transform-origin: 0 50%;
+      opacity: 0;
+      transition: transform var(--mobile-drawer-motion), opacity var(--mobile-drawer-motion);
+      will-change: auto;
+      contain: style;
+    }
+    [data-mobile-nav="frame"]:dir(rtl) > [data-mobile-nav="hit"] {
+      transform-origin: 100% 50%;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed] > [data-mobile-nav="hit"] {
+      z-index: 11;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [data-mobile-nav="hit"] {
+      z-index: 1301;
+      opacity: 1;
+      transform: translate3d(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0) scale(0.95);
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"],
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"] {
+      z-index: 1301;
+      opacity: 0;
+      transform: translate3d(0px, 0, 0);
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"] {
+      z-index: 11;
+      opacity: 0;
+      will-change: opacity;
+    }
+    /* ::before (z:1): two 28px concave corner masks for the left push-card
+       only — visibility stays on during open/drag/closing so hit's opacity
+       drives the entire fade-in/fade-out smoothly with zero jump. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle var(--mobile-drawer-radius) at var(--mobile-drawer-radius) var(--mobile-drawer-radius), transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 0 0 / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat,
+        radial-gradient(circle var(--mobile-drawer-radius) at var(--mobile-drawer-radius) 0px, transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 0 100% / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat;
+      z-index: 1;
+      visibility: hidden;
+      pointer-events: none;
+      transition: visibility 0s linear var(--mobile-drawer-duration);
+    }
+    [data-mobile-nav="frame"]:dir(rtl) > [data-mobile-nav="hit"]::before {
+      background:
+        radial-gradient(circle var(--mobile-drawer-radius) at 0px var(--mobile-drawer-radius), transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 100% 0 / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat,
+        radial-gradient(circle var(--mobile-drawer-radius) at 0px 0px, transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 100% 100% / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"]::before {
+      visibility: hidden;
+      transition: none;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::before,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::before,
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"]::before {
+      visibility: visible;
+      transition: none;
+    }
+    /* ::after (z:2): base is a flat full-screen veil (used by the right files
+       sheet and its close fade); left push-card states add the 28px rounded
+       corners and curved ambient drop shadow. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      border-radius: 0;
+      background: var(--mobile-drawer-veil);
+      box-shadow: none;
+      z-index: 2;
+      visibility: hidden;
+      pointer-events: none;
+      transition: visibility 0s linear var(--mobile-drawer-duration);
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"]::after {
+      visibility: visible;
+      transition: none;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"]::after {
+      inset: 0 auto 0 0;
+      width: calc(100% + var(--mobile-drawer-radius));
+      border-radius: var(--mobile-drawer-radius) 0 0 var(--mobile-drawer-radius);
+      box-shadow:
+        -10px 0 28px -2px var(--mobile-drawer-cast),
+        -2px 0 8px var(--mobile-drawer-cast-tight),
+        0 0 0 0.5px var(--mobile-drawer-edge);
+      visibility: visible;
+      transition: none;
+    }
+    [data-mobile-nav="frame"]:dir(rtl):not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"]:dir(rtl)[data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"]:dir(rtl)[data-mobile-drawer-closing] > [data-mobile-nav="hit"]::after {
+      inset: 0 0 0 auto;
+      border-radius: 0 var(--mobile-drawer-radius) var(--mobile-drawer-radius) 0;
+      box-shadow:
+        10px 0 28px -2px var(--mobile-drawer-cast),
+        2px 0 8px var(--mobile-drawer-cast-tight),
+        0 0 0 0.5px var(--mobile-drawer-edge);
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed] > [data-mobile-nav="sidebar"] {
       transform: translate3d(calc(-100% * var(--mobile-drawer-side)), 0, 0) !important;
-      /* The closed column pins its right edge to x=0, so the open-state hairline
-         would spill a 1px mark onto the screen's left edge. Drop it in the
-         closed state instead of letting it fade; the drag branch below hides it
-         too, so no edge crosses the screen before the column itself does.
-         The compositing hints here are safe because this selector cannot match
-         the open drawer: the open rule forces will-change:auto and contain:style
-         to keep the 102px containing-block invariant. */
       box-shadow: none !important;
       will-change: transform;
       backface-visibility: hidden;
     }
-    [data-mobile-nav="frame"][data-mobile-drawer-drag]:not([data-sidebar-collapsed]) > [class*="_sidebarCol"] {
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="sidebar"] {
       transform: translate3d(0%, 0, 0) !important;
       box-shadow: none !important;
       will-change: transform !important;
       backface-visibility: hidden;
     }
-    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_sidebarCol"] {
-      /* Moving state: the inline transition is sliding the column out. The open
-         rule's auto reset is overridden here so the exit keeps its layer, while
-         the resting open drawer still never becomes a containing block. */
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="sidebar"] {
       box-shadow: none !important;
       will-change: transform !important;
       backface-visibility: hidden;
     }
 
-    /* Docked grid items move inside their clipped shell. The shell and the
-       independent floating hosts keep their native containing blocks. */
+    /* Right files drawer: clean flat sheet (no card-cutout mirror needed),
+       pure translate3d + compositing hints. */
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] {
       width: var(--mobile-drawer-width) !important;
       inset-inline: auto 0 !important;
       z-index: auto !important;
       background-color: transparent !important;
-      --dsh-dockkit-dock-layer: 11;
+      --dsh-dockkit-dock-layer: 12;
     }
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
-      transform: translateX(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side))) !important;
+      transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
       transition: transform var(--mobile-drawer-motion), visibility 0s linear var(--mobile-drawer-duration) !important;
+      will-change: transform;
+      backface-visibility: hidden;
+      contain: layout style;
     }
-    [data-mobile-nav="frame"]:is([data-sidebar-collapsed], [data-mobile-drawer-drag]) [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
       background-color: var(--mobile-drawer-surface, var(--dsw-alias-bg-base, #fff));
+      touch-action: pan-y pinch-zoom;
     }
     body[data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-00, #fff); }
     body[data-ds-dark-theme][data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-950, #151517); }
     [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
-      transform: translateX(0px) !important;
+      transform: translate3d(0px, 0, 0) !important;
+    }
+    /* Match the host's @starting-style at !important weight so a cold-mounted
+       right dock slides in from off-screen instead of teleporting to x=0. */
+    @starting-style {
+      [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open][data-sidebar-right-opening]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+        transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
+      }
+    }
+    [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty]),
+    [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+      box-shadow: calc(-1 * var(--mobile-drawer-side) * 1px) 0 0 var(--mobile-drawer-edge);
     }
     [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]),
     [data-mobile-nav="frame"][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       visibility: visible !important;
       transition: transform var(--mobile-drawer-motion) !important;
     }
-    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
-      touch-action: pan-y pinch-zoom;
-    }
 
-    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open] > [data-mobile-nav="hit"] {
-      z-index: 10;
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="hit"] {
+      z-index: 11;
+      opacity: 1;
       pointer-events: auto !important;
       touch-action: pan-y pinch-zoom;
+      will-change: opacity;
     }
     /* Idle prewarm (effects/drawer-prewarm.ts) opens and closes each drawer once
        so the host mounts its subtree ahead of the first real open. The marker is
@@ -621,6 +752,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"]::after {
       opacity: 0 !important;
+      visibility: hidden !important;
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [class*="_centerCol"] {
       transition: none !important;
@@ -628,13 +760,23 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [class*="_sidebarCol"] {
       transition: none !important;
-      transform: translateX(calc(-100% * var(--mobile-drawer-side))) !important;
+      transform: translate3d(calc(-100% * var(--mobile-drawer-side)), 0, 0) !important;
       box-shadow: none !important;
       border-radius: 0 !important;
     }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [data-mobile-nav="hit"] {
+      transition: none !important;
+      transform: none !important;
+      opacity: 0 !important;
+    }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::before,
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::after {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       transition: none !important;
-      transform: translateX(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side))) !important;
+      transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
     }
     @media (prefers-reduced-motion: reduce) {
       [data-mobile-nav="frame"] { --mobile-drawer-duration: 0s; }
@@ -2329,7 +2471,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      0.1.7 panels. No third-party class name is named anywhere in this block. */
   /* 卡片形态只给平板档（768–1023）：手机档（≤767）回到宿主官方全屏，见下方「手机档设置全屏」。 */
   @media (min-width: 768px) {
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) {
+    [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) {
       position: absolute !important;
       left: 8px !important;
       /* Fixed top (no translateY): a transform on the panel combined with the
@@ -2376,24 +2518,24 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      整页跳动；淡入在 #124 里被证实会把还开着的抽屉叠印出来。宿主官方形态本身也无动画。
      选择器只锚宿主自己的 data-shortcut-modal="settings"，不动上面那条 :is() 的形状。 */
   @media (max-width: 767px) and (pointer: coarse) {
-    [aria-modal="true"][data-shortcut-modal="settings"] {
+    [data-shortcut-modal="settings"] {
       max-width: none !important;
       box-sizing: border-box !important;
       padding-top: env(safe-area-inset-top, 0px) !important;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"] {
+    [data-shortcut-modal="settings"] [class*="_navList"] {
       scrollbar-width: thin !important;
       -webkit-overflow-scrolling: touch;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar {
+    [data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar {
       display: block !important;
       height: 2px !important;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-thumb {
+    [data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-thumb {
       background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .22)) !important;
       border-radius: 1px !important;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-track {
+    [data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-track {
       background: transparent !important;
     }
   }
@@ -2407,12 +2549,12 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      invalid selector — Chromium dropped the entire rule without a word and the
      fade never ran once (issue: settings mask, found 2026-09-27 and 2026-10-10).
      scripts/css-structure-check.mjs now fails the build on nested :has(). */
-  :has(> [aria-modal="true"][data-shortcut-modal="settings"]) > [class*="_mask"] {
+  :has(> [data-shortcut-modal="settings"]) > [class*="_mask"] {
     animation: dsh-web-mobile-fade .18s var(--ds-ease-out, ease-in-out);
   }
   @media (prefers-reduced-motion: reduce) {
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]),
-    :has(> [aria-modal="true"][data-shortcut-modal="settings"]) > [class*="_mask"] {
+    [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]),
+    :has(> [data-shortcut-modal="settings"]) > [class*="_mask"] {
       animation: none !important;
     }
   }
@@ -2463,14 +2605,14 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     /* Nav bar: hide the "Settings" caption (redundant on a full-width sheet)
        and wrap the tab list so every tab is visible — a horizontal scroll cut
        the last tab ("Plugins") off with no affordance to scroll. */
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child {
+    [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child {
       width: 100%;
       flex-direction: row !important;
       align-items: center;
       gap: 6px;
       padding: 10px 12px 8px;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child > :first-child {
+    [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child > :first-child {
       display: none !important;
     }
   }
@@ -2498,7 +2640,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      2026-09-24) reproduces the reparent-era scroller geometry (its box
      ended 6px short of the toolbar). The strip must be anchored by its
      class. */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"] {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"] {
     flex: 1 1 auto;
     min-width: 0;
     flex-direction: row !important;
@@ -2514,20 +2656,20 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      reads fat on a phone; 2px keeps the scroll affordance without the
      bulk. (Portal-aware copies of the frame-scoped rules in compat.css,
      which died with the rc.2 portal move.) */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar {
     height: 2px !important;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar-thumb {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar-thumb {
     background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .22)) !important;
     border-radius: 1px !important;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar-track {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar-track {
     background: transparent !important;
   }
   /* Cells stay whole inside the scroller: no shrink, no wrap, compact
      metrics. (Portal-aware copies of the frame-scoped rules in compat.css,
      which died with the rc.2 portal move.) */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] {
     flex: 0 0 auto !important;
     white-space: nowrap !important;
     padding: 6px 8px !important;
@@ -2535,7 +2677,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     font-size: 13px !important;
     justify-content: flex-start !important;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] svg {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] svg {
     width: 14px !important;
     height: 14px !important;
     flex: none !important;
@@ -2549,17 +2691,17 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      兄弟、不在槽里，出口不受影响。桌面档不在本移动块内，保持原样。
      旧 0.1.x 的工具栏五条（锚「面板末子里的 _header」：钉右上角、圆底 ✕、热区、藏
      _actions）已删：0.2.2 的面板末子是 VOzbGW_options，那条链 0 命中。 */
-  [aria-modal="true"][data-shortcut-modal="settings"] [data-slot="settings.action"] {
+  [data-shortcut-modal="settings"] [data-slot="settings.action"] {
     display: none !important;
   }
   /* 关闭键热区（手机与平板同一条）：宿主 ✕ 是 28px，::after 四向外扩 8px 到 44px。配置文件
      按钮隐藏后 ✕ 是标题行唯一的控件，左侧无邻居；右侧落在面板内边距里（手机 header
      padding-right 16、平板 14，外扩 8 不出面板），下方是导航页签条的上内边距（手机 12px，
      平板 nav 在左列、与 header 不相邻），不压任何可点控件。 */
-  [aria-modal="true"][data-shortcut-modal="settings"] > [class*="_header"] > button:last-child {
+  [data-shortcut-modal="settings"] > [class*="_header"] > button:last-child {
     position: relative;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after {
+  [data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after {
     content: "";
     position: absolute;
     inset: -8px;
@@ -2569,10 +2711,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      vertical cards (~268px) that eat half the sheet. Turn them into a
      compact horizontal trio (icon + label inline, equal widths).
      Relies on the official cube-row class name of this version. */
-  [aria-modal="true"] [class*="_cubeRow"] {
+  [data-mobile-nav-modal] [class*="_cubeRow"] {
     gap: 6px;
   }
-  [aria-modal="true"] [class*="_cubeRow"] > * {
+  [data-mobile-nav-modal] [class*="_cubeRow"] > * {
     flex: 1 1 0;
     flex-direction: row !important;
     align-items: center;
@@ -2583,11 +2725,11 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   }
   /* Content: the options scroll area gets bottom breathing room so the last
      row never sits flush against the sheet's rounded corner. */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child {
     flex: 1 1 auto;
     min-height: 0;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child > :last-child {
+  [data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child > :last-child {
     padding: 0 12px 24px;
   }
   /* 快捷键弹层在手机上的落地形态。上面那条 :not([data-shortcut-modal="shortcuts"])
@@ -2602,7 +2744,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      高度才撑得开列表，故不改成 auto；max-height 再按视口收口，超出的部分进列表自己
      的 scroll（_list 已是 flex:1 + min-height:0 + overflow-y:auto），与设置面板同款。
      宿主那 30px 的 translateY 是桌面居中卡的微调，顶部锚定后必须归零。 */
-  [aria-modal="true"][data-shortcut-modal="shortcuts"] {
+  [data-shortcut-modal="shortcuts"] {
     position: absolute !important;
     left: 8px !important;
     top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
@@ -2634,7 +2776,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   /* 手机档（窄屏）才收；768–1023 的平板档与桌面档照旧保留搜索
      （报障人 2026-09-25 拍板：「手机端不要了，平板电脑端照旧」）。 */
   @media (max-width: 767px) {
-    [aria-modal="true"][data-shortcut-modal="shortcuts"] [class*="_searchRow"] {
+    [data-shortcut-modal="shortcuts"] [class*="_searchRow"] {
       display: none !important;
     }
   }
@@ -2642,7 +2784,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      0.24 档上渐变一次，肉眼看就是「全屏闪」。上一版只掐了卡片自己的动画、**故意保留**
      了遮罩的淡入；报障人 2026-09-25 的反馈（「全屏闪」）说明那一步同样看得见。
      这里连同卡片一起瞬时化：弹层与遮罩同帧出现、同帧消失，中间没有渐变。 */
-  :has(> [aria-modal="true"][data-shortcut-modal="shortcuts"]) > [class*="_mask"]::after {
+  :has(> [data-shortcut-modal="shortcuts"]) > [class*="_mask"]::after {
     animation: none !important;
     /* 手机档这个弹层只能从设置面板里打开，而设置面板自己已经压了一层 0.24 的遮罩；
        再叠一层就是全屏暗度 0.24 → 0.42 的一步 —— 报障人说的「全屏闪」。这一层不再
@@ -2740,10 +2882,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   @keyframes dsh-web-mobile-panel-reveal {
     from { opacity: 0; transform: translateX(-14px); }
   }
-  [data-mobile-nav="frame"]:has([class*="panelRow"][aria-current="page"]) [class*="_centerCol"] > * > * {
+  [data-mobile-nav="frame"][data-mobile-panel-open] > [data-mobile-nav="center"] > * > * {
     animation: dsh-web-mobile-panel-in .28s cubic-bezier(0, 0, .2, 1) backwards;
   }
-  [data-mobile-nav="frame"][data-mobile-panel-exit]:not(:has([class*="panelRow"][aria-current="page"])) [class*="_centerCol"] > * > * {
+  [data-mobile-nav="frame"][data-mobile-panel-exit]:not([data-mobile-panel-open]) > [data-mobile-nav="center"] > * > * {
     /* ease-out rather than the shared in-out curve: the panel vanishes and the
        conversation appears on the same frame, so the fade has to come up fast
        or the first frames read as a flash of empty background. */
@@ -2814,9 +2956,9 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     contain-intrinsic-size: auto 20px;
   }
   @media (prefers-reduced-motion: reduce) {
-    [data-mobile-nav="frame"]:has([class*="panelRow"][aria-current="page"]) [class*="_centerCol"] > * > *,
+    [data-mobile-nav="frame"][data-mobile-panel-open] > [data-mobile-nav="center"] > * > *,
     [data-mobile-nav="panel-ghost"],
-    [data-mobile-nav="frame"][data-mobile-panel-exit]:not(:has([class*="panelRow"][aria-current="page"])) [class*="_centerCol"] > * > * {
+    [data-mobile-nav="frame"][data-mobile-panel-exit]:not([data-mobile-panel-open]) > [data-mobile-nav="center"] > * > * {
       animation: none !important;
     }
   }

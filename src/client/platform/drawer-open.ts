@@ -42,9 +42,26 @@ const KEYBOARD_WAIT_CAP_MS = 450
  * deferred open. A const object (not two `let`s), so this file adds no entry
  * to the architecture ledger's module-state table.
  */
-const state: { hook: (() => void) | null; cancelPending: (() => void) | null } = {
+const state: { hook: (() => void) | null; cancelPending: (() => void) | null; transitionUntil: number } = {
   hook: null,
   cancelPending: null,
+  transitionUntil: 0,
+}
+
+/** Default quiet window matching the .28s drawer slide plus one-frame slack. */
+const DRAWER_TRANSITION_MS = 340
+
+/** Record that a left or right drawer open/close transition just began. */
+export function markDrawerTransition(durationMs: number = DRAWER_TRANSITION_MS): void {
+  if (typeof performance === 'undefined') return
+  const until = performance.now() + durationMs
+  if (until > state.transitionUntil) state.transitionUntil = until
+}
+
+/** Remaining ms in the active drawer transition window (0 when idle). */
+export function drawerTransitionRemainingMs(): number {
+  if (typeof performance === 'undefined' || state.transitionUntil === 0) return 0
+  return Math.max(0, state.transitionUntil - performance.now())
 }
 
 /**
@@ -61,6 +78,7 @@ export function onDrawerOpening(hook: () => void): () => void {
 
 /** Run the registered opening hook (no-op when none is registered). */
 export function drawerOpening(): void {
+  markDrawerTransition()
   state.hook?.()
 }
 

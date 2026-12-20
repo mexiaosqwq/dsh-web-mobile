@@ -66,13 +66,29 @@ export function installFrameController(): () => void {
     scopes: ['*'],
     ensure: () => {
       frame = findFrame()
-      if (frame !== null && !frame.hasAttribute('data-mobile-nav')) {
-        frame.setAttribute('data-mobile-nav', 'frame')
+      if (frame !== null) {
+        if (frame.getAttribute('data-mobile-nav') !== 'frame') {
+          frame.setAttribute('data-mobile-nav', 'frame')
+        }
+        // Stamp direct shell columns with O(1) data-mobile-nav markers so
+        // hot-path drawer CSS never uses [class*="..."] under frame state flips
+        // (Blink indexes `[class*="..."]` on the `class` attribute and marks
+        // every classed descendant in the 5k+ node conversation dirty).
+        const center = frame.querySelector(':scope > [class*="_centerCol"]')
+        if (center !== null && center.getAttribute('data-mobile-nav') !== 'center') {
+          center.setAttribute('data-mobile-nav', 'center')
+        }
+        const sidebar = frame.querySelector(':scope > [class*="_sidebarCol"]')
+        if (sidebar !== null && sidebar.getAttribute('data-mobile-nav') !== 'sidebar') {
+          sidebar.setAttribute('data-mobile-nav', 'sidebar')
+        }
       }
       ensureDismissShadow()
     },
     dispose: () => {
       if (frame !== null) {
+        frame.querySelector(':scope > [data-mobile-nav="center"]')?.removeAttribute('data-mobile-nav')
+        frame.querySelector(':scope > [data-mobile-nav="sidebar"]')?.removeAttribute('data-mobile-nav')
         frame.removeAttribute('data-mobile-nav')
         frame.removeAttribute('data-mobile-preview-full')
         frame.removeAttribute('data-aionui-explorer-open')

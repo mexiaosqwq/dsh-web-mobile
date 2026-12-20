@@ -57,11 +57,19 @@ test('opening or closing does not change frame-wide inherited progress', () => {
     'drawer state must not propagate through inherited custom properties')
 })
 
-test('the veil follows the left drawer and fades before its late close commit', () => {
+test('the veil follows both the left drawer and the right files sheet', () => {
   const block = phone()
-  // `[^{]*` because the zero-opacity rule now carries a selector list.
+  // `[^{]*` because the zero-opacity rule carries a selector list.
   assert.match(block, /\[data-mobile-nav-dim="1"\]::after[^{]*\{[^}]*opacity: 0;/)
-  assert.match(block, /\[data-mobile-nav-dim="1"\]:where\(:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\)\)::after \{[^}]*opacity: 1;/)
+  assert.match(block,
+    /\[data-mobile-nav="frame"\] > \[data-mobile-nav="hit"\]::after \{[^}]*background: var\(--mobile-drawer-veil\);/,
+    '手机档由零子节点 hit ::after 统一绘制轻纱，拖拽时实时跟手渐浓/渐浅')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="hit"\] \{[^}]*z-index: 11;[^}]*opacity: 1;/,
+    '右侧文件栏打开时由 hit 承接轻纱遮罩并压在顶栏(10)上、右栏(12)下')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[data-mobile-nav="hit"\] \{\s*z-index: 11;/,
+    '左栏闭合态 hit 保持 z-index 11，右侧关闭淡出不跳层')
 })
 
 test('the closing pre-fade never falls back to the black scrim', () => {
@@ -83,52 +91,65 @@ test('the closing pre-fade never falls back to the black scrim', () => {
   assert.doesNotMatch(closeRule[0], /background:/, '背景不再按 dim/closing 分叉')
 })
 
-test('performance red line: no opacity or inherited fade on the conversation', () => {
+test('performance red line: no opacity, filter, radius, clip, or shadow on the conversation', () => {
   const block = phone()
-  // The spec's own red line: never write opacity on the main subtree or any of
-  // its ancestors. Only the ::after (mask) and the card properties may change.
-  const centerRules = block.match(/\[data-mobile-nav="frame"\][^{]*\[class\*="_centerCol"\][^{]*\{[^}]*\}/g) ?? []
+  const centerRules = block.match(/\[data-mobile-nav="frame"\][^{]*\[data-mobile-nav="center"\][^{]*\{[^}]*\}/g) ?? []
   assert.ok(centerRules.length > 0, 'center column rules exist in the phone tier')
   for (const rule of centerRules) {
     assert.doesNotMatch(rule, /(^|[\s;{])opacity\s*:/, '主会话不得写 opacity（整树重绘，掉帧根因）')
     assert.doesNotMatch(rule, /filter\s*:/, '主会话不得写 filter（同样触发整树重绘）')
+    assert.doesNotMatch(rule, /border-radius\s*:/, '主会话不得挂圆角（改由轻量伪元素遮罩绘制）')
+    assert.doesNotMatch(rule, /overflow\s*:/, '主会话不得挂 overflow clip（开合瞬态重建裁切层）')
+    assert.doesNotMatch(rule, /box-shadow\s*:/, '主会话不得挂阴影')
   }
-  // P0-1: the moving column is a pure 3D translate (compositor-only).
   assert.match(block,
-    /\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translate3d\(/,
-    '主会话位移仍在 composited transform 上（translate3d）')
+    /\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\) > \[data-mobile-nav="center"\] \{[^}]*transform: translate3d\([^;]+\) scale\(0\.95\);/,
+    '左抽屉开态主列走合成层 translate3d + 0.95 轻缩放，确保顶栏与底栏完整落在卡片内')
+  // Hot-path state flips must anchor on O(1) data-mobile-nav="center"/"sidebar",
+  // never [class*="_centerCol"]/[class*="_sidebarCol"] which make Blink
+  // invalidate every classed descendant in the 5k+ node conversation.
+  const hotPath = block.slice(0, block.indexOf('html[data-mobile-drawer-prewarm]')).replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.doesNotMatch(hotPath, /\[class\*="_(?:centerCol|sidebarCol)"\]/,
+    '抽屉热路径不得用 [class*="_centerCol/_sidebarCol"] 触发 Blink 全树 class 样式失效')
 })
 
-// P0-1 (2026-12-18 checklist): the phone drawer used to be a "card" — the
-// conversation column animated scaleY(.96) and snapped a 20px radius, while the
-// sidebar swapped a 30px-blur shadow and its own radius. Every one of those was
-// re-rasterized on each frame together with the whole conversation subtree and
-// the host whale canvas (GPU 90th/95th/99th measured 4950ms). The moving poses
-// are now pure 3D translations; the drawer is a flat sheet with a crisp 1px
-// zero-blur edge toward the session and no radius morph.
-test('phone drawer moves only on the compositor: translate3d, no scale/radius morph, no blurred shadow', () => {
+test('push-card illusion rides the full-width hit overlay in lockstep with centerCol and right drawer stays flat translate3d', () => {
   const block = phone()
-  // Strip design-record comments: they legitimately name the removed shapes.
-  const code = block.replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.doesNotMatch(code, /scaleY\(/, '主会话列不得再 scaleY（整树重光栅化）')
-  assert.doesNotMatch(code, /border-radius:\s*20px/, '抽屉/主列不得再做 0↔20px 圆角切换')
-  assert.doesNotMatch(code, /0 30px var\(--mobile-drawer-cast\)/, '侧栏不得再投 30px 模糊大阴影')
+  assert.match(block, /--mobile-drawer-ease: cubic-bezier\(0\.22, 0\.61, 0\.36, 1\);/, '使用平滑 easeOutCubic 曲线')
+  // Left drawer: flat sheet; the full-width zero-child hit layer carries the
+  // 28px rounded cutout (::before) and veil + curved shadow (::after) in 1:1
+  // transform + opacity lockstep at every drag progress.
   assert.match(block,
-    /\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translate3d\(/,
-    '打开态主列走 translate3d')
+    /\[data-mobile-nav="frame"\] > \[data-mobile-nav="sidebar"\] \{[^}]*box-shadow: none !important;/,
+    '左栏自身无硬边与阴影')
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[class\*="_sidebarCol"\] \{[^}]*transform: translate3d\(/,
-    '关闭态侧栏走 translate3d')
-  // The flat sheet keeps a crisp 1px edge toward the session (zero blur).
+    /\[data-mobile-nav="frame"\] > \[data-mobile-nav="hit"\]::before \{[^}]*radial-gradient\(circle var\(--mobile-drawer-radius\)/,
+    'hit ::before 绘制两个 28px 凹圆角遮罩（无顶部/底部硬条，不裁字）')
   assert.match(block,
-    /\[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] \{[^}]*box-shadow: calc\(var\(--mobile-drawer-side\) \* 1px\) 0 0 var\(--mobile-drawer-cast\)/,
-    '打开态侧栏只有 1px 零模糊细边，不再是大模糊阴影')
-  // Compositing hints live on the MOVING poses (see the 102px invariant test
-  // below for why the resting sidebar cannot carry them).
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="left"\] > \[data-mobile-nav="hit"\]::after,[\s\S]*?width: calc\(100% \+ var\(--mobile-drawer-radius\)\);[^}]*border-radius: var\(--mobile-drawer-radius\) 0 0 var\(--mobile-drawer-radius\);[^}]*box-shadow:/,
+    '左栏开/拖/关态 hit ::after 覆盖全宽圆角卡片与环绕投影，拖动到任意位置无竖直断层线')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="left"\] > \[data-mobile-nav="hit"\]::before,/,
+    '左侧拖拽显隐仅绑定 drag="left"，避免右滑手势点亮左侧卡片遮罩')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="right"\] > \[data-mobile-nav="hit"\]::after \{[^}]*visibility: visible;/,
+    '右侧拖拽显隐绑定 drag="right"，随手指进度渐浓/渐浅')
+  // Right files sheet: clean flat sheet (no bezel mirror), pure translate3d + compositing hints.
+  assert.doesNotMatch(block, /\[data-mobile-nav="frame"\]::before/, '右栏不再画对称卡片遮罩')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform: translate3d\(/,
+    '右栏走 translate3d')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*will-change: transform;/,
+    '右栏声明合成提示')
+  assert.match(block,
+    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*backface-visibility: hidden;/,
+    '右栏固定合成层')
+  // Moving center column keeps compositing hints without radius/clip/shadow churn.
   for (const selector of [
-    '[data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [class*="_centerCol"]',
-    '[data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [class*="_centerCol"]',
-    '[data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_centerCol"]',
+    '[data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [data-mobile-nav="center"]',
+    '[data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="center"]',
+    '[data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="center"]',
   ]) {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     const rule = block.match(new RegExp(escaped + ' \\{[^}]*\\}'))
@@ -137,16 +158,14 @@ test('phone drawer moves only on the compositor: translate3d, no scale/radius mo
     assert.match(rule[0], /backface-visibility:\s*hidden;/, '移动中的主列固定合成层')
     assert.match(rule[0], /contain:\s*layout style;/, '移动中的主列隔离 layout/style')
   }
-  // And the moving sidebar states that can coexist with the open rule override
-  // its will-change:auto reset so the exit keeps its layer.
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[class\*="_sidebarCol"\] \{[^}]*will-change: transform;/,
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[data-mobile-nav="sidebar"\] \{[^}]*will-change: transform;/,
     '关闭态侧栏提前合成')
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag\]:not\(\[data-sidebar-collapsed\]\) > \[class\*="_sidebarCol"\] \{[^}]*will-change: transform !important;/,
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="left"\] > \[data-mobile-nav="sidebar"\] \{[^}]*will-change: transform !important;/,
     '拖拽态侧栏保持合成层')
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-closing\] > \[class\*="_sidebarCol"\] \{[^}]*will-change: transform !important;/,
+    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-closing\] > \[data-mobile-nav="sidebar"\] \{[^}]*will-change: transform !important;/,
     '关闭退场态侧栏保持合成层')
 })
 
@@ -158,12 +177,12 @@ test('the open drawer never becomes a containing block for the portaled settings
   // and shifts 102px off-screen. The phone compositing hints must therefore be
   // reset in the resting open state.
   const block = phone()
-  const restingSidebar = block.match(/\[data-mobile-nav="frame"\] > \[class\*="_sidebarCol"\] \{[^}]*\}/)
+  const restingSidebar = block.match(/\[data-mobile-nav="frame"\] > \[data-mobile-nav="sidebar"\] \{[^}]*\}/)
   assert.ok(restingSidebar !== null, 'phone sidebar resting rule exists')
   const restingCode = restingSidebar[0].replace(/\/\*[\s\S]*?\*\//g, '')
   assert.doesNotMatch(restingCode, /will-change:\s*transform/, '开态侧栏不得常驻 will-change: transform')
   assert.doesNotMatch(restingCode, /contain:\s*(?:layout|paint|strict|content)/, '开态侧栏不得加 layout/paint containment')
-  const openRule = layout.match(/\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\]\) > \[class\*="_sidebarCol"\] \{[^}]*\}/)
+  const openRule = layout.match(/\[data-mobile-nav="frame"\]:not\(\[data-sidebar-collapsed\]\) > \[data-mobile-nav="sidebar"\] \{[^}]*\}/)
   assert.ok(openRule !== null, 'open-state sidebar rule exists')
   const openCode = openRule[0].replace(/\/\*[\s\S]*?\*\//g, '')
   assert.match(openCode, /transform:\s*none !important;/, '开态侧栏维持 transform:none')
@@ -186,7 +205,7 @@ test('right push pose is driven by a local frame marker, not a whole-tree :has',
   // A mutation-synced local marker carries the same signal, so the pose rules
   // become constant-time attribute matches.
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[class\*="_centerCol"\] \{[^}]*transform: translate3d\(/,
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="center"\] \{[^}]*transform: translate3d\(/,
     'center push must key on the local right-open marker')
   assert.match(block,
     /\[data-mobile-nav="frame"\][^{]*\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="hit"\] \{[^}]*pointer-events: auto/,

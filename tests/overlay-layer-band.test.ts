@@ -29,7 +29,7 @@ test('overlayLayer band raise lives in the mobile popover band section', () => {
 })
 
 test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
-  const selectorAt = band.indexOf('[class*="_overlayLayer"]')
+  const selectorAt = band.indexOf('[data-shell-overlay]')
   assert.ok(selectorAt !== -1, 'overlayLayer rule missing from the popover band')
   // The gate must belong to THIS rule, not a sibling's: nothing may close a
   // block between the nearest gate and the selector. `lastIndexOf` is scoped to
@@ -45,7 +45,7 @@ test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
   // Read only this selector's own declarations: the fullscreen sibling rule
   // carries the same selector and the same 1400, so a band-wide regex stayed
   // green when this rule's value was broken.
-  assert.match(ruleBodyAt(band, '[class*="_overlayLayer"]', selectorAt), /z-index: 1400 !important/)
+  assert.match(ruleBodyAt(band, '[data-shell-overlay]', selectorAt), /z-index: 1400 !important/)
 })
 
 // 0.3.0-rc.4 moved the SettingsRoot overlay out of the drawer DOM and onto <body>
@@ -87,7 +87,7 @@ test('0.3.0 body-portaled settings overlay is raised above the open drawer', () 
 const FIX = '[data-mobile-nav="frame"][data-mobile-nav-right-open]'
 
 test('fullscreen right-sidebar panel raises our FAB above the dock layer band', () => {
-  const gate = `${FIX} [data-mobile-nav="fab"]`
+  const gate = `${FIX} > [data-mobile-nav="fab"]`
   const at = band.indexOf(gate)
   assert.notEqual(at, -1, 'FAB raise for the fullscreen right sidebar is missing')
   const body = ruleBodyAt(band, gate, at)
@@ -99,7 +99,7 @@ test('fullscreen right-sidebar panel raises our FAB above the dock layer band', 
 })
 
 test('fullscreen right-sidebar panel also raises the overlayLayer root', () => {
-  const selection = `${FIX}\n    [class*="_overlayLayer"]`
+  const selection = `${FIX}\n    > [data-shell-overlay]`
   assert.ok(band.includes(selection), 'overlayLayer raise for the fullscreen right sidebar is missing')
   const at = band.indexOf(selection)
   assert.match(ruleBodyAt(band, selection, at), /z-index: 1400 !important/)
