@@ -9,6 +9,7 @@ import { decidePluginCardTap } from '../src/client/core/plugin-card-tap-core.ts'
 const CORE = readFileSync(fileURLToPath(new URL('../src/client/core/plugin-card-tap-core.ts', import.meta.url)), 'utf8')
 const EFFECT = readFileSync(fileURLToPath(new URL('../src/client/effects/plugin-card-tap.ts', import.meta.url)), 'utf8')
 const ENTRY = readFileSync(fileURLToPath(new URL('../src/client/index.tsx', import.meta.url)), 'utf8')
+const HEADER_INTRO = readFileSync(fileURLToPath(new URL('../src/client/effects/plugin-header-intro.ts', import.meta.url)), 'utf8')
 
 test('a tap on the description/icon/blank forwards to the host open button', () => {
   assert.equal(decidePluginCardTap({ insideOpen: false, onInteractive: false }), 'open')
@@ -36,4 +37,13 @@ test('the effect targets the host entry roots and forwards in the capture phase'
   assert.match(EFFECT, /event\.preventDefault\(\)\s*\n\s*open\.click\(\)/, '转发前先掐掉本次点击的默认行为')
   assert.match(EFFECT, /installMobileEffect\(ctx, 'dsh-web-mobile: plugin card tap'/, '手机档门控（桌面零影响）')
   assert.match(ENTRY, /installPluginCardTap\(ctx\)/, '已接进客户端入口')
+})
+
+test('the plugin-manager header intro stays interactive while the title scrolls (2026-12-20)', () => {
+  // layout 把简介恢复成跟标题一起上移后，宿主仍会按旧逻辑给它设 inert——那行里的
+  // info 按钮就会肉眼可见却点不到。这里在同一个无 tabs 形状下把 inert 摘掉。
+  assert.match(HEADER_INTRO, /installMobileEffect\(ctx, 'dsh-web-mobile: plugin header intro'/, '手机档门控')
+  assert.match(HEADER_INTRO, /attributeFilter: \['inert'\]/, '只监听 inert，别被每帧 translate/clip-path 弄醒')
+  assert.match(HEADER_INTRO, /:not\(:has\(\[data-plugin-header-part="tabs"\]\)\)/, '带 tabs 的页首不碰')
+  assert.match(ENTRY, /installPluginHeaderIntro\(ctx\)/, '已接进客户端入口')
 })

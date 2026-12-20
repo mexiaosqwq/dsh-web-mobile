@@ -474,15 +474,16 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        their poses out of inherited frame variables leaves the conversation
        descendants outside that part of the style update. The veil follows
        the committed left drawer, and fades before the late close commit.
-       The closing arm keeps the veil background for the whole fade: the close
-       pre-fade clears the dim marker BEFORE the slide lands, so without it the
-       ::after falls back to the black scrim in base.css.ts and the still-opaque
-       mask hard-cuts white -> black on the first frame of every phone close
-       (background is not transitionable). opacity stays 0 on both arms — the
-       closing state never wants a raised mask. */
+       The background is painted on the frame ::after in EVERY state, never
+       behind the dim marker (2026-12-20): switching conversations can mount
+       the frame while the marker is off, and the base.css.ts black scrim would
+       otherwise paint a grey flash. opacity stays 0 on the dim and closing
+       arms until the drawer is committed open. */
+    html [data-mobile-nav="frame"]::after {
+      background: var(--mobile-drawer-veil);
+    }
     html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]::after,
     html [data-mobile-nav="frame"][data-mobile-drawer-closing]::after {
-      background: var(--mobile-drawer-veil);
       opacity: 0;
     }
     html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]:where(:not([data-sidebar-collapsed], [data-mobile-drawer-closing]))::after {
@@ -2685,6 +2686,29 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     z-index: 2;
   }
 
+  /* ---------- 插件管理页页首：标题与简介一起移动（2026-12-20 店主视频） ----------
+     宿主的滚动联动页首（dsh-client-ui-plugin-manager/header-scroll.ts）把 title 先上移
+     （最多 10px），却让 intro 自己往上滑并逐帧用 inline clip-path 裁掉。手机上看到的
+     不是「简介收起」，而是大字「插件」和下面那行「安装、启用和配置插件」分离：标题
+     先走，简介留在原地被切成半行。
+     这里不改宿主的滚动监听，只把 title / intro / toolbar 的 translate 统一改成
+     「页首实际高度相对 rest 高度的差值」—— paint-height 正是宿主按 scrollTop 写下来的
+     值 —— 并取消 intro 的 clip-path，让整组一起上移；compact 高度不变，简介的底边
+     刚好落在页首底边。带 tabs 的宿主页首另有排版，保持宿主行为。 */
+  /* @patch
+     id: plugin-page-head-intro-follows-title
+     for: dsh-client-ui-plugin-manager 的滚动联动页首（[data-plugin-bar][data-natural] 内的 title / intro / toolbar，0.3.0-rc.4）
+     why: 宿主 header-scroll.ts 单独上移 title、把 intro 用 inline clip-path 裁掉，手机上标题与简介分离；inline 位移/裁切只能用 !important 覆盖
+     until: 宿主把 title 与 intro 作为同一组移动（或提供不滚动的页首形态）——届时整块删除
+     test: tests/css-rules.test.ts
+  */
+  section[data-plugin-panel] [data-plugin-bar][data-natural]:not(:has([data-plugin-header-part="tabs"])) [data-plugin-header-part] {
+    translate: 0 calc(min(0px, var(--plugin-header-paint-height, var(--plugin-header-rest-height, 0px)) - var(--plugin-header-rest-height, 0px))) !important;
+  }
+  section[data-plugin-panel] [data-plugin-bar][data-natural]:not(:has([data-plugin-header-part="tabs"])) [data-plugin-header-part="intro"] {
+    clip-path: none !important;
+  }
+
   /* ---------- sidebar panel enter / exit (see effects/panel-exit.ts) ----------
      A sidebar panel REPLACES the main area. Two motions, both short and
      horizontal, matching the drawer's own rail-in (.15s, translate + fade):
@@ -2757,14 +2781,18 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        · CPU profile：「(program)」（样式计算/布局/绘制）1216ms、宿主自己的
          「getAnimations({subtree:true})」 75ms、宿主 JS 个位数 ms、**插件 JS ≈ 8ms**
          ⇒ 代价是「大 DOM 的布局/绘制」，不是插件逻辑。
-     这里让会话滚动区里的**消息块**自己跳过屏外内容的布局/绘制（窄选择器：只命中
-     滚动区的直接子块，本次实测 3 个；宿主的 scrollBody 自身用 :not 排除）：
+     这里让会话滚动区里的**消息块**自己跳过屏外内容的布局/绘制（窄选择器）：
        · 运行时注入 A/B（同一会话，每臂 n=3）：点抽屉长任务 关 = 247/62/143ms
          （复测 386/206）→ 开 = **57/61/70ms**（紧致一条 ~60ms 带）；
        · 「contain-intrinsic-size: auto 320px」：auto 表示「渲染过就用记住的真实高度」，
          只有从未渲染过的块才吃 320px 兜底 ⇒ 本次实测 scrollHeight 17699 前后不变、
-         置顶/置底位置正常，没有滚动跳变。 */
-  [data-mobile-nav="frame"] [class*="scrollBody"] [class*="_scroll"]:not([class*="scrollBody"]) > * {
+         置顶/置底位置正常，没有滚动跳变。
+     2026-12-20：0.3.0 把消息流包进列容器后，旧选择器只打到整列和 turnSpacer
+     （实测 .column 一节 2620px，contentVisibility=auto），并没有落到单条消息上；
+     运行状态的 TextShimmer 高光（mask + 反向 translate）在祖先 containment 下整行
+     变成重影（店主视频）。改成真正消息块（flow 槽的直接子块），并跳过运行状态和
+     任何含 shimmer 的块（它们的 transform/mask 动画不能被 containment 夹住）。 */
+  [data-mobile-nav="frame"] [class*="scrollBody"] [data-slot="conversation.chat.flow"] > :not([data-chat-running]):not(:has([data-shimmer])) {
     content-visibility: auto;
     contain-intrinsic-size: auto 320px;
   }

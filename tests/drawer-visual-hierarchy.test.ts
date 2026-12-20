@@ -32,13 +32,18 @@ const phone = (): string => {
   assert.fail('phone tier block is balanced')
 }
 
-test('the black scrim is gone and the veil rides the existing dim mask', () => {
+test('the black scrim is gone and the veil is painted in every state', () => {
   const block = phone()
-  // The veil replaces the dark scrim on the frame's own ::after. `[^{]*` and
-  // not a literal `{`: the rule carries a selector list (dim + closing arms).
+  // 2026-12-20: the veil background must not be tied to the dim marker. A
+  // conversation switch can mount the frame/::after while the marker is off;
+  // inheriting base.css.ts's black scrim paints a grey flash. The rule is now
+  // unconditional for the frame pseudo-element.
   assert.match(block,
-    /html \[data-mobile-nav="frame"\]\[data-mobile-nav-dim="1"\]::after[^{]*\{[^}]*background: var\(--mobile-drawer-veil\);/,
-    '蒙版必须改成浅色通透的 --mobile-drawer-veil')
+    /html \[data-mobile-nav="frame"\]::after \{[^}]*background: var\(--mobile-drawer-veil\);/,
+    'frame ::after 必须在所有状态都画 veil，不能只在 dim=1 时画')
+  assert.doesNotMatch(block,
+    /\[data-mobile-nav-dim="1"\]::after[^{]*\{[^}]*background: var\(--mobile-drawer-veil\);/,
+    'veil 背景不得再绑在 dim 标记上（切对话会闪灰）')
   // Both themes carry their own veil value: a white scrim over a dark
   // conversation reads as glare, so the dark theme must not inherit it.
   assert.match(block, /--mobile-drawer-veil: rgba\(255, 255, 255,/, '浅色主题有自己的蒙版取值')
@@ -59,22 +64,23 @@ test('the veil follows the left drawer and fades before its late close commit', 
   assert.match(block, /\[data-mobile-nav-dim="1"\]:where\(:not\(\[data-sidebar-collapsed\], \[data-mobile-drawer-closing\]\)\)::after \{[^}]*opacity: 1;/)
 })
 
-test('the closing pre-fade keeps the veil background instead of falling back to the scrim', () => {
-  // Regression (2026-11-29 band-timing report): closeDrawerAnimated clears the
-  // dim marker BEFORE the slide lands, so the ::after lost its veil background
-  // and fell back to base.css.ts's black scrim while still fully opaque — every
-  // phone close hard-cut white -> black on its first frame. Both arms of the
-  // selector list must therefore carry the veil, and neither may raise opacity.
+test('the closing pre-fade never falls back to the black scrim', () => {
+  // The old failure (2026-11-29): every close cleared the dim marker before the
+  // slide landed, so the ::after fell back to base.css.ts's black scrim while
+  // still opaque. The veil is now painted unconditionally on the frame ::after;
+  // the dim/closing arms only pin opacity at 0.
   const block = phone()
   const veilRule = block.match(
-    /html \[data-mobile-nav="frame"\]\[data-mobile-nav-dim="1"\]::after[^{]*\{[^}]*\}/,
+    /html \[data-mobile-nav="frame"\]::after \{[^}]*background: var\(--mobile-drawer-veil\);[^}]*\}/,
   )
-  assert.ok(veilRule !== null, 'veil rule exists')
-  assert.match(veilRule[0], /\[data-mobile-drawer-closing\]::after/,
-    '关闭态必须在同一选择器列表里，否则回落到黑色 scrim 硬切')
-  assert.match(veilRule[0], /background: var\(--mobile-drawer-veil\);/,
-    '关闭态也必须是 veil 背景')
-  assert.match(veilRule[0], /opacity: 0;/, '关闭态不得抬 opacity')
+  assert.ok(veilRule !== null, 'unconditional frame ::after veil rule exists')
+  const closeRule = block.match(
+    /html \[data-mobile-nav="frame"\]\[data-mobile-nav-dim="1"\]::after,[\s\S]*?\{[^}]*\}/,
+  )
+  assert.ok(closeRule !== null, 'dim/closing opacity rule exists')
+  assert.match(closeRule[0], /\[data-mobile-drawer-closing\]::after/, '关闭态仍在 selector list 里')
+  assert.match(closeRule[0], /opacity: 0;/, '关闭态不得抬 opacity')
+  assert.doesNotMatch(closeRule[0], /background:/, '背景不再按 dim/closing 分叉')
 })
 
 test('performance red line: no opacity or inherited fade on the conversation', () => {

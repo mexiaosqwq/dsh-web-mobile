@@ -40,13 +40,17 @@ test('the message text family carries no hardcoded px font-size', () => {
 test('long-conversation message blocks skip off-screen layout (2026-10-07 实测)', () => {
   // 真宿主取证：点抽屉在长会话上 236ms longtask、短会话 0ms；profile 显示代价在宿主渲染
   // （(program) 1216ms + 宿主 getAnimations 75ms），插件 JS 仅 ~8ms。
-  // 靠给会话滚动区里的直接子块 content-visibility:auto 削掉（A/B：247/62/143ms → 57/61/70ms）。
-  const selector = '[data-mobile-nav="frame"] [class*="scrollBody"] [class*="_scroll"]:not([class*="scrollBody"]) > *'
-  assert.ok(LAYOUT_CSS.includes(selector), '窄选择器（只打滚动区的直接子块）在位')
+  // 靠给会话流里的消息块 content-visibility:auto 削掉（A/B：247/62/143ms → 57/61/70ms）。
+  const selector = '[data-mobile-nav="frame"] [class*="scrollBody"] [data-slot="conversation.chat.flow"] > :not([data-chat-running]):not(:has([data-shimmer]))'
+  assert.ok(LAYOUT_CSS.includes(selector), '窄选择器（只打消息流直接子块，跳过运行状态与 shimmer 块）在位')
   assert.ok(LAYOUT_CSS.includes('content-visibility: auto'), 'content-visibility 在位')
   assert.ok(LAYOUT_CSS.includes('contain-intrinsic-size: auto 320px'), '记住真实高度、只给未渲染块兜底')
-  // 滚动容器自身绝不能被设成 content-visibility（那会把整段会话藏掉）。
+  // 0.3.0 的会话滚动区直接子块是整列（.column）+ turnSpacer；旧选择器会打中整列，
+  // 把 TextShimmer 的 mask/transform 高光夹在 containment 下变成整行重影。
+  assert.ok(!LAYOUT_CSS.includes('[class*="_scroll"]:not([class*="scrollBody"]) > *'), '不再把整列当成消息块')
   assert.ok(!LAYOUT_CSS.includes('[class*="scrollBody"] {'), '没有把 scrollBody 自身当选择器')
+  assert.ok(selector.includes(':not([data-chat-running])'), '运行状态不能被 containment 夹住')
+  assert.ok(selector.includes(':not(:has([data-shimmer]))'), '含 shimmer 的块不能被 containment 夹住')
 })
 
 test('document preview code lines skip off-screen layout (2026-10-09 实测)', () => {
@@ -202,8 +206,9 @@ test('the image lightbox backdrop takes the full phone viewport (2026-10-20)', (
   assert.ok(/^div/.test(selector), '灯箱覆盖规则必须靠 div 抬一级特异性压过 misc 的平板规则')
 })
 
-test('the plugin-manager page head is left entirely to the host (2026-11-08 复原)', () => {
+test('the plugin-manager page head geometry is left to the host (2026-11-08 复原)', () => {
   // 整块插件页适配 2026-11-08 全部删除（店主：「咱们直接把咱适配的规则可以删去了，也就是复原了」）。
+  // 2026-12-20：只恢复滚动联动页首的标题/简介同移（见下一条测试）；页首几何仍归宿主。
   // 三态实测（390px 真机视口，逐条禁用本插件样式表）证明宿主自己就解决了这些症状：
   //   mainPanel 顶部内边距 我们 0px / 宿主 48px；pageBar 我们 static / 宿主 sticky；
   //   h1 我们 [68,56] / 宿主 [20,76] —— 宿主的 48px 留白 + sticky 紧凑页首把 h1 推到
@@ -226,6 +231,7 @@ test('the plugin-manager page head is left entirely to the host (2026-11-08 复�
   // 一次筛完全部已删规则——归零全局面板内边距、页首改 static、页首 padding/背景、
   // 页首与正文上移、详情头收缩、crumb 让位、h1 让位。
   const panelGeometry = blocks.filter((block) =>
+    !block.selector.includes('[data-plugin-header-part') &&
     /\[data-global-panel\]|\[data-plugin-bar\]\[data-natural\]|section\[data-plugin-panel\] header\[data-window-drag\]|section\[data-plugin-panel\] \[class\*="_page(Head|Heading|Body)"\]|section\[data-plugin-panel\] .*\[class\*="_detail(Head|Main)"\]|section\[data-plugin-panel\] .*button\[class\*="_crumb"\]|\[class\*="_pageHeading"\] > h1/.test(
       block.selector,
     ),
@@ -235,6 +241,25 @@ test('the plugin-manager page head is left entirely to the host (2026-11-08 复�
     [],
     '插件页交还宿主排版：归零内边距 / 改 static / 标题让位 / crumb 让位一律不许加回来',
   )
+})
+
+test('the plugin-manager scroll head moves the title and its intro together (2026-12-20)', () => {
+  // 店主视频：插件页上下滚动时，「插件」两个大字先上移，下面的
+  // 「安装、启用和配置插件」留在原地被宿主的 clip-path 裁成半行。
+  // layout 把 title / intro / toolbar 的 translate 统一成「paint-height 相对 rest 的差值」，
+  // 并取消 intro 的 clip-path；带 tabs 的页首仍是宿主的排版，不接管。
+  const gate = 'section[data-plugin-panel] [data-plugin-bar][data-natural]:not(:has([data-plugin-header-part="tabs"]))'
+  const blocks = findRuleBlocks(LAYOUT_CSS)
+  const parts = blocks.find((block) => block.selector === `${gate} [data-plugin-header-part]`)
+  assert.ok(parts !== undefined, '页首三部分的统一位移规则在位')
+  assert.match(parts.body, /translate:\s*0 calc\(min\(0px, var\(--plugin-header-paint-height, var\(--plugin-header-rest-height, 0px\)\) - var\(--plugin-header-rest-height, 0px\)\)\) !important/, '位移必须跟着宿主写下的 paint-height 走，并压过 inline translate')
+  assert.ok(parts.selector.includes(':not(:has([data-plugin-header-part="tabs"]))'), '带 tabs 的页首不接管')
+  const intro = blocks.find((block) => block.selector === `${gate} [data-plugin-header-part="intro"]`)
+  assert.ok(intro !== undefined, '简介取消裁切的规则在位')
+  assert.match(intro.body, /clip-path:\s*none !important/, '简介必须压过宿主的 inline clip-path')
+  // 必须在顶层移动块里（桌面档零影响）；不能退回只给 768+ 平板用的形状。
+  assert.ok(LAYOUT_CSS.indexOf(`\n  ${gate} [data-plugin-header-part] {`) >= 0, '规则留在顶层移动块内')
+  assert.match(LAYOUT_CSS, /id: plugin-page-head-intro-follows-title/, '补丁自报块在位')
 })
 
 test('the hero worktree block takes its own row above the workspace chip (2026-11-07)', () => {
@@ -687,7 +712,7 @@ test('the phone composer card returns to the font-size axis (host coarse-pointer
 // 页首 padding-top 32px + 实底 / 页首改 static 不 sticky）。2026-11-08 整块删除，
 // 三态实测证明宿主自己的方案就解决了「标题被悬浮返回键压住」：
 //   宿主保留的 48px 顶部留白 + sticky 紧凑页首把 h1 推到 y=76，FAB 盒底边 50，两者不相交。
-// 上面那条 test('the plugin-manager page head is left entirely to the host') 的
+// 上面那条 test('the plugin-manager page head geometry is left to the host') 的
 // 负断言二已覆盖这三条选择器（[data-global-panel] / header[data-window-drag] /
 // [data-plugin-bar][data-natural]），此处不再重复钉。
 
@@ -759,4 +784,3 @@ test('P0-1: the host home-whale canvas filter is off in the mobile tier only', (
   assert.match(whale[0].media.join(' '), /\(max-width: 1023px\) and \(pointer: coarse\)/, 'mobile tier only; desktop keeps the whale filter')
   assert.match(whale[0].body, /filter: none !important/)
 })
-

@@ -99,9 +99,20 @@ export function installOverlayInteractions(ctx: ClientContext): void {
     // handler) — otherwise one Esc closes both the panel and the drawer. That
     // panel is the only such dialog in the supported host bundles; the plugin's
     // own delete card carries aria-modal and is excluded by :not(...).
+    // A host menu/popup is a layer above the drawer. Escape belongs to it
+    // (menus close themselves); without this guard one Escape would close both
+    // the menu and the drawer. Only visible popups count: menus can stay
+    // mounted, hidden, inside the drawer subtree.
+    const openMenuOpen = (): boolean => {
+      for (const menu of document.querySelectorAll<HTMLElement>('[data-menu-popup], [role="menu"]')) {
+        if (menu.closest('[hidden]') === null && menu.getClientRects().length > 0) return true
+      }
+      return false
+    }
     const escapeShouldYield = (): boolean =>
       foreignModalOpen()
       || document.querySelector('body > [role="dialog"]:not([aria-modal="true"])') !== null
+      || openMenuOpen()
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
       if (escapeShouldYield()) return
