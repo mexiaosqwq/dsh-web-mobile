@@ -242,3 +242,10 @@ test('the card treatment does not clip overlays inside the drawer subtree', () =
     assert.doesNotMatch(rule, /overflow(-[xy])?\s*:\s*(hidden|clip)/, '不得裁切抽屉子树（设置弹层会漂移 102px）')
   }
 })
+
+test('collapsed drawer keeps visibility:visible to prevent inherited flip across sidebar descendants', () => {
+  const collapsedRule = layout.match(/\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[data-mobile-nav="sidebar"\] \{[^}]*\}/)
+  assert.ok(collapsedRule !== null, 'collapsed sidebar rule exists')
+  const collapsedCode = collapsedRule[0].replace(/\/\*[\s\S]*?\*\//g, '')
+  assert.match(collapsedCode, /visibility:\s*visible !important;/, '收起态保持 visibility:visible，避免翻转传播给上千侧栏节点')
+})
