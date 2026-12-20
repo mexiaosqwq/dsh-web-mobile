@@ -53,6 +53,18 @@ test('long-conversation message blocks skip off-screen layout (2026-10-07 实测
   assert.ok(selector.includes(':not(:has([data-shimmer]))'), '含 shimmer 的块不能被 containment 夹住')
 })
 
+test('the host TextShimmer decoration copy is hidden on phones (2026-12-20)', () => {
+  // 2026-12-20 店主视频：运行状态和思考行整行重影。宿主活动态的 inert 高光副本没被
+  // mask-image 裁住；手机上藏掉装饰副本，正文与可访问性保留。
+  const selector = '[data-mobile-nav="frame"] [data-shimmer] [class*="_decoration"]'
+  const rule = findRuleBlocks(LAYOUT_CSS).find((block) => block.selector === selector)
+  assert.ok(rule !== undefined, '装饰副本隐藏规则在位')
+  assert.match(rule.body, /display:\s*none !important/, '必须 display:none 压过宿主的定位')
+  assert.ok(selector.endsWith('[class*="_decoration"]'), '只藏装饰副本，不碰 base content')
+  assert.ok(LAYOUT_CSS.indexOf(`\n  ${selector} {`) >= 0, '规则留在顶层移动块里（桌面档零影响）')
+  assert.match(LAYOUT_CSS, /id: text-shimmer-decoration-off/, '补丁自报块在位')
+})
+
 test('document preview code lines skip off-screen layout (2026-10-09 实测)', () => {
   // 报障：打开 13.4k 行文件的文档预览（DOM 23,662 节点）后整页卡死。
   // 单帧最差 269/310/395/485/530ms、rAF 帧率 2/5/17、长任务每秒最高 1031ms；

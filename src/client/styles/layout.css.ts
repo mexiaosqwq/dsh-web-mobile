@@ -3238,6 +3238,22 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       overflow: hidden !important;
     }
   }
+  /* ---------- TextShimmer 的装饰副本：当前 GeckoView 下遮罩不生效，手机上关掉 ----------
+     2026-12-20 店主视频：运行状态「深度求索中，用时…」和上方思考行整行重影。宿主
+     TextShimmer（dsh-client-ui-primitives）的活动态会渲染一份 inert 的高光副本，本应由
+     mask-image 切出一道移动高光；当前 GeckoView 147 上这道遮罩实际没把副本裁住，副本
+     整行叠在正文上，所以来回重影。装饰层是纯视觉（aria-hidden + inert），正文与可访问性
+     都在 base content 上；移动端直接藏掉这份副本，保留正文和原有颜色。 */
+  /* @patch
+     id: text-shimmer-decoration-off
+     for: dsh-client-ui-primitives 0.3.0-rc.4 的 TextShimmer 活动态装饰层（[data-shimmer] 内的 [class*="_decoration"]）
+     why: GeckoView 147 上其 mask-image 遮罩没有裁住装饰副本，整行高光副本叠在正文上形成重影；装饰层是纯视觉、aria-hidden 且 inert，隐藏不影响正文与无障碍
+     until: 宿主遮罩在当前 GeckoView 正常渲染且实测无重影（或宿主提供移动端降级）——届时删本块
+     test: tests/css-rules.test.ts
+  */
+  [data-mobile-nav="frame"] [data-shimmer] [class*="_decoration"] {
+    display: none !important;
+  }
   /* ===== 对话区留白 + 输入框高度（2026-10-20，店主截图定档）=====
      店主三处「留白太多」＋「输入框太小」，只对真·手机档生效（平板保持上游排布）。
      真机读数（1380×3036，dpr≈3.83，下同）：
