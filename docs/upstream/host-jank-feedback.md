@@ -70,3 +70,23 @@
 - 长会话选取：往 localStorage 写 `dsh.sessions.current = {"sessionId":"session-<uuid>"}`（须带 `session-` 前缀）后刷新即载入指定会话。
 
 — 测量与归因由 dsh-web-mobile 插件排查完成，材料可提供。
+
+## 2026-12-20 补充实测（0.3.0rc4，修正问题 3 对 `inert` 的静态推断）
+
+环境：`0.3.0rc4`，headless Chromium 390×844（`pointer: coarse`），未测真机 GPU 合成。通过 Chromium Tracing 逐个 `<style>` 对照，定位到两处 CSS 失效和一个同步 `focus()`：
+
+1. **主因：永不命中的 Windows `:has()` 规则**
+   `dsh-client-ui-sidebar/src/client/SidebarRoot.module.css:90-92`：
+   ```css
+   :global(html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])) {
+     --dsh-windows-menu-start: 84px;
+   }
+   ```
+   非 Windows / 移动端 `html` 上没有 `data-windows-titlebar`，该规则不会命中，但每次切换 `data-sidebar-collapsed` 仍触发整页 `:has()` 失效。6,073 节点会话下，只去掉这 93 字节（克隆到新 `<style>`），该表单独引起的样式重算耗时：**134.6ms → 0.5ms**。建议只在 Windows 标题栏场景下发，或把折叠态直接镜像到 `html` 属性上避开 `:has()`。
+
+2. **次因：收起态切 `visibility: hidden`**
+   `dsh-client-ui-layout/src/client/AppFrame.module.css` 中 `.frame[data-sidebar-drawer][data-sidebar-collapsed] .sidebarCol` 在收起态切 `visibility: hidden`，继承属性变化传播给侧栏全部后代。6,073 节点会话下改为恒 `visible` 后：**61.0ms → 4.6ms**；1,915 节点会话排除第 1 条后同场 A/B：恒 `visible` 为 **19** 节点（开+关合计 23.8ms），恢复翻转后为 **536** 节点（116.0ms）。`AppFrame.tsx` 收起态已给 `sidebarCol` 挂 `inert="inert"`，配合屏外 `transform` 与 `overflow: clip`，交互与聚焦已被拦截。插件侧已在 `01b7833` 通过 `visibility: visible !important` 兜底。
+
+3. **同步 `focus()` 实测确认，及对 `inert` 结论的更正**
+   - 打开左抽屉时，layout effect 同步调用 `Collapse sidebar` 按钮的 `focus()`。即便在 1,764–2,052 节点轻会话里，单次 `focus()` 仍有 **64.6–83.4ms**。建议传 `{ preventScroll: true }` 并推迟到 `rAF` 或动画结束后。
+   - 在 6,073 节点会话拦截全部 4 处 `inert` 写入后，`elementsStyled` 仍为 **3,178 → 3,178**，耗时仅从 **181.3ms → 160.8ms**（-20.5ms），`inert` 属次因而非主因。
