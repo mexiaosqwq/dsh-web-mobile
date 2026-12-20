@@ -87,6 +87,8 @@
 2. **次因：收起态切 `visibility: hidden`**
    `dsh-client-ui-layout/src/client/AppFrame.module.css` 中 `.frame[data-sidebar-drawer][data-sidebar-collapsed] .sidebarCol` 在收起态切 `visibility: hidden`，继承属性变化传播给侧栏全部后代。6,073 节点会话下改为恒 `visible` 后：**61.0ms → 4.6ms**；1,915 节点会话排除第 1 条后同场 A/B：恒 `visible` 为 **19** 节点（开+关合计 23.8ms），恢复翻转后为 **536** 节点（116.0ms）。`AppFrame.tsx` 收起态已给 `sidebarCol` 挂 `inert="inert"`，配合屏外 `transform` 与 `overflow: clip`，交互与聚焦已被拦截。插件侧已在 `01b7833` 通过 `visibility: visible !important` 兜底。
 
-3. **同步 `focus()` 实测确认，及对 `inert` 结论的更正**
-   - 打开左抽屉时，layout effect 同步调用 `Collapse sidebar` 按钮的 `focus()`。即便在 1,764–2,052 节点轻会话里，单次 `focus()` 仍有 **64.6–83.4ms**。建议传 `{ preventScroll: true }` 并推迟到 `rAF` 或动画结束后。
-   - 在 6,073 节点会话拦截全部 4 处 `inert` 写入后，`elementsStyled` 仍为 **3,178 → 3,178**，耗时仅从 **181.3ms → 160.8ms**（-20.5ms），`inert` 属次因而非主因。
+3. **同步 `focus()` 与 `inert` 实测更正（2026-12-20 二次复核）**
+   - 此前「拦截全部 4 处 `inert` 后 `elementsStyled` 不变（3,178 → 3,178）」系当时第 1 条 93B `:has()` 规则仍在位、提前标脏整页所致。去掉 93B 与 `visibility` 翻转后，在 6,435 节点会话实测 `inert` 才是核心主因：`leftClose` 去掉 `inert` 后 `UpdateLayoutTree` 从 **1,447 节点 / 150.9ms 降至 70 节点 / 11.8ms（-92.2%）**。
+   - 打开左抽屉时，layout effect 同步调用 `Collapse sidebar` 按钮的 `focus()`，6,435 节点实测单次 **111.6ms**（1,764–2,052 节点轻会话亦有 **64.6–83.4ms**）。建议传 `{ preventScroll: true }` 并推迟到 `rAF` 或动画结束后。
+   - 插件侧已在 `93c2ef0` 新增移动端可卸载绕行效果（`src/client/effects/drawer-jank-bypass.ts`）：实测 `leftOpen` 1% low `3.2 → 15.0 FPS`（`max 316.6 → 66.7ms`）、`leftClose` 1% low `3.3 → 20.0 FPS`（`max 300.0 → 50.0ms`，0 帧 >50ms）。
+   - 右抽屉（6,496 节点热开关）Profile 显示 `RIGHT_OPEN_WARM`（`UpdateLayoutTree 63.9ms`，2,466 节点）与 `RIGHT_CLOSE_WARM`（`135.6ms`，2,466 节点）头号热点为 `chipMinimum`（60 / 127 采样），且宿主同时给右栏 `SECTION` 切换 `inert`（未在 `93c2ef0` 拦截范围内）。
