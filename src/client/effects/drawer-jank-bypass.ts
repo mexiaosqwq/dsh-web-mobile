@@ -1,6 +1,7 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { markDrawerTransition } from '../platform/drawer-open.ts'
+import { findFrame } from '../platform/frame.ts'
 
 /**
  * Mobile drawer jank bypass (user-approved runtime mitigation for DSH 0.3.0rc4).
@@ -23,14 +24,25 @@ import { markDrawerTransition } from '../platform/drawer-open.ts'
  */
 
 const WINDOWS_HAS_RE = /html\[data-windows-titlebar\]:has\(\[data-sidebar-collapsed[^\]]*\]\)\{[^}]*\}/
+const SHELL_COLUMN_MATCH =
+  '[data-mobile-nav="sidebar"], [data-mobile-nav="center"], [class*="_sidebarCol"], [class*="_centerCol"], ' +
+  '[data-rightbar-col], [data-shell-bottom], [data-shell-leading]'
 const SHELL_CHILD_SELECTOR =
   ':scope > [data-mobile-nav="sidebar"], :scope > [data-mobile-nav="center"], ' +
+  ':scope > [class*="_sidebarCol"], :scope > [class*="_centerCol"], ' +
   ':scope > [data-rightbar-col], :scope > [data-shell-bottom], :scope > [data-shell-leading]'
 
 function isShellColumn(el: Element): boolean {
   const parent = el.parentElement
-  if (parent === null || !parent.matches('[data-mobile-nav="frame"]')) return false
-  return el.matches('[data-mobile-nav="sidebar"], [data-mobile-nav="center"], [data-rightbar-col], [data-shell-bottom], [data-shell-leading]')
+  if (parent === null) return false
+  if (!parent.matches('[data-mobile-nav="frame"]') && parent.querySelector(':scope > [data-shell-overlay]') === null) {
+    return false
+  }
+  return el.matches(SHELL_COLUMN_MATCH)
+}
+
+function getShellFrame(): Element | null {
+  return document.querySelector('[data-mobile-nav="frame"]') ?? findFrame()
 }
 
 function isHostSidebarToggle(target: EventTarget | null): boolean {
@@ -102,22 +114,38 @@ export function installDrawerJankBypass(ctx: ClientContext): void {
       setDesc?.configurable !== false && remDesc?.configurable !== false
     ) {
       const savedInert = new Map<Element, string>()
-      const frame = document.querySelector('[data-mobile-nav="frame"]')
-      if (frame !== null) {
-        for (const col of frame.querySelectorAll(SHELL_CHILD_SELECTOR)) {
+      const stripShellInert = (): boolean => {
+        const frame = getShellFrame()
+        if (frame === null) return false
+        const cols = frame.querySelectorAll(SHELL_CHILD_SELECTOR)
+        if (cols.length === 0) return false
+        for (const col of cols) {
           const val = col.getAttribute('inert')
           if (val !== null) {
-            savedInert.set(col, val)
+            if (!savedInert.has(col)) savedInert.set(col, val)
             origRem.call(col, 'inert')
           }
         }
+        return true
+      }
+      if (!stripShellInert() && typeof MutationObserver === 'function') {
+        // React can mount AppFrame (with collapsed sidebarCol inert="") after
+        // apply(ctx) runs and before frame-marker stamps data-mobile-nav="frame".
+        const inertObs = new MutationObserver(() => {
+          if (stripShellInert()) inertObs.disconnect()
+        })
+        inertObs.observe(document.documentElement, { childList: true, subtree: true })
+        cleanups.push(() => inertObs.disconnect())
       }
       const wrappedSet = function setAttribute(this: Element, name: string, value: string): void {
         if (name === 'inert' && isShellColumn(this)) return
         origSet.call(this, name, value)
       }
       const wrappedRem = function removeAttribute(this: Element, name: string): void {
-        if (name === 'inert' && isShellColumn(this)) return
+        // Never swallow removeAttribute('inert') while the element actually carries
+        // `inert`: React can set `inert` before appending a newly mounted shell
+        // column to `frame`, and blocking removal traps the open sidebar inert.
+        if (name === 'inert' && isShellColumn(this) && !this.hasAttribute('inert')) return
         origRem.call(this, name)
       }
       try {
@@ -136,8 +164,12 @@ export function installDrawerJankBypass(ctx: ClientContext): void {
           if (Object.getOwnPropertyDescriptor(proto, 'removeAttribute')?.value === wrappedRem) {
             if (remDesc) Object.defineProperty(proto, 'removeAttribute', remDesc)
           }
+          const currentFrame = getShellFrame()
+          const isCollapsed = currentFrame?.hasAttribute('data-sidebar-collapsed') ?? false
           for (const [col, val] of savedInert) {
-            if (col.isConnected) origSet.call(col, 'inert', val)
+            if (!col.isConnected) continue
+            const isSidebarCol = col.matches('[data-mobile-nav="sidebar"], [class*="_sidebarCol"]')
+            if (isSidebarCol ? isCollapsed : !isCollapsed) origSet.call(col, 'inert', val)
           }
           savedInert.clear()
         })
