@@ -109,7 +109,7 @@ test('CSS: the panel slides in from the side, the snapshot slides back out at dr
 })
 
 test('reduced-motion switches both panel animations off', () => {
-  const block = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce) {\n    [data-mobile-nav="frame"]:has([class*="panelRow"]'))
+  const block = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce) {\n    [data-mobile-nav="frame"][data-mobile-panel-open]'))
   const head = block.slice(0, 700)
   assert.match(head, /\[data-mobile-nav="panel-ghost"\]/)
   assert.match(head, /animation: none !important/)
@@ -451,11 +451,12 @@ test('all three plugin detail roots expose their crumb as the subpage back contr
   }
 })
 
-test('subpage levels are pre-armed before a back press, never after one', () => {
+test('back entries are pre-armed for every layer, never pushed in popstate', () => {
   // 真机三轮实测（2026-10-20）：这个 WebView 会把「与同文档遍历同一任务」里发出的
   // pushState 丢掉 —— popstate 里、紧随的 rAF 里、再晚一拍的 setTimeout(0) 里都丢。
-  // 所以条目必须**在返回动作之前**就备好：面板自己一条，每进一层子页再预推一条；
-  // 返回只是消费已有条目，绝不在 popstate 里补。
+  // 所以条目必须**在返回动作之前**就备好：面板根页 1 条 + 每层子页 1 条 + 每层
+  // 宿主弹层/菜单/抽屉 1 条；返回只消费已有条目。历史条目可互换，所以用统一的
+  // armed/target 计数，抽屉关闭同时面板打开时只转移条目，不再一推一弹。
   const popBody = EXIT.slice(
     EXIT.indexOf('function onPopState(): void {'),
     EXIT.indexOf('function listen(): void {'),
@@ -466,15 +467,23 @@ test('subpage levels are pre-armed before a back press, never after one', () => 
     EXIT.indexOf('ensure: (): void => {'),
     EXIT.indexOf('dispose: (): void => {'),
   )
-  assert.match(ensureBody, /armRoot\(\)/, '面板根页保留自己那条 entry')
-  assert.match(ensureBody, /armExtra\(\)/, '进入更深一层时必须预推一条 entry')
-  assert.match(ensureBody, /current > previous/, '按层级比较决定推 / 让')
+  assert.match(ensureBody, /const target = targetEntries\(panelOpen\)/, '每帧按当前层数计算目标条目')
+  assert.match(ensureBody, /while \(armed < wanted\)/, '打开层时预推补足，不等到 back 才补')
+  assert.match(ensureBody, /armed \+= 1/, '预推成功后必须记账')
+  assert.match(ensureBody, /armed > wanted/, '层被按钮关闭时要归还多出来的条目')
+  assert.match(EXIT, /let pending = 0/, 'pending 覆盖 popstate 到 React 提交的窗口')
   const levelBody = EXIT.slice(
     EXIT.indexOf('function levelOf('),
-    EXIT.indexOf('function onPopState(): void {'),
+    EXIT.indexOf('function closeTopOverlay(): void {'),
   )
   assert.match(levelBody, /_moreBack/, '「更多」列表算第 1 级')
-  assert.match(EXIT, /if \(pushEntry\(\)\) extraArmed \+= 1/, '预推成功后必须记账')
+  const targetBody = EXIT.slice(
+    EXIT.indexOf('function targetEntries(panelOpen: boolean): number {'),
+    EXIT.indexOf('function levelOf('),
+  )
+  assert.match(targetBody, /backLayers\(\)\.length/, '宿主弹层/菜单/抽屉都计入目标条目')
+  assert.match(targetBody, /panelLeaving \|\| !panelOpen/, '面板根页仍占一条')
+  assert.match(targetBody, /levelOf\(subpageControl\(true\)\)/, '子页层数同样预推')
 })
 
 test('exit() no longer broadcasts the removed focus-guard event', () => {
@@ -484,22 +493,31 @@ test('exit() no longer broadcasts the removed focus-guard event', () => {
   assert.match(EXIT, /setAttribute\(PANEL_EXIT_ATTR, ''\)/)
 })
 
-test('the system back climbs one subpage level and consumes the level entry', () => {
+test('the system back closes the top layer: overlays first, then subpage, then panel', () => {
   const popBody = EXIT.slice(
     EXIT.indexOf('function onPopState(): void {'),
     EXIT.indexOf('function listen(): void {'),
   )
-  // 消费顺序 LIFO：先扣子页层级的条数，扣完才动面板自己那条。
-  assert.match(popBody, /if \(extraArmed > 0\) extraArmed -= 1\s*\n\s*else if \(rootArmed\) rootArmed = false/,
-    '返回必须先消费子页层级 entries，最后才消费面板 entry')
+  assert.ok(popBody.includes('armed -= 1'), '消费一条预置 entry')
+  assert.ok(popBody.includes('closeTopOverlay()'), '宿主弹层/菜单/抽屉由 Escape 关闭')
   assert.ok(
-    popBody.indexOf('backOneLevel()') > popBody.indexOf('subpageControl()'),
+    popBody.indexOf('closeTopOverlay()') < popBody.indexOf('backOneLevel()'),
+    '弹层在最上层，先于面板子页')
+  assert.ok(
+    popBody.indexOf('subpageControl()') < popBody.indexOf('backOneLevel()'),
     '子页分支必须先判定子页在场',
   )
   assert.ok(
     popBody.indexOf('backOneLevel()') < popBody.indexOf('exitPanel()'),
     '子页分支必须在 exitPanel() 之前 return（否则整层退出）',
   )
+  // 宿主弹层的统一词汇是 Escape：useModalLayer / ImageLightbox / ContextMeter /
+  // 菜单 / 插件自己的 delete / file-picker 都吃它；画在最上的宿主 dialog、
+  // 菜单与抽屉都要被识别为层。
+  assert.match(EXIT, /\[role="dialog"\]\[aria-modal="true"\]/)
+  assert.match(EXIT, /'\[data-menu-popup\]'/)
+  assert.match(EXIT, /'\[role="menu"\]'/)
+  assert.match(EXIT, /function closeTopOverlay\(\): void \{[\s\S]*new KeyboardEvent\('keydown', \{[\s\S]*key: 'Escape'/)
   // back() 本身：先点宿主控件，根页才落到 exit()。
   const backBody = EXIT.slice(
     EXIT.indexOf('const back = (): void => {'),
@@ -514,32 +532,10 @@ test('the system back climbs one subpage level and consumes the level entry', ()
   const FAB = readFileSync(join(ROOT, 'src/client/effects/drawer-layer.ts'), 'utf8')
   assert.match(FAB, /panelExit\.back\(\)/, 'FAB 的返回必须走 panelExit.back()')
   assert.doesNotMatch(FAB, /panelExit\.exit\(\)/, 'FAB 不得再直接整层退出')
-})
-
-test('subpage levels are pre-armed before a back press, never after one', () => {
-  // 真机三轮实测（2026-10-20）：这个 WebView 会把「与同文档遍历同一任务」里发出的
-  // pushState 丢掉 —— popstate 里、紧随的 rAF 里、再晚一拍的 setTimeout(0) 里都丢。
-  // 所以条目必须**在返回动作之前**就备好：面板自己一条，每进一层子页再预推一条；
-  // 返回只是消费已有条目，绝不在 popstate 里补。
-  const popBody = EXIT.slice(
-    EXIT.indexOf('function onPopState(): void {'),
-    EXIT.indexOf('function listen(): void {'),
-  )
-  assert.doesNotMatch(popBody, /pushEntry\(\)/, 'popstate 里不得再 push entry')
-  assert.match(popBody, /backOneLevel\(\)/, '子页返回仍然只升一级')
-  const ensureBody = EXIT.slice(
-    EXIT.indexOf('ensure: (): void => {'),
-    EXIT.indexOf('dispose: (): void => {'),
-  )
-  assert.match(ensureBody, /armRoot\(\)/, '面板根页保留自己那条 entry')
-  assert.match(ensureBody, /armExtra\(\)/, '进入更深一层时必须预推一条 entry')
-  assert.match(ensureBody, /current > previous/, '按层级比较决定推 / 让')
-  const levelBody = EXIT.slice(
-    EXIT.indexOf('function levelOf('),
-    EXIT.indexOf('function onPopState(): void {'),
-  )
-  assert.match(levelBody, /_moreBack/, '「更多」列表算第 1 级')
-  assert.match(EXIT, /if \(pushEntry\(\)\) extraArmed \+= 1/, '预推成功后必须记账')
+  // 顶层是菜单时 Escape 属于菜单，抽屉不得跟着关；否则返回键会一次关两层。
+  const drawerClose = readFileSync(join(ROOT, 'src/client/effects/drawer-close.ts'), 'utf8')
+  assert.match(drawerClose, /\[data-menu-popup\], \[role="menu"\]/, 'drawer-close 要识别打开的菜单')
+  assert.match(drawerClose, /openMenuOpen\(\)/, 'Escape 让位给打开的菜单')
 })
 
 // 2026-11-06 性能初审 B：ensure 先 panelViewOpen() 判一次开态，subpageControl() 里

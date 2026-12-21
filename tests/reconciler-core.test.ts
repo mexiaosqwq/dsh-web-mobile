@@ -338,7 +338,7 @@ const EXPECTED_SCOPES: Record<string, string[]> = {
   'gesture-toggle': ['*'],
   'stats-line': ['*', TEXT_MUTATION_SCOPE],
   'drawer-layer': ['*', 'data-sidebar-collapsed', 'data-phase'],
-  'panel-back-exit': ['*'],
+  'panel-back-exit': ['*', 'class', 'data-sidebar-collapsed'],
   // 2026-10-20：灯箱缩放层随 portal 挂载/卸载（body 直挂 dialog），故吃树键。
   'image-lightbox-zoom': ['*'],
   // 2026-10-25：提问卡展开按钮（宿主重建卡头后幂等重挂）。几何只在视口事件上量，
@@ -347,6 +347,8 @@ const EXPECTED_SCOPES: Record<string, string[]> = {
   // 2026-11-21：会话内四键（issue #299）。宿主的会话子树重建会换掉滚动区节点，
   // 树键负责幂等重挂；按钮的可用状态只在滚动/落位时算，故不吃属性键。
   'chat-jump': ['*'],
+  // 2026-12-21：镜像非主语 :has() 规则的 O(1) DOM 标记（避免 Blink 全树失效）。
+  'has-gate-markers': ['*', 'data-phase'],
 }
 
 const sorted = (list: string[]): string[] => [...list].sort()

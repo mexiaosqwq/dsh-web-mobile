@@ -50,7 +50,7 @@ const DEBT = {
     // 实例 / 任务注册面）→ 147（第五块 viewport-meta 取走 viewport meta 所有权 / 稳定视口高度 /
     // iOS 标记）后回落进 400 行预算，条目按「只许收紧」删除（同 index.tsx 那条先例）。
     'src/client/effects/session-menu.ts': 522, // P1 搬运 import 拆行 +1（getFrame 落 platform/frame，toggleDrawer 留 phone-chrome）；2026-11-05 删低代际分支（0.1.5 直排菜单项 / sessions.clear）538 → 522
-    'src/client/effects/panel-exit.ts': 642, // P1 搬运 import 拆行 +1（getFrame 与 installMobileEffect 分属 platform 两个模块）；2026-11-05 删 session-focus-guard：退场事件常量 + 广播与理由注释 −9（651 → 642）
+    'src/client/effects/panel-exit.ts': 701, // 2026-12-20 +59：系统返回接管扩到宿主弹层/菜单/抽屉；把按类计数器改为统一的 armed/target/pending 条目账（抽屉关 + 面板开只转移 entry），补 BACK_LAYER_SELECTOR / visibleBackLayer / backLayers / closeTopOverlay 与 Escape 派发；UI 层关闭由宿主自己处理。行为由 tests/panel-exit-animation.test.ts 的源码锚钉住。更早：P1 搬运 import 拆行 +1（getFrame 与 installMobileEffect 分属 platform 两个模块）；2026-11-05 删 session-focus-guard：退场事件常量 + 广播与理由注释 −9（651 → 642）
     // 2026-10-20 +110（485 → 595）：面板子页「返回上一级」。宿主把 列表/更多/详情 做成
     // 同一个面板里的 view 状态（无 history、无叠层、无服务面），一次 pop 只能整层退出。
     // 新增行 = PANEL_SUBPAGE_BACK 四条锚点 + 为什么只能点宿主控件（不许跨包拿 store action）

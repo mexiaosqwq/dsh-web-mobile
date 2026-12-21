@@ -26,12 +26,14 @@ import { installModelMenuAnchor } from './effects/model-menu-anchor.ts'
 import { installShortcutModalKeyboardGuard } from './effects/shortcut-modal-keyboard-guard.ts'
 import { installModelMenuKeyboardGuard } from './effects/model-menu-keyboard-guard.ts'
 import { installPluginCardTap } from './effects/plugin-card-tap.ts'
+import { installPluginHeaderIntro } from './effects/plugin-header-intro.ts'
 import { installInstalledListRows } from './effects/installed-list.ts'
 import { installTabletQuickSettings } from './effects/tablet-quick-settings.ts'
 import { installAionuiCompat } from './effects/aionui-compat.ts'
 import { installComposerPasteGuard } from './effects/composer-paste-guard.ts'
 import { installComposerEnterNewline } from './effects/composer-enter-newline.ts'
 import { installFocusGestureGuard } from './effects/focus-gesture-guard.ts'
+import { installDrawerJankBypass } from './effects/drawer-jank-bypass.ts'
 import { installComposerFilePicker } from './effects/composer-file-picker.ts'
 import { installAttachmentMention } from './effects/attachment-mention.ts'
 import { installFileShare } from './effects/file-share.ts'
@@ -292,6 +294,8 @@ export function apply(ctx: ClientContext): void {
   // armed from the capture-phase tap that precedes the pane switch.
   installModelMenuKeyboardGuard(ctx)
   installPluginCardTap(ctx)
+  // 插件管理页滚动收起时，标题和简介要一起移动（见 plugin-header-intro.ts 的说明）。
+  installPluginHeaderIntro(ctx)
 
   // Multi-line paste after an IME commit keeps only the first line (host
   // Lexical routes Android's insertText paste through the text-insertion
@@ -308,6 +312,7 @@ export function apply(ctx: ClientContext): void {
   // autoFocus, returning from a subpage, switching tabs) otherwise pops the IME
   // over the page.
   installFocusGestureGuard(ctx)
+  installDrawerJankBypass(ctx)
 
   // Composer paperclip (owner report 2026-10-06): the system file picker is the
   // wrong shape and cannot pick "images only", so the tap opens the plugin's own

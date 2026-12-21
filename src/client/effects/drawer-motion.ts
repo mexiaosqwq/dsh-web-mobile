@@ -1,10 +1,11 @@
 import { PHONE_DRAWER_FRACTION, PHONE_DRAWER_QUERY } from '../platform/breakpoints.ts'
 import { getDrawer, getRightDrawer } from '../platform/frame.ts'
+import { markDrawerTransition } from '../platform/drawer-open.ts'
 
-/** Only the moving boxes receive pointer-rate styles. Progress on the frame
- * would invalidate inherited style across the entire conversation tree. */
+/** Only the moving boxes receive pointer-rate styles. Writing an inherited
+ * custom property onto the frame would invalidate style across the entire
+ * 3k-node conversation tree on drag start and end. */
 const CLOSING = 'data-mobile-drawer-closing'
-const DURATION = '--mobile-drawer-duration'
 const DOCKED = '[data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]'
 
 /** How a follow hands its inline poses back to the stylesheet.
@@ -29,28 +30,42 @@ export function drawerProgress(width: number, dx: number, start: number, side: 1
 }
 
 export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: boolean) {
-  const center = frame.querySelector<HTMLElement>(':scope > [class*="_centerCol"]')
+  const center = frame.querySelector<HTMLElement>(':scope > [data-mobile-nav="center"], :scope > [class*="_centerCol"]')
+  const hit = frame.querySelector<HTMLElement>(':scope > [data-mobile-nav="hit"]')
   const left = side === 1 ? getDrawer() : null
   const right = side === -1 ? getRightDrawer() : null
   const panes = left ? [left] : Array.from(right?.querySelectorAll<HTMLElement>(DOCKED) ?? [])
   const direction = rtl ? -1 : 1
   const width = 100 * PHONE_DRAWER_FRACTION
   const clear = (): void => {
-    frame.style.removeProperty(DURATION)
     delete frame.dataset.mobileDrawerDrag
+    center?.style.removeProperty('transition')
     center?.style.removeProperty('transform')
-    for (const pane of panes) pane.style.removeProperty('transform')
+    hit?.style.removeProperty('transition')
+    hit?.style.removeProperty('transform')
+    hit?.style.removeProperty('opacity')
+    for (const pane of panes) {
+      pane.style.removeProperty('transition')
+      pane.style.removeProperty('transform')
+    }
   }
   /** Style-only snapshot (no layout) of the poses a transition must start from. */
   const snapshot = (): void => {
     if (center !== null) void getComputedStyle(center).transform
+    if (hit !== null) {
+      void getComputedStyle(hit).transform
+      void getComputedStyle(hit).opacity
+    }
     for (const pane of panes) void getComputedStyle(pane).transform
   }
-  // Drag state: zero the transition while the finger owns the pose, and flag
-  // the frame so the stylesheet's pointer-rate (`drag`) poses apply. Both are
-  // dropped together with the inline pair by `clear()`.
-  frame.style.setProperty(DURATION, '0s')
-  frame.dataset.mobileDrawerDrag = ''
+  // Drag state: disable transitions directly on the moving boxes (never write
+  // an inherited custom property onto `frame`, which invalidates all 3k+
+  // conversation descendants), and tag the frame with the active drag side so
+  // the zero-child hit overlay shows the right veil shape from frame 1.
+  center?.style.setProperty('transition', 'none', 'important')
+  hit?.style.setProperty('transition', 'none', 'important')
+  for (const pane of panes) pane.style.setProperty('transition', 'none', 'important')
+  frame.dataset.mobileDrawerDrag = side === 1 ? 'left' : 'right'
   // Epoch stamp for the deferred revert: a new follow or a later release bumps
   // it, so a stale two-frame clear can never strip a live stroke's drag state.
   const epochKey = Symbol.for('dsh-web-mobile.drawer-follow-epoch')
@@ -59,11 +74,15 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
   return {
     frame,
     move(progress: number): void {
-      if (center !== null) {
-        // P0-1: translate3d only. The old follow also wrote scaleY per frame;
-        // that second track forced a full re-rasterization of the conversation
-        // card (2101 nodes) on every move even after the stylesheet dropped it.
-        center.style.transform = `translate3d(${direction * width * progress}vw, 0, 0)`
+      // Keep the drawer transition quiet window alive while the finger drags so
+      // deferred focus/stats-line/panel-exit timers never wake up mid-stroke.
+      markDrawerTransition()
+      const tx = `translate3d(${direction * width * progress}vw, 0, 0)`
+      const pose = side === 1 ? `${tx} scale(${1 - 0.05 * progress})` : tx
+      if (center !== null) center.style.transform = pose
+      if (hit !== null) {
+        if (side === 1) hit.style.transform = pose
+        hit.style.opacity = String(Math.abs(progress))
       }
       const offset = side === 1 ? `${direction * (progress - 1) * 100}%` : `${direction * (1 + progress) * width}vw`
       for (const pane of panes) pane.style.setProperty('transform', `translate3d(${offset}, 0, 0)`, 'important')
@@ -84,11 +103,15 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
       // or release took over; the value check also backs off when the
       // stale-style heal already dropped the pair.
       const centerPose = center?.style.getPropertyValue('transform') ?? null
+      const hitPose = hit?.style.getPropertyValue('transform') ?? null
+      const hitOpacity = hit?.style.getPropertyValue('opacity') ?? null
       const panePoses = panes.map((pane) => pane.style.getPropertyValue('transform'))
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           if (epochState[epochKey] !== token) return
           if (centerPose !== null && center !== null && center.style.getPropertyValue('transform') !== centerPose) return
+          if (hitPose !== null && hit !== null && hit.style.getPropertyValue('transform') !== hitPose) return
+          if (hitOpacity !== null && hit !== null && hit.style.getPropertyValue('opacity') !== hitOpacity) return
           if (panes.some((pane, index) => pane.style.getPropertyValue('transform') !== panePoses[index])) return
           clear()
         })
@@ -98,7 +121,10 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
 }
 
 export function holdPhoneDrawerClosed(frame: HTMLElement): void {
-  if (window.matchMedia(PHONE_DRAWER_QUERY).matches && !frame.hasAttribute(CLOSING)) frame.setAttribute(CLOSING, '')
+  if (window.matchMedia(PHONE_DRAWER_QUERY).matches && !frame.hasAttribute(CLOSING)) {
+    markDrawerTransition()
+    frame.setAttribute(CLOSING, '')
+  }
 }
 
 /** The host layout store can commit React after toggleSidebar returns. Keep

@@ -150,6 +150,59 @@ function nestedHas(prelude) {
   return false
 }
 
+// Host 0.2.2+ toggles aria-modal="true" on the sidebar drawer itself on every
+// open/close. Any :has(...aria-modal...) selector — even behind an unrelated
+// gate — triggers Blink's HasInvalidationSet over the whole conversation tree
+// (measured 71-89ms on a ~5.2k-node session). Mirror to a direct body/root
+// marker in JS instead (see drawer-layer.ts setModalBand).
+function hasContainsAriaModal(prelude) {
+  const open = []
+  let quote = null
+  let inHas = 0
+  for (let i = 0; i < prelude.length; i++) {
+    const c = prelude[i]
+    if (quote !== null) {
+      if (c === '\\') i++
+      else if (c === quote) quote = null
+      continue
+    }
+    if (c === '"' || c === "'") { quote = c; continue }
+    if (c === ')') {
+      if (open.pop()) inHas--
+      continue
+    }
+    if (c === '(') {
+      const isHas = /:has$/i.test(prelude.slice(0, i))
+      open.push(isHas)
+      if (isHas) inHas++
+      continue
+    }
+    if (inHas > 0 && prelude.startsWith('aria-modal', i)) return true
+  }
+  return false
+}
+
+// Blink indexes [class*="..."] on the `class` attribute name itself rather
+// than substring values. Pairing a bare [class*="..."] descendant/child with a
+// hot-path drawer-toggle state attribute invalidates every classed node in the
+// subtree (measured 30-105ms on a ~5.2k-node session). Replace with a
+// low-cardinality data-mobile-nav marker or pair with [role=...]/[data-...].
+const HOT_STATE_ATTR = /\[(data-mobile-nav-drawer-open|data-sidebar-collapsed|data-mobile-drawer-drag|data-mobile-drawer-closing|data-mobile-nav-right-open|aria-modal="true")(?:[=~\s\]])/
+function hotPathBareClassSub(prelude) {
+  for (const raw of prelude.split(',')) {
+    const sel = raw.trim()
+    const m = HOT_STATE_ATTR.exec(sel)
+    if (!m) continue
+    const tail = sel.slice(m.index + m[0].length)
+    for (const comp of tail.split(/[\s>+~]+/).filter(Boolean)) {
+      if (!/\[class\*=/.test(comp)) continue
+      if (/\[(role|data-)/.test(comp)) continue
+      return comp
+    }
+  }
+  return null
+}
+
 // Non-CSS source files: the producer side of the marker contract. `.css.ts` is
 // excluded because that is the consumer side being checked.
 function walkSource(dir, out = []) {
@@ -264,6 +317,17 @@ for (const name of MODULES) {
   for (const r of rules) {
     if (nestedHas(r.prelude)) {
       fail(r.line, 'nested :has() inside :has() — invalid selector, the parser drops this whole rule: ' + r.prelude.slice(0, 70))
+    }
+  }
+
+  // 5b. Blink invalidation traps on hot-path drawer toggles
+  for (const r of rules) {
+    if (hasContainsAriaModal(r.prelude)) {
+      fail(r.line, ':has() matching aria-modal invalidates the whole tree on every drawer open/close: ' + r.prelude.slice(0, 70))
+    }
+    const bareClass = hotPathBareClassSub(r.prelude)
+    if (bareClass !== null) {
+      fail(r.line, 'bare [class*=...] under a hot-path drawer state attribute (' + bareClass + ') invalidates every classed node in the subtree: ' + r.prelude.slice(0, 70))
     }
   }
 

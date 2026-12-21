@@ -49,7 +49,7 @@ const DRAWER_GATE = 'body[data-mobile-nav-drawer-open]'
 // so CSS no longer asks `body:has(...)` to walk the whole (10k+ node) tree on
 // every marker flip. The attribute is the same signal, not a second state.
 const BACKDROP_GATE = 'body[data-mobile-nav-modal-band]'
-const MODAL_ROOT = '> div:has(> [role="dialog"][aria-modal="true"])'
+const MODAL_ROOT = '> [data-mobile-nav-modal-root]'
 
 test('modal-root raise lives in the mobile popover band at the 1400 value', () => {
   assert.notEqual(bandStart, -1, 'popover band marker not found in base.css.ts')
@@ -68,19 +68,21 @@ test('the backdrop gate is mirrored to body by the layer task', () => {
   // CSS gate is a constant-time attribute match instead of a whole-tree
   // `body:has(...)` walk on every marker flip. Both set and release must be
   // present; a one-sided mirror would strand the raise open or closed.
-  assert.match(LAYER, /setModalBand\(true\)/)
-  assert.match(LAYER, /setModalBand\(false\)/)
+  assert.match(LAYER, /setModalBand\(true,\s*hasForeignModal\)/)
+  assert.match(LAYER, /setModalBand\(false(?:,\s*false)?\)/)
   assert.match(LAYER, /body\.setAttribute\(MODAL_BAND, ''\)/)
   assert.match(LAYER, /body\.removeAttribute\(MODAL_BAND\)/)
+  assert.match(LAYER, /el\.setAttribute\(MODAL_ROOT, ''\)/)
+  assert.match(LAYER, /prev\.removeAttribute\(MODAL_ROOT\)/)
   // The mirror must be driven from the marker flip itself, not another state.
   assert.match(
     LAYER,
-    /hit\.dataset\.active = ''[\s\S]{0,200}?setModalBand\(true\)/,
+    /hit\.dataset\.active = ''[\s\S]{0,200}?setModalBand\(true,\s*hasForeignModal\)/,
     'the body mirror must flip together with [data-active]',
   )
   assert.match(
     LAYER,
-    /delete hitLayer\?\.dataset\.active[\s\S]{0,200}?setModalBand\(false\)/,
+    /delete hitLayer\?\.dataset\.active[\s\S]{0,200}?setModalBand\(false(?:,\s*false)?\)/,
     'the body mirror must release with [data-active]',
   )
 })

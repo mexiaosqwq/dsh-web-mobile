@@ -1,3 +1,7 @@
+/** Record that a left or right drawer open/close transition just began. */
+export declare function markDrawerTransition(durationMs?: number): void;
+/** Remaining ms in the active drawer transition window (0 when idle). */
+export declare function drawerTransitionRemainingMs(): number;
 /**
  * Register the callback that runs right before an opening toggle.
  * @param hook - runs synchronously, before the host state flips.

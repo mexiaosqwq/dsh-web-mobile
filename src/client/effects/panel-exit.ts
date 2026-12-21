@@ -3,6 +3,7 @@ import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { panelSelectorOf } from '../core/layout-compat.ts'
 import { getFrame } from '../platform/frame.ts'
 import { installMobileEffect } from '../platform/breakpoints.ts'
+import { drawerTransitionRemainingMs } from '../platform/drawer-open.ts'
 
 /**
  * Sidebar panel exit.
@@ -79,6 +80,8 @@ function panelViewOpen(): boolean {
 
 /** Marker set on the frame while the incoming conversation fades in. */
 const PANEL_EXIT_ATTR = 'data-mobile-panel-exit'
+/** Mirror of PANEL_ROW_ACTIVE on the frame so CSS avoids frame:has(panelRow). */
+const PANEL_OPEN_ATTR = 'data-mobile-panel-open'
 
 /** Safety net: clears the marker if the reveal animation never fires. */
 const PANEL_EXIT_FALLBACK_MS = 2000
@@ -421,66 +424,95 @@ export function createPanelExit(layout: unknown): PanelExit {
    * ownership-scoped: `finishGhost` drops the one snapshot this instance
    * created, so a stale disposer cannot take down a newer instance's.
    */
-  function dispose(): void {
-    disposed = true
-    finishMain()
-    finishGhost()
+  function syncPanelOpen(open: boolean): void {
+    const f = getFrame()
+    if (f === null) return
+    if (open) { if (!f.hasAttribute(PANEL_OPEN_ATTR)) f.setAttribute(PANEL_OPEN_ATTR, '') }
+    else if (f.hasAttribute(PANEL_OPEN_ATTR)) f.removeAttribute(PANEL_OPEN_ATTR)
   }
+  function dispose(): void { disposed = true; finishMain(); finishGhost(); syncPanelOpen(false) }
 
-  return {
-    exit,
-    back,
-    panelOpen: panelOwnsMainArea,
-    subpageOpen,
-    task: createPanelBackExitTask(exit, supported, back, subpageControl),
-    dispose,
-  }
+  return { exit, back, panelOpen: panelOwnsMainArea, subpageOpen, task: createPanelBackExitTask(exit, supported, back, subpageControl, syncPanelOpen), dispose }
+}
+
+
+/**
+ * Host-owned layers that own the system back key, in addition to the sidebar
+ * panel. A host dialog (settings / shortcuts / lightbox / modal / PlatformOverlay),
+ * the mobile drawer (its own host aria-modal dialog), the plugin's body-portaled
+ * dialogs (delete confirm / file picker) and open menus/popups all sit above the
+ * page. They are counted as back layers so a swipe back closes the top layer
+ * instead of leaving the page entirely (the WebView has no app-side back stack).
+ *
+ * The selector mirrors the host's own modal/foreground vocabulary:
+ *   - host modals: role=dialog + aria-modal;
+ *   - host popovers that intentionally omit aria-modal (ContextMeter panel);
+ *   - host menus: data-menu-popup / role=menu.
+ * Visibility is checked because hidden menus can stay mounted in the drawer.
+ */
+const BACK_LAYER_SELECTOR = [
+  '[role="dialog"][aria-modal="true"]',
+  'body > [role="dialog"]:not([aria-modal="true"])',
+  '[data-menu-popup]',
+  '[role="menu"]',
+].join(', ')
+
+function visibleBackLayer(element: HTMLElement): boolean {
+  if (typeof element.closest === 'function' && element.closest('[hidden]') !== null) return false
+  if (element.getAttribute('aria-hidden') === 'true') return false
+  return typeof element.getClientRects === 'function' ? element.getClientRects().length > 0 : true
 }
 
 /**
- * The system back key / back gesture exits the panel.
+ * The system back key / back gesture exits the top layer.
  *
  * The host core does not touch the browser history at all (only the PDF preview
- * plugin does, and that is unrelated), and measured on a phone the panel view
- * sits at `history.length === 1` — pressing back there leaves the page
- * entirely. So this layer is free to take over: arm one history entry while a
- * panel is open, and exit the panel when it is popped.
+ * plugin does, and that is unrelated), and measured on a phone the page sits at
+ * `history.length === 1` — pressing back there leaves the page entirely. So
+ * this layer is free to take over: arm one history entry per open BACK LAYER
+ * (sidebar panel root + subpage levels, host dialogs/menus, the drawer), and
+ * close the topmost layer when the entry is popped.
+ *
+ * `armed` / `target` are counts, not per-kind counters: history entries are
+ * interchangeable, so a drawer closing while a sidebar panel opens transfers the
+ * entry without a push or a pop. `pending` covers the window between a popstate
+ * and React committing the closed layer, so ensure() cannot arm a fresh entry for
+ * a layer that is already leaving.
  *
  * Two edges are handled explicitly:
- *  - Our own `history.back()` (used when the panel is left by another route)
+ *  - Our own `history.back()` (used when a layer is left by a button/tap)
  *    echoes back as a popstate. `selfBackPending` swallows that echo, with a
  *    timeout so a host WebView that never emits popstate cannot leave the flag
  *    stuck and eat the user's next real back press.
- *  - Between the click and React's commit the panel row is still marked active;
- *    `panelViewOpen()` reports closed during that window, so no second history
- *    entry is armed.
+ *  - Between the click and React's commit the layer DOM is still present; the
+ *    layer readers above and `pending` keep no second history entry armed.
  *
  * @param exitPanel - the shared exit action.
- * @param supported - false on hosts with no panel-selection API; the task then
- *   never arms a history entry at all.
- * @param backOneLevel - the shared one-level action (the FAB's too): click the
- *   host's own subpage back control, or leave the panel when none is on screen.
- * @param subpageOpen - whether that host control is on screen right now. A
- *   panel subpage gets no history entry of its own, so a back press there must
- *   climb the host view and RE-ARM the entry it just consumed.
+ * @param supported - false on hosts with no panel-selection API; host overlays
+ *   still get back support, the panel itself never arms.
+ * @param backOneLevel - the shared one-level panel action (the FAB's too): click
+ *   the host's own subpage back control, or leave the panel when none is on
+ *   screen.
+ * @param subpageControl - whether that host control is on screen right now.
  */
 export function createPanelBackExitTask(
   exitPanel: () => void,
   supported: boolean,
   backOneLevel: () => void,
   subpageControl: (open?: boolean) => HTMLElement | null,
+  syncPanelOpen: (open: boolean) => void = () => {},
 ): ReconcilerTask {
-  /** Entry for the panel itself: the press that consumes it leaves the panel. */
-  let rootArmed = false
-  /** Entries pre-pushed for host subpage levels — one per level we descend. */
-  let extraArmed = 0
-  /** Which host back control is on screen; its level tells us where we are. */
-  let lastControl: HTMLElement | null = null
-  /** Set by a popstate climb so ensure() does not arm for the level it just left. */
-  let justClimbed = false
+  /** Entries currently on the history stack for our layers. */
+  let armed = 0
+  /** Layers we asked to close (via back) whose DOM has not committed away yet. */
+  let pending = 0
+  /** The layer target observed by the previous ensure(), to settle pending. */
+  let lastTarget = 0
   let listening = false
   let selfBackPending = false
   let selfBackTimer: number | null = null
+  let deferTimer: number | null = null
+  const clearDefer = (): void => { if (deferTimer !== null) { window.clearTimeout(deferTimer); deferTimer = null } }
 
   function clearSelfBack(): void {
     selfBackPending = false
@@ -511,14 +543,28 @@ export function createPanelBackExitTask(
     }
   }
 
-  function armRoot(): void {
-    if (!supported || rootArmed) return
-    if (pushEntry()) rootArmed = true
+  /** Visible host / plugin layers that own the back key, bottom to top. */
+  function backLayers(): HTMLElement[] {
+    const out: HTMLElement[] = []
+    const seen = new Set<Element>()
+    for (const element of document.querySelectorAll(BACK_LAYER_SELECTOR)) {
+      if (!(element instanceof HTMLElement) || seen.has(element) || !visibleBackLayer(element)) continue
+      seen.add(element)
+      out.push(element)
+    }
+    return out
   }
 
-  function armExtra(): void {
-    if (!supported) return
-    if (pushEntry()) extraArmed += 1
+  /**
+   * The number of history entries this page's layers should hold: one per
+   * overlay layer, plus the panel root and its pre-armed subpage levels. Host
+   * dialogs/menus sit above the panel but the count is enough to decide push/pop;
+   * the DOM decides which layer a back closes.
+   */
+  function targetEntries(panelOpen: boolean): number {
+    const overlays = backLayers().length
+    if (!supported || panelLeaving || !panelOpen) return overlays
+    return overlays + 1 + levelOf(subpageControl(true))
   }
 
   /** Deeper control = deeper host view. 0 = panel root, 1 = more list, 2 = detail. */
@@ -527,22 +573,41 @@ export function createPanelBackExitTask(
     return control.className.includes('_moreBack') ? 1 : 2
   }
 
+  /**
+   * Close the topmost layer through the host's own close path. Escape is the
+   * common vocabulary (useModalLayer, ImageLightbox, ContextMeter, menus, the
+   * plugin's own delete / file-picker dialogs, drawer-close); `isTrusted` is
+   * irrelevant to those handlers. Dispatch on the active element so element-level
+   * handlers and document/window listeners both see it.
+   */
+  function closeTopOverlay(): void {
+    const target = document.activeElement instanceof Element ? document.activeElement : document.body
+    if (target === null) return
+    target.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
+    }))
+  }
+
   function onPopState(): void {
     if (selfBackPending) {
       clearSelfBack()
       return
     }
-    // LIFO: the per-level entries sit above the panel entry, so the top one is
-    // an extra entry while any remain.
-    if (extraArmed > 0) extraArmed -= 1
-    else if (rootArmed) rootArmed = false
-    else return
-    if (panelViewOpen() && subpageControl() !== null) {
-      justClimbed = true
-      backOneLevel()
+    if (armed <= 0) return
+    armed -= 1
+    if (backLayers().length > 0) {
+      pending += 1
+      closeTopOverlay()
       return
     }
-    if (panelViewOpen()) exitPanel()
+    if (supported && panelViewOpen()) {
+      pending += 1
+      if (subpageControl() !== null) {
+        backOneLevel()
+        return
+      }
+      exitPanel()
+    }
   }
 
   function listen(): void {
@@ -557,57 +622,53 @@ export function createPanelBackExitTask(
     listening = false
   }
 
-  return {
+  const task: ReconcilerTask = {
     name: 'panel-back-exit',
-    scopes: ['*'],
+    // The drawer's open state reaches the DOM as data-sidebar-collapsed on the
+    // frame (and a class swap on the sidebar root); a modal/menu portal adds or
+    // removes nodes. Without those attribute keys a pure drawer toggle would
+    // wait for a later tree mutation before its history entry is armed.
+    scopes: ['*', 'class', 'data-sidebar-collapsed'],
     /*
      * Entries are pushed BEFORE a back press, never after: this WebView drops a
      * pushState issued in the same task as a same-document traversal (measured
      * 2026-10-20 three ways — inside popstate, from the reconciler rAF right
-     * after it, and from a setTimeout(0) task). So the panel pushes one entry
-     * for itself, and one more for every host subpage level it descends into;
-     * a back press then merely consumes what is already there.
+     * after it, and from a setTimeout(0) task). So the task pre-arms one entry
+     * per open layer; a back press merely consumes what is already there. The
+     * same entry budget lets a drawer-close + panel-open transition transfer an
+     * entry instead of racing a pop against a push.
      */
     ensure: (): void => {
-      if (!supported) return
       listen()
-      if (!panelViewOpen()) {
-        if (rootArmed) {
-          rootArmed = false
-          selfBack()
-        }
-        lastControl = null
-        justClimbed = false
+      const panelOpen = panelOwnsMainArea()
+      syncPanelOpen(panelOpen)
+      const wait = drawerTransitionRemainingMs()
+      if (wait > 0) {
+        const frame = getFrame()
+        if (armed === 0 && frame !== null && !frame.hasAttribute('data-sidebar-collapsed') && pushEntry()) armed = 1
+        if (deferTimer === null) deferTimer = window.setTimeout(() => { deferTimer = null; task.ensure() }, Math.ceil(wait) + 16)
         return
       }
-      armRoot()
-      const control = subpageControl(true) // panelViewOpen() 刚读过：同拍复用，3 次查询 → 2 次。
-      const previous = levelOf(lastControl)
-      const current = levelOf(control)
-      if (current === previous) return
-      const climbed = justClimbed
-      justClimbed = false
-      lastControl = control
-      if (current > previous) {
-        if (!climbed) armExtra()
-        return
-      }
-      // Went up without a back press (host crumb or the FAB): give back the
-      // entry that level was holding.
-      if (!climbed && extraArmed > 0) {
-        extraArmed -= 1
-        selfBack()
-      }
+      clearDefer()
+      const target = targetEntries(panelOpen)
+      if (pending > 0 && target < lastTarget) pending = Math.max(0, pending - (lastTarget - target))
+      lastTarget = target
+      const wanted = Math.max(0, target - pending)
+      if (armed < wanted) { while (armed < wanted) { if (!pushEntry()) break; armed += 1 } return }
+      if (armed > wanted) { armed -= 1; selfBack() }
     },
     dispose: (): void => {
       unlisten()
       clearSelfBack()
-      if (rootArmed) {
-        rootArmed = false
+      clearDefer()
+      pending = 0
+      if (armed > 0) {
+        armed = 0
         selfBack()
       }
     },
   }
+  return task
 }
 
 /**

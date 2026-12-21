@@ -28,6 +28,7 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { getFrame } from '../platform/frame.ts'
+import { markDrawerTransition } from '../platform/drawer-open.ts'
 
 /** The exact predicate the frame-level pose rules used before the marker
  *  existed. `[hidden] *` covers an ancestor-hidden panel too, so the marker
@@ -45,9 +46,15 @@ const MARKER = 'data-mobile-nav-right-open'
 /** Attributes that can change the answer. `data-sidebar-right-opening` is
  *  deliberately absent: it marks the entry transition, not the state. */
 const STATE_ATTRIBUTES = ['data-sidebar-right-open', 'data-sidebar-right-panel', 'hidden']
+const RIGHT_CONTROL = '[data-sidebar-right-expand]:not([disabled]), [data-sidebar-right-toggle]'
+/** How long an optimistic right-drawer marker waits for the host commit before
+ *  reconciling (same confirm budget as drawer-layer.ts's OPEN_CONFIRM_MS). */
+const OPTIMISTIC_CONFIRM_MS = 120
 
 export function installRightDrawerMarker(ctx: ClientContext): void {
   installMobileEffect(ctx, 'dsh-web-mobile: right drawer marker', () => {
+    let confirmTimer: number | null = null
+    const isPrewarming = (): boolean => document.documentElement.hasAttribute('data-mobile-drawer-prewarm')
     const sync = (): void => {
       const frame = getFrame()
       if (frame === null) return
@@ -56,23 +63,66 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
       // Conditional writes: ensure() runs on unrelated mutation bursts too, and
       // a same-value setAttribute would still queue an attribute record.
       if (open) {
+        if (!frame.hasAttribute(MARKER)) {
+          if (!isPrewarming()) markDrawerTransition()
+          frame.setAttribute(MARKER, '')
+        }
+      } else if (frame.hasAttribute(MARKER)) {
+        if (!isPrewarming()) markDrawerTransition()
+        frame.removeAttribute(MARKER)
+      }
+    }
+    // Optimistically flip the frame marker and arm the transition quiet window
+    // in capture phase BEFORE React handles the expand/toggle click. Without
+    // this, React's useLayoutEffect (dockkit measurePaneFits / chipMinimum)
+    // flushes style #1 and our MutationObserver flips the marker in a microtask
+    // to force a second full-page style recalc (~115ms -> ~230ms). A one-shot
+    // confirm timer self-heals if the click is vetoed by the host.
+    const onControlClick = (event: MouseEvent): void => {
+      if (isPrewarming()) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const control = target.closest(RIGHT_CONTROL)
+      if (control === null) return
+      const frame = getFrame()
+      if (frame === null) return
+      const willOpen = control.hasAttribute('data-sidebar-right-expand') || !frame.hasAttribute(MARKER)
+      markDrawerTransition()
+      if (willOpen) {
         if (!frame.hasAttribute(MARKER)) frame.setAttribute(MARKER, '')
-      } else if (frame.hasAttribute(MARKER)) frame.removeAttribute(MARKER)
+      } else if (frame.hasAttribute(MARKER)) {
+        frame.removeAttribute(MARKER)
+      }
+      if (confirmTimer !== null) window.clearTimeout(confirmTimer)
+      confirmTimer = window.setTimeout(() => {
+        confirmTimer = null
+        sync()
+      }, OPTIMISTIC_CONFIRM_MS)
+    }
+    const hasPanelNode = (nodes: NodeList): boolean => {
+      for (let i = 0; i < nodes.length; i += 1) {
+        const node = nodes[i]
+        if (node !== undefined && node.nodeType === 1) {
+          const el = node as Element
+          if (el.matches(PANEL) || el.querySelector(PANEL) !== null) return true
+        }
+      }
+      return false
     }
     const observer = new MutationObserver((records) => {
-      for (const record of records) {
+      for (let i = 0; i < records.length; i += 1) {
+        const record = records[i]!
         if (record.type === 'attributes') {
           sync()
           return
         }
-        for (const node of [...record.addedNodes, ...record.removedNodes]) {
-          if (node instanceof Element && (node.matches(PANEL) || node.querySelector(PANEL) !== null)) {
-            sync()
-            return
-          }
+        if (hasPanelNode(record.addedNodes) || hasPanelNode(record.removedNodes)) {
+          sync()
+          return
         }
       }
     })
+    document.addEventListener('click', onControlClick, true)
     observer.observe(document.documentElement, {
       attributes: true,
       childList: true,
@@ -83,6 +133,11 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
     // unrelated mutation: a panel already open keeps its pushed pose.
     sync()
     return () => {
+      document.removeEventListener('click', onControlClick, true)
+      if (confirmTimer !== null) {
+        window.clearTimeout(confirmTimer)
+        confirmTimer = null
+      }
       observer.disconnect()
       getFrame()?.removeAttribute(MARKER)
     }

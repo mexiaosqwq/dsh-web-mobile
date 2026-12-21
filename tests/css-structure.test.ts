@@ -106,10 +106,10 @@ function runChecker(root: string): { out: string, code: number } {
   }
 }
 
-const NESTED_DEAD_RULE = ':has(> [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not([data-shortcut-modal="shortcuts"])) > :first-child { animation: none; }'
+const NESTED_DEAD_RULE = ':has(> [data-shortcut-modal="settings"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not([data-shortcut-modal="shortcuts"])) > :first-child { animation: none; }'
 const LEGAL_PARALLEL = '[aria-modal="true"]:has(> :first-child):has(> :last-child) { animation: none; }'
 const LEGAL_NOT_HAS = '[aria-modal="true"]:not(:has([role="navigation"])) { animation: none; }'
-const LEGAL_ATTR_ONLY = ':has(> [aria-modal="true"][data-shortcut-modal="settings"]) > [class*="_mask"] { animation: none; }'
+const LEGAL_ATTR_ONLY = ':has(> [data-shortcut-modal="settings"]) > [class*="_mask"] { animation: none; }'
 
 test('a nested :has() is detected and reported fatal', () => {
   const baseline = runChecker(buildStyleRoot())
@@ -133,6 +133,28 @@ test('legal :has() shapes are not reported fatal', () => {
     assert.match(out, /0 fatal/, `${label} must not add a fatal`)
     assert.doesNotMatch(out, /nested :has\(\)/, `${label} must not be reported as nested`)
   }
+})
+
+test('hot-path Blink invalidation traps are reported fatal while anchored rules stay legal', () => {
+  const ariaModalHas = runChecker(buildStyleRoot('body[data-mobile-nav-modal-band] > div:has(> [role="dialog"][aria-modal="true"]) { z-index: 1400; }'))
+  assert.equal(ariaModalHas.code, 1)
+  assert.match(ariaModalHas.out, /:has\(\) matching aria-modal/)
+
+  const bareClassHot = runChecker(buildStyleRoot('[data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [class*="_centerCol"] { transform: none; }'))
+  assert.equal(bareClassHot.code, 1)
+  assert.match(bareClassHot.out, /bare \[class\*=\.\.\.\] under a hot-path drawer state attribute/)
+
+  const ariaModalClassSub = runChecker(buildStyleRoot('[aria-modal="true"] [class*="_tabs"] { flex-wrap: wrap; }'))
+  assert.equal(ariaModalClassSub.code, 1)
+  assert.match(ariaModalClassSub.out, /bare \[class\*=\.\.\.\] under a hot-path drawer state attribute/)
+
+  const anchoredRole = runChecker(buildStyleRoot('body[data-mobile-nav-drawer-open] > [role="menu"][class*="moreMenu"] { z-index: 1400; }'))
+  assert.equal(anchoredRole.code, 0, anchoredRole.out)
+  assert.match(anchoredRole.out, /0 fatal/)
+
+  const outerAriaModal = runChecker(buildStyleRoot('[aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])) { animation: none; }'))
+  assert.equal(outerAriaModal.code, 0, outerAriaModal.out)
+  assert.match(outerAriaModal.out, /0 fatal/)
 })
 
 // --- patch registry (scripts/patch-registry-check.mjs, 2026-10-13) -------------

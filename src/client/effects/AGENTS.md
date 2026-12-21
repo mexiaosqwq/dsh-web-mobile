@@ -1,7 +1,7 @@
 # effects/ · 效果模块背景
 
 改动 `src/client/effects/` 下任意文件时本文件会自动进入上下文；改别的目录时它不出现。
-每个模块的背景与根因写在**该文件自己的文档块**里（44/46 有，位置在 imports 之后的导出上方），
+每个模块的背景与根因写在**该文件自己的文档块**里（45/47 有，位置在 imports 之后的导出上方），
 这里补的是跨模块共享的形状约束与源码里没写下的细节。
 
 ## 分层与依赖
@@ -24,7 +24,10 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   在同一次 commit 卸载面板，动画落在 0×0 空槽上。
 - **`panel-exit.ts` 的 history 条目必须「提前备」**：这个 WebView 会丢掉与同文档遍历同一任务
   里发出的 `pushState`（popstate 内 / 紧随 rAF / 再晚一拍的 setTimeout 都实测丢过）。所以面板
-  自己一条、每下一层子页再预推一条；`popstate` 只消费已有条目、绝不补。
+  根页一条、每下一层子页再预推一条、每个打开的宿主弹层 / 菜单 / 抽屉（含插件自己的 delete / file-picker dialog）也各预推一条；
+  `popstate` 只消费已有条目、绝不补。条目按统一计数（`armed` / `target` / `pending`）账，不按层类分别计数：
+  抽屉关闭同时面板打开只转移已有条目，避免一 push 一 pop 竞争。宿主弹层统一派发 Escape 走它们自己的关闭路径
+  （`useModalLayer` / 菜单 / 抽屉 Escape 守卫），`drawer-close` 让位给打开中的菜单，一次返回不会连关抽屉。
 - **`composer-file-picker.ts` 定位必须重锚定**：点回形针会让软键盘收起、布局整体下移一个键盘
   高，只在打开时算一次坐标的 `position:fixed` 浮层会停在会话中部。视口一变（`resize` /
   `orientationchange` / `visualViewport` 的 `resize`+`scroll`）就要重算。
@@ -105,11 +108,14 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   「再点关闭」同型修补：宿主把菜单开成 `<Menu anchor={null} portal>`，触发器在 Menu 子树外，
   于是「外部 pointerdown 关闭」把自己的第二击也吃掉。
 - `aionui-compat.ts` — dsh-web-ui explorer/preview markers + sheet rise 动画。
+- `plugin-header-intro.ts` — 插件管理页滚动页首：简介跟着标题一起上移后，摘掉宿主给已
+  不可见简介设的 inert（否则那行里的 info 按钮点不到）。同一形状在 layout.css.ts 的
+  `plugin-page-head-intro-follows-title` 里，带 tabs 的页首不碰。
 - `file-viewer-compat.ts` / `file-share.ts` / `attachment-mention.ts` /
   `model-menu-anchor.ts` / `plugin-card-tap.ts` / `session-row-fiber.ts` /
   `drawer-layer.ts`
   — 兼容与定位类，背景见各文件自己的文档块。
-- `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 44 个的
+- `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 45 个的
   背景都在文件内 JSDoc 里）：前者是已安装列表的触摸/布局修补；后者是预览全屏切换按钮的
   reconciler 任务（`preview-fullscreen-toggle`）。
 - `composer-paste-guard.ts` — 手机档多行粘贴只剩首行（2026-10 报障）：输入法上屏后的

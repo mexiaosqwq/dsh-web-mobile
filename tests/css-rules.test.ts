@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findRuleBlocks, matchesSelectorText, fontSizeFor } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks, matchesSelectorText } from '../src/client/core/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 import { BASE_CSS } from '../src/client/styles/base.css.ts'
 import { COMPAT_CSS } from '../src/client/styles/compat.css.ts'
@@ -31,22 +31,43 @@ test('matchesSelectorText handles plain, class-substring and :has() arms', () =>
 })
 
 test('the message text family carries no hardcoded px font-size', () => {
-  const hit = fontSizeFor(LAYOUT_CSS, MESSAGE_P)
-  assert.ok(hit !== null, 'expected a message text rule to match the fixture')
-  assert.doesNotMatch(hit.value, /^\s*[\d.]+px/, `hardcoded size in: ${hit.selector}`)
-  assert.match(hit.value, /var\(/)
+  const blocks = findRuleBlocks(LAYOUT_CSS)
+  const prose = blocks.find((b) => b.selector.includes('[data-mobile-nav-prose-scroll]') && /font-size:/.test(b.body))
+  assert.ok(prose !== undefined, 'expected the message prose scroll rule')
+  const val = /font-size:\s*([^;]+)/.exec(prose.body)?.[1] ?? ''
+  assert.doesNotMatch(val, /^\s*[\d.]+px/, `hardcoded size in: ${prose.selector}`)
+  assert.match(val, /var\(/)
+  const inheritRule = blocks.find((b) => b.selector.includes('[data-mobile-nav-prose-scroll] p') && /font-size:/.test(b.body))
+  assert.ok(inheritRule !== undefined, 'expected the prose descendant inherit rule')
+  assert.match(inheritRule.body, /font-size:\s*inherit\s*!important/)
 })
 
 test('long-conversation message blocks skip off-screen layout (2026-10-07 实测)', () => {
   // 真宿主取证：点抽屉在长会话上 236ms longtask、短会话 0ms；profile 显示代价在宿主渲染
   // （(program) 1216ms + 宿主 getAnimations 75ms），插件 JS 仅 ~8ms。
-  // 靠给会话滚动区里的直接子块 content-visibility:auto 削掉（A/B：247/62/143ms → 57/61/70ms）。
-  const selector = '[data-mobile-nav="frame"] [class*="scrollBody"] [class*="_scroll"]:not([class*="scrollBody"]) > *'
-  assert.ok(LAYOUT_CSS.includes(selector), '窄选择器（只打滚动区的直接子块）在位')
+  // 靠给会话流里的消息块 content-visibility:auto 削掉（A/B：247/62/143ms → 57/61/70ms）。
+  const selector = '[data-mobile-nav="frame"] [class*="scrollBody"] [data-slot="conversation.chat.flow"] > :not([data-chat-running]):not(:has([data-shimmer]))'
+  assert.ok(LAYOUT_CSS.includes(selector), '窄选择器（只打消息流直接子块，跳过运行状态与 shimmer 块）在位')
   assert.ok(LAYOUT_CSS.includes('content-visibility: auto'), 'content-visibility 在位')
   assert.ok(LAYOUT_CSS.includes('contain-intrinsic-size: auto 320px'), '记住真实高度、只给未渲染块兜底')
-  // 滚动容器自身绝不能被设成 content-visibility（那会把整段会话藏掉）。
+  // 0.3.0 的会话滚动区直接子块是整列（.column）+ turnSpacer；旧选择器会打中整列，
+  // 把 TextShimmer 的 mask/transform 高光夹在 containment 下变成整行重影。
+  assert.ok(!LAYOUT_CSS.includes('[class*="_scroll"]:not([class*="scrollBody"]) > *'), '不再把整列当成消息块')
   assert.ok(!LAYOUT_CSS.includes('[class*="scrollBody"] {'), '没有把 scrollBody 自身当选择器')
+  assert.ok(selector.includes(':not([data-chat-running])'), '运行状态不能被 containment 夹住')
+  assert.ok(selector.includes(':not(:has([data-shimmer]))'), '含 shimmer 的块不能被 containment 夹住')
+})
+
+test('the host TextShimmer decoration copy is hidden on phones (2026-12-20)', () => {
+  // 2026-12-20 店主视频：运行状态和思考行整行重影。宿主活动态的 inert 高光副本没被
+  // mask-image 裁住；手机上藏掉装饰副本，正文与可访问性保留。
+  const selector = '[data-mobile-nav="frame"] [data-shimmer] [class*="_decoration"]'
+  const rule = findRuleBlocks(LAYOUT_CSS).find((block) => block.selector === selector)
+  assert.ok(rule !== undefined, '装饰副本隐藏规则在位')
+  assert.match(rule.body, /display:\s*none !important/, '必须 display:none 压过宿主的定位')
+  assert.ok(selector.endsWith('[class*="_decoration"]'), '只藏装饰副本，不碰 base content')
+  assert.ok(LAYOUT_CSS.indexOf(`\n  ${selector} {`) >= 0, '规则留在顶层移动块里（桌面档零影响）')
+  assert.match(LAYOUT_CSS, /id: text-shimmer-decoration-off/, '补丁自报块在位')
 })
 
 test('document preview code lines skip off-screen layout (2026-10-09 实测)', () => {
@@ -183,7 +204,7 @@ test('the image lightbox backdrop takes the full phone viewport (2026-10-20)', (
   assert.match(rule.body, /margin-right:\s*0 !important/, '不被平板档的 auto 居中规则推走')
   assert.match(rule.body, /touch-action:\s*none !important/, '灯箱自己的手势层接管 pinch')
   // 位置契约：必须在要覆盖的导出弹层规则之后、并且在唯一的顶层移动块里面。
-  const exportRuleAt = LAYOUT_CSS.indexOf('[aria-modal="true"]:not(:has(> :first-child > :last-child > button)) {')
+  const exportRuleAt = LAYOUT_CSS.indexOf('[aria-modal="true"][data-mobile-nav-plain-modal] {')
   const ruleAt = LAYOUT_CSS.indexOf(selector + ' {')
   assert.ok(exportRuleAt >= 0 && ruleAt > exportRuleAt, '覆盖规则必须写在导出弹层规则之后')
   assert.ok(
@@ -202,8 +223,9 @@ test('the image lightbox backdrop takes the full phone viewport (2026-10-20)', (
   assert.ok(/^div/.test(selector), '灯箱覆盖规则必须靠 div 抬一级特异性压过 misc 的平板规则')
 })
 
-test('the plugin-manager page head is left entirely to the host (2026-11-08 复原)', () => {
+test('the plugin-manager page head geometry is left to the host (2026-11-08 复原)', () => {
   // 整块插件页适配 2026-11-08 全部删除（店主：「咱们直接把咱适配的规则可以删去了，也就是复原了」）。
+  // 2026-12-20：只恢复滚动联动页首的标题/简介同移（见下一条测试）；页首几何仍归宿主。
   // 三态实测（390px 真机视口，逐条禁用本插件样式表）证明宿主自己就解决了这些症状：
   //   mainPanel 顶部内边距 我们 0px / 宿主 48px；pageBar 我们 static / 宿主 sticky；
   //   h1 我们 [68,56] / 宿主 [20,76] —— 宿主的 48px 留白 + sticky 紧凑页首把 h1 推到
@@ -226,6 +248,7 @@ test('the plugin-manager page head is left entirely to the host (2026-11-08 复�
   // 一次筛完全部已删规则——归零全局面板内边距、页首改 static、页首 padding/背景、
   // 页首与正文上移、详情头收缩、crumb 让位、h1 让位。
   const panelGeometry = blocks.filter((block) =>
+    !block.selector.includes('[data-plugin-header-part') &&
     /\[data-global-panel\]|\[data-plugin-bar\]\[data-natural\]|section\[data-plugin-panel\] header\[data-window-drag\]|section\[data-plugin-panel\] \[class\*="_page(Head|Heading|Body)"\]|section\[data-plugin-panel\] .*\[class\*="_detail(Head|Main)"\]|section\[data-plugin-panel\] .*button\[class\*="_crumb"\]|\[class\*="_pageHeading"\] > h1/.test(
       block.selector,
     ),
@@ -235,6 +258,25 @@ test('the plugin-manager page head is left entirely to the host (2026-11-08 复�
     [],
     '插件页交还宿主排版：归零内边距 / 改 static / 标题让位 / crumb 让位一律不许加回来',
   )
+})
+
+test('the plugin-manager scroll head moves the title and its intro together (2026-12-20)', () => {
+  // 店主视频：插件页上下滚动时，「插件」两个大字先上移，下面的
+  // 「安装、启用和配置插件」留在原地被宿主的 clip-path 裁成半行。
+  // layout 把 title / intro / toolbar 的 translate 统一成「paint-height 相对 rest 的差值」，
+  // 并取消 intro 的 clip-path；带 tabs 的页首仍是宿主的排版，不接管。
+  const gate = 'section[data-plugin-panel] [data-plugin-bar][data-natural]:not(:has([data-plugin-header-part="tabs"]))'
+  const blocks = findRuleBlocks(LAYOUT_CSS)
+  const parts = blocks.find((block) => block.selector === `${gate} [data-plugin-header-part]`)
+  assert.ok(parts !== undefined, '页首三部分的统一位移规则在位')
+  assert.match(parts.body, /translate:\s*0 calc\(min\(0px, var\(--plugin-header-paint-height, var\(--plugin-header-rest-height, 0px\)\) - var\(--plugin-header-rest-height, 0px\)\)\) !important/, '位移必须跟着宿主写下的 paint-height 走，并压过 inline translate')
+  assert.ok(parts.selector.includes(':not(:has([data-plugin-header-part="tabs"]))'), '带 tabs 的页首不接管')
+  const intro = blocks.find((block) => block.selector === `${gate} [data-plugin-header-part="intro"]`)
+  assert.ok(intro !== undefined, '简介取消裁切的规则在位')
+  assert.match(intro.body, /clip-path:\s*none !important/, '简介必须压过宿主的 inline clip-path')
+  // 必须在顶层移动块里（桌面档零影响）；不能退回只给 768+ 平板用的形状。
+  assert.ok(LAYOUT_CSS.indexOf(`\n  ${gate} [data-plugin-header-part] {`) >= 0, '规则留在顶层移动块内')
+  assert.match(LAYOUT_CSS, /id: plugin-page-head-intro-follows-title/, '补丁自报块在位')
 })
 
 test('the hero worktree block takes its own row above the workspace chip (2026-11-07)', () => {
@@ -247,7 +289,7 @@ test('the hero worktree block takes its own row above the workspace chip (2026-1
   // 去掉 flex-direction 就还是竖直两块。门控必须挂在 [data-forge-worktree] 上：
   // 没装 forge 的 profile 上 hero 行一个像素都不许变。
   const blocks = findRuleBlocks(LAYOUT_CSS)
-  const gate = '[class*="heroWorkspaceRow"]:has([data-forge-worktree])'
+  const gate = '[class*="heroWorkspaceRow"][data-mobile-nav-has-worktree]'
   const row = blocks.find((block) => block.selector === gate)
   assert.ok(row !== undefined, 'hero 行换行规则在位')
   assert.match(row.body, /flex-wrap:\s*wrap !important/, '行必须允许换行')
@@ -264,10 +306,9 @@ test('the hero worktree block takes its own row above the workspace chip (2026-1
   assert.ok(forge !== undefined, '工作树块横排规则在位')
   assert.match(forge.body, /flex-direction:\s*row !important/, '分支与「新建工作树」必须横向排开')
 
-  // 门控：三条都必须带 :has([data-forge-worktree])。宿主现在的 hero 行在没有
-  // forge 时不该出现任何空行、也不该被动到换行方式。
+  // 门控：三条都必须带 [data-mobile-nav-has-worktree]（由 has-gate-markers 镜像 [data-forge-worktree]）。
   for (const block of [row, opts, forge]) {
-    assert.match(block.selector, /:has\(\[data-forge-worktree\]\)/, `规则丢了 forge 门控会误伤无 forge 的 profile：${block.selector}`)
+    assert.match(block.selector, /\[data-mobile-nav-has-worktree\]/, `规则丢了 forge 门控会误伤无 forge 的 profile：${block.selector}`)
   }
   // 位置契约：必须留在顶层的 767 手机档里（768–1023 平板档与 ≥1024 桌面档零影响）。
   // 首版写在顶层 1023 块里，768 实测多折出一行 60px 高——平板本来就放得下，属加料。
@@ -509,12 +550,12 @@ test('phone stats row keeps an unfolded context ring as a bare ring at the right
   const blocks = findRuleBlocks(LAYOUT_CSS)
   const body = (selector: string) => blocks.find((b) => b.selector.trim() === selector)?.body ?? ''
   const dock = '[data-mobile-nav="frame"] [data-phase] [data-composer-dock]'
-  const ringArm = ':not([data-mobile-nav]):not(:has([data-composer-stat])):has(circle[stroke-dasharray])'
+  const ringArm = '[data-mobile-nav-ring-host]'
   const ring = `${dock} > ${ringArm}`
   assert.match(body(`${ring} button > span`), /display:\s*none\s*!important/)
   assert.match(body(`${ring} button`), /padding:\s*0\s*!important/)
   assert.match(body(ring), /margin-left:\s*auto\s*!important/)
-  assert.match(body(`${dock}:has([data-composer-stat])`), /gap:\s*8px\s*!important/)
+  assert.match(body(`${dock}[data-mobile-nav-has-stat]`), /gap:\s*8px\s*!important/)
   assert.match(body(`${dock} > [data-mobile-nav="stats"]`), /gap:\s*12px\s*!important/)
   assert.match(body(`${ring} button`), /position:\s*relative\s*!important/)
   // 命中区横向外扩必须小于 dock gap，否则盖住相邻药丸。
@@ -577,7 +618,7 @@ function scopedRules(css: string): { media: string[]; selector: string; body: st
   return out
 }
 
-const SETTINGS_IS = '[aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"])'
+const SETTINGS_IS = '[data-shortcut-modal="settings"][data-mobile-nav-settings-sheet]'
 
 test('settings sheet: the inset card form is tablet-only (≥768), phones get the host fullscreen form', () => {
   const rules = scopedRules(LAYOUT_CSS)
@@ -602,16 +643,16 @@ test('settings sheet: the inset card form is tablet-only (≥768), phones get th
 test('settings sheet: phone tier keeps only the fixes the host lacks', () => {
   const rules = scopedRules(LAYOUT_CSS)
   const phone = rules.filter((r) => r.media.some((m) => m.includes('(max-width: 767px) and (pointer: coarse)'))
-    && r.selector.startsWith('[aria-modal="true"][data-shortcut-modal="settings"]'))
+    && r.selector.startsWith('[data-shortcut-modal="settings"]'))
   const by = (sel: string) => phone.find((r) => r.selector === sel)
-  const panel = by('[aria-modal="true"][data-shortcut-modal="settings"]')
+  const panel = by('[data-shortcut-modal="settings"]')
   assert.ok(panel, 'phone settings panel rule present')
   // 导出弹层的 calc(100vw - 32px) 封顶与宿主全屏规则同特异性、书写在后，必须显式撤顶。
   assert.match(panel.body, /max-width:\s*none !important/)
   assert.match(panel.body, /padding-top:\s*env\(safe-area-inset-top, 0px\) !important/)
   assert.match(panel.body, /box-sizing:\s*border-box !important/)
   assert.doesNotMatch(panel.body, /animation/, 'no entrance animation on the fullscreen phone sheet')
-  const bar = by('[aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar')
+  const bar = by('[data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar')
   assert.ok(bar, 'tab strip hairline scrollbar present')
   assert.match(bar.body, /display:\s*block !important/)
   assert.match(bar.body, /height:\s*2px !important/)
@@ -622,11 +663,11 @@ test('settings sheet: the open-config action is hidden across the mobile tier, t
   const rules = scopedRules(LAYOUT_CSS)
   const mobileOnly = (r: { media: string[] }) =>
     r.media.length === 1 && r.media[0] === '@media (max-width: 1023px) and (pointer: coarse)'
-  const hide = rules.find((r) => r.selector === '[aria-modal="true"][data-shortcut-modal="settings"] [data-slot="settings.action"]')
+  const hide = rules.find((r) => r.selector === '[data-shortcut-modal="settings"] [data-slot="settings.action"]')
   assert.ok(hide, 'config action hidden by its slot wrapper inside the settings sheet')
   assert.ok(mobileOnly(hide), `hide rule must sit in the plain mobile block (both tiers), got ${hide.media.join(' && ')}`)
   assert.match(hide.body, /display:\s*none !important/)
-  const hit = rules.find((r) => r.selector === '[aria-modal="true"][data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after')
+  const hit = rules.find((r) => r.selector === '[data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after')
   assert.ok(hit, 'close-button hit area present')
   assert.ok(mobileOnly(hit), 'hit area shared by phone and tablet')
   assert.match(hit.body, /inset:\s*-8px/)
@@ -687,7 +728,7 @@ test('the phone composer card returns to the font-size axis (host coarse-pointer
 // 页首 padding-top 32px + 实底 / 页首改 static 不 sticky）。2026-11-08 整块删除，
 // 三态实测证明宿主自己的方案就解决了「标题被悬浮返回键压住」：
 //   宿主保留的 48px 顶部留白 + sticky 紧凑页首把 h1 推到 y=76，FAB 盒底边 50，两者不相交。
-// 上面那条 test('the plugin-manager page head is left entirely to the host') 的
+// 上面那条 test('the plugin-manager page head geometry is left to the host') 的
 // 负断言二已覆盖这三条选择器（[data-global-panel] / header[data-window-drag] /
 // [data-plugin-bar][data-natural]），此处不再重复钉。
 
@@ -759,4 +800,3 @@ test('P0-1: the host home-whale canvas filter is off in the mobile tier only', (
   assert.match(whale[0].media.join(' '), /\(max-width: 1023px\) and \(pointer: coarse\)/, 'mobile tier only; desktop keeps the whale filter')
   assert.match(whale[0].body, /filter: none !important/)
 })
-

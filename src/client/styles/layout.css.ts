@@ -308,7 +308,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      a min(88vw, 280px) column translated -110% of its own width, i.e. -308px
      at 390px. The gesture layer never depended on this rule - it writes an
      inline transform !important - so only the CSS-driven click paths regressed. */
-  [data-mobile-nav="frame"][data-sidebar-collapsed] > [class*="_sidebarCol"] {
+  [data-mobile-nav="frame"][data-sidebar-collapsed] > [data-mobile-nav="sidebar"] {
     /* Width must stay IDENTICAL to the open state (var(--mobile-drawer-width),
        i.e. 80vw on phones). This block used to pin the closed column to
        min(88vw, 280px), which is 280px at a 390px viewport while the open state
@@ -320,9 +320,15 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        with the open state, so the slot is one fixed number in both states and
        only transform animates.
        -110% keeps the bleed margin the 768–1023 tablet branch has no
-       visibility:hidden to cover. */
+       visibility:hidden to cover.
+       Keeping visibility:visible in both states stops Blink from propagating
+       an inherited visibility flip across ~1,400 sidebar descendants on every
+       toggle (measured 61.0ms -> 4.6ms on a 6,073-node session). Frame overflow
+       clip, off-screen transform and host inert="inert" still block paint,
+       hit-testing and focus while collapsed. */
     width: var(--mobile-drawer-width, min(88vw, 280px)) !important;
     transform: translateX(-110%) !important;
+    visibility: visible !important;
   }
 
   /* Expanded state (frame without data-sidebar-collapsed) slides the drawer in.
@@ -334,7 +340,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      overflow:hidden drawer to scrollLeft=102, and every static child (plus the
      fixed overlay) shifts 102px off-screen. With transform:none the overlay is
      viewport-anchored: it dims the full screen and the sheet sits at left:8. */
-  [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [class*="_sidebarCol"] {
+  [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="sidebar"] {
     transform: none !important;
     /* Open-state containment invariant (spec 2026-08-27): will-change:transform
        and contain:layout/paint all make this column a containing block for any
@@ -452,156 +458,288 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       --mobile-drawer-width: 80vw;
       --mobile-drawer-duration: .28s;
       --mobile-drawer-side: 1;
-      --mobile-drawer-motion: var(--mobile-drawer-duration) var(--ds-ease-in-out, ease-in-out);
-      /* Visual hierarchy (spec 2026-11-28 visual-hierarchy-design): the black
-         scrim that used to press the whole main session dark is replaced by a
-         light veil so the session reads as faded, not blacked out. The veil
-         rides the existing frame ::after (base.css.ts) — restyling that mask's
-         own background is the ONLY lever allowed here: giving the conversation
-         subtree, or any of its ancestors, an opacity is what repainted the whole
-         tree and produced the dropped frames the spec forbids revisiting. */
-      --mobile-drawer-veil: rgba(255, 255, 255, .62);
-      --mobile-drawer-cast: rgba(15, 23, 42, .26);
+      /* easeOutCubic: smooth start and soft landing (front-loaded 0.32/0.72/0/1
+         teleported the drawer when the first mount frame ran late). Matches the
+         280ms close commit timer (COMMIT_ANIM_MS) and dim fade (DIM_FADE_MS). */
+      --mobile-drawer-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+      --mobile-drawer-motion: var(--mobile-drawer-duration) var(--mobile-drawer-ease);
+      /* Native push-card illusion (2026-12-20): pure compositor transform
+         (translate3d + gentle 0.95 scale with transform-origin at the inner
+         edge) on the conversation column — zero border-radius, zero overflow
+         clip, zero box-shadow on the 3k-node subtree. The 28px rounded corners
+         and soft ambient drop shadow ride lightweight _sidebarCol pseudo-
+         elements (::after concave cutout + ::before card veil and curved
+         shadow) with _sidebarCol overflow: visible so they are never clipped. */
+      --mobile-drawer-bg: var(--dsw-specific-sidebar-fill, #f9fafb);
+      --mobile-drawer-radius: 28px;
+      --mobile-drawer-inset-y: calc(var(--dsha-mobile-visible-vh, 100vh) * 0.025);
+      --mobile-drawer-veil: rgba(255, 255, 255, .42);
+      --mobile-drawer-edge: rgba(15, 23, 42, .05);
+      --mobile-drawer-cast: rgba(15, 23, 42, .09);
+      --mobile-drawer-cast-tight: rgba(15, 23, 42, .04);
+      background: var(--dsw-specific-sidebar-fill, #f9fafb);
       overflow: clip;
     }
-    /* Dark theme: a white veil over a dark conversation reads as glare, not
-       depth, so the veil flips to a dark translucent one of the same job. */
     body[data-ds-dark-theme] [data-mobile-nav="frame"] {
-      --mobile-drawer-veil: rgba(12, 12, 14, .58);
-      --mobile-drawer-cast: rgba(0, 0, 0, .5);
+      --mobile-drawer-veil: rgba(12, 12, 14, .42);
+      --mobile-drawer-edge: rgba(255, 255, 255, .08);
+      --mobile-drawer-cast: rgba(0, 0, 0, .54);
+      --mobile-drawer-cast-tight: rgba(0, 0, 0, .28);
     }
-    /* Only the moving surfaces and veil change with the open state. Keeping
-       their poses out of inherited frame variables leaves the conversation
-       descendants outside that part of the style update. The veil follows
-       the committed left drawer, and fades before the late close commit.
-       The closing arm keeps the veil background for the whole fade: the close
-       pre-fade clears the dim marker BEFORE the slide lands, so without it the
-       ::after falls back to the black scrim in base.css.ts and the still-opaque
-       mask hard-cuts white -> black on the first frame of every phone close
-       (background is not transitionable). opacity stays 0 on both arms — the
-       closing state never wants a raised mask. */
-    html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]::after,
-    html [data-mobile-nav="frame"][data-mobile-drawer-closing]::after {
+    body[data-dsh-bg] [data-mobile-nav="frame"] {
+      --mobile-drawer-bg: var(--dsw-static-neutral-bluish-50, #f9fafb);
+    }
+    body[data-ds-dark-theme][data-dsh-bg] [data-mobile-nav="frame"] {
+      --mobile-drawer-bg: var(--dsw-static-neutral-bluish-900, #1b1b1c);
+    }
+    /* The background is painted on the frame ::after in EVERY state, never
+       behind the dim marker (PR #320): switching conversations can mount the
+       frame while the marker is off, and base.css.ts's fallback scrim would
+       otherwise paint a grey flash. On the phone tier both left and right
+       drawers paint their veil through the zero-child hit overlay so pointer-
+       rate opacity follows finger progress 1:1 without touching frame. */
+    html [data-mobile-nav="frame"]::after {
       background: var(--mobile-drawer-veil);
       opacity: 0;
+      transition: opacity var(--mobile-drawer-motion);
     }
-    html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]:where(:not([data-sidebar-collapsed], [data-mobile-drawer-closing]))::after {
-      opacity: 1;
+    html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]::after,
+    html [data-mobile-nav="frame"][data-mobile-drawer-closing]::after {
+      opacity: 0;
     }
     [data-mobile-nav="frame"]:dir(rtl) { --mobile-drawer-side: -1; }
 
-    /* P0-1: the phone drawer moves only on the compositor. The old centre pose
-       added scaleY(.96) and snapped a 20px card radius; the sidebar swapped a
-       30px-blur shadow and its own radius. Every one of those forced Chromium
-       to re-rasterize the whole conversation (the centre subtree plus the host
-       whale canvas) on each frame. Only translate3d animates now — no scale, no
-       radius, no blurred shadow.
-       Compositing hints are scoped to the moving transforms below rather than
-       declared on the resting rules: will-change:transform and contain:layout
-       both establish a containing block for fixed descendants. The sidebar's
-       open state hosts the portaled settings sheet (the documented 102px drift
-       invariant) and the resting centre column hosts inline position:fixed host
-       tooltips, so neither rest state may carry those properties. */
-    [data-mobile-nav="frame"] > [class*="_centerCol"] {
+    /* Compositor-only transform on center column (data-mobile-nav="center"):
+       NO border-radius, NO overflow clip, NO box-shadow, NO opacity — left
+       drawer applies a gentle 0.95 scale anchored on the inner edge
+       (transform-origin 0 50%) so header and footer sit completely intact
+       inside the 2.5% top/bottom card margins; right files drawer stays pure
+       1:1 translate3d. Matching on [data-mobile-nav="center"] instead of
+       [class*="_centerCol"] prevents Blink from invalidating every classed
+       descendant in the conversation tree on state/drag flips. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="center"] {
+      transform-origin: 0 50%;
       transition: transform var(--mobile-drawer-motion);
       will-change: auto;
       contain: style;
     }
-    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [class*="_centerCol"] {
+    [data-mobile-nav="frame"]:dir(rtl) > [data-mobile-nav="center"] {
+      transform-origin: 100% 50%;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="center"] {
       transform: translate3d(calc(-1 * var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0);
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
-    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [class*="_centerCol"] {
-      transform: translate3d(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0);
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [data-mobile-nav="center"] {
+      transform: translate3d(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0) scale(0.95);
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
-    [data-mobile-nav="frame"][data-mobile-drawer-drag] > [class*="_centerCol"],
-    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_centerCol"] {
+    [data-mobile-nav="frame"][data-mobile-drawer-drag] > [data-mobile-nav="center"],
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="center"] {
       transform: translate3d(0px, 0, 0);
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
 
-    [data-mobile-nav="frame"] > [class*="_sidebarCol"] {
+    /* Flat seamless left drawer (no radius, no box-shadow, no overflow hacks). */
+    [data-mobile-nav="frame"] > [data-mobile-nav="sidebar"] {
       width: var(--mobile-drawer-width) !important;
       inset: 0 auto 0 0 !important;
       inset-inline: 0 auto !important;
-      /* Flat sheet, not a card: a 1px zero-blur edge toward the session keeps a
-         crisp separation; the closed/closing arms drop it so it cannot paint a
-         1px mark at the screen edge. */
       border-radius: 0 !important;
-      box-shadow: calc(var(--mobile-drawer-side) * 1px) 0 0 var(--mobile-drawer-cast);
+      box-shadow: none !important;
       transition: transform var(--mobile-drawer-motion) !important;
       will-change: auto;
       contain: style;
     }
-    [data-mobile-nav="frame"][data-sidebar-collapsed] > [class*="_sidebarCol"] {
+    /* Unified zero-child veil & push-card overlay on [data-mobile-nav="hit"]:
+       - Left drawer: shares the EXACT full-width geometry, transform-origin,
+         and translate3d + scale(0.95) transform as center at every frame,
+         carrying 28px concave corner masks (::before) and rounded card veil +
+         curved ambient drop shadow (::after) at z-index 1301.
+       - Right files sheet: sits flat at z-index 11 (above header 10, under
+         right dock 12) with a plain full-screen veil (::after, no corners or
+         shadow).
+       Because hit has zero children, drawer-motion.ts drives hit.style.opacity
+       at pointer rate (0..1) on BOTH sides with zero subtree style recalc. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="hit"] {
+      transform-origin: 0 50%;
+      opacity: 0;
+      transition: transform var(--mobile-drawer-motion), opacity var(--mobile-drawer-motion);
+      will-change: auto;
+      contain: style;
+    }
+    [data-mobile-nav="frame"]:dir(rtl) > [data-mobile-nav="hit"] {
+      transform-origin: 100% 50%;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed] > [data-mobile-nav="hit"] {
+      z-index: 11;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [data-mobile-nav="hit"] {
+      z-index: 1301;
+      opacity: 1;
+      transform: translate3d(calc(var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0) scale(0.95);
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"],
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"] {
+      z-index: 1301;
+      opacity: 0;
+      transform: translate3d(0px, 0, 0);
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"] {
+      z-index: 11;
+      opacity: 0;
+      will-change: opacity;
+    }
+    /* ::before (z:1): two 28px concave corner masks for the left push-card
+       only — visibility stays on during open/drag/closing so hit's opacity
+       drives the entire fade-in/fade-out smoothly with zero jump. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle var(--mobile-drawer-radius) at var(--mobile-drawer-radius) var(--mobile-drawer-radius), transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 0 0 / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat,
+        radial-gradient(circle var(--mobile-drawer-radius) at var(--mobile-drawer-radius) 0px, transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 0 100% / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat;
+      z-index: 1;
+      visibility: hidden;
+      pointer-events: none;
+      transition: visibility 0s linear var(--mobile-drawer-duration);
+    }
+    [data-mobile-nav="frame"]:dir(rtl) > [data-mobile-nav="hit"]::before {
+      background:
+        radial-gradient(circle var(--mobile-drawer-radius) at 0px var(--mobile-drawer-radius), transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 100% 0 / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat,
+        radial-gradient(circle var(--mobile-drawer-radius) at 0px 0px, transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 100% 100% / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat;
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"]::before {
+      visibility: hidden;
+      transition: none;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::before,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::before,
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"]::before {
+      visibility: visible;
+      transition: none;
+    }
+    /* ::after (z:2): base is a flat full-screen veil (used by the right files
+       sheet and its close fade); left push-card states add the 28px rounded
+       corners and curved ambient drop shadow. */
+    [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      border-radius: 0;
+      background: var(--mobile-drawer-veil);
+      box-shadow: none;
+      z-index: 2;
+      visibility: hidden;
+      pointer-events: none;
+      transition: visibility 0s linear var(--mobile-drawer-duration);
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"]::after {
+      visibility: visible;
+      transition: none;
+    }
+    [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"]::after {
+      inset: 0 auto 0 0;
+      width: calc(100% + var(--mobile-drawer-radius));
+      border-radius: var(--mobile-drawer-radius) 0 0 var(--mobile-drawer-radius);
+      box-shadow:
+        -10px 0 28px -2px var(--mobile-drawer-cast),
+        -2px 0 8px var(--mobile-drawer-cast-tight),
+        0 0 0 0.5px var(--mobile-drawer-edge);
+      visibility: visible;
+      transition: none;
+    }
+    [data-mobile-nav="frame"]:dir(rtl):not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"]:dir(rtl)[data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"]:dir(rtl)[data-mobile-drawer-closing] > [data-mobile-nav="hit"]::after {
+      inset: 0 0 0 auto;
+      border-radius: 0 var(--mobile-drawer-radius) var(--mobile-drawer-radius) 0;
+      box-shadow:
+        10px 0 28px -2px var(--mobile-drawer-cast),
+        2px 0 8px var(--mobile-drawer-cast-tight),
+        0 0 0 0.5px var(--mobile-drawer-edge);
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed] > [data-mobile-nav="sidebar"] {
       transform: translate3d(calc(-100% * var(--mobile-drawer-side)), 0, 0) !important;
-      /* The closed column pins its right edge to x=0, so the open-state hairline
-         would spill a 1px mark onto the screen's left edge. Drop it in the
-         closed state instead of letting it fade; the drag branch below hides it
-         too, so no edge crosses the screen before the column itself does.
-         The compositing hints here are safe because this selector cannot match
-         the open drawer: the open rule forces will-change:auto and contain:style
-         to keep the 102px containing-block invariant. */
       box-shadow: none !important;
       will-change: transform;
       backface-visibility: hidden;
     }
-    [data-mobile-nav="frame"][data-mobile-drawer-drag]:not([data-sidebar-collapsed]) > [class*="_sidebarCol"] {
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="sidebar"] {
       transform: translate3d(0%, 0, 0) !important;
       box-shadow: none !important;
       will-change: transform !important;
       backface-visibility: hidden;
     }
-    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [class*="_sidebarCol"] {
-      /* Moving state: the inline transition is sliding the column out. The open
-         rule's auto reset is overridden here so the exit keeps its layer, while
-         the resting open drawer still never becomes a containing block. */
+    [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="sidebar"] {
       box-shadow: none !important;
       will-change: transform !important;
       backface-visibility: hidden;
     }
 
-    /* Docked grid items move inside their clipped shell. The shell and the
-       independent floating hosts keep their native containing blocks. */
+    /* Right files drawer: clean flat sheet (no card-cutout mirror needed),
+       pure translate3d + compositing hints. */
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] {
       width: var(--mobile-drawer-width) !important;
       inset-inline: auto 0 !important;
       z-index: auto !important;
       background-color: transparent !important;
-      --dsh-dockkit-dock-layer: 11;
+      --dsh-dockkit-dock-layer: 12;
     }
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
-      transform: translateX(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side))) !important;
+      transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
       transition: transform var(--mobile-drawer-motion), visibility 0s linear var(--mobile-drawer-duration) !important;
+      will-change: transform;
+      backface-visibility: hidden;
+      contain: layout style;
     }
-    [data-mobile-nav="frame"]:is([data-sidebar-collapsed], [data-mobile-drawer-drag]) [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
       background-color: var(--mobile-drawer-surface, var(--dsw-alias-bg-base, #fff));
+      touch-action: pan-y pinch-zoom;
     }
     body[data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-00, #fff); }
     body[data-ds-dark-theme][data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-950, #151517); }
     [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
-      transform: translateX(0px) !important;
+      transform: translate3d(0px, 0, 0) !important;
+    }
+    /* Match the host's @starting-style at !important weight so a cold-mounted
+       right dock slides in from off-screen instead of teleporting to x=0. */
+    @starting-style {
+      [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open][data-sidebar-right-opening]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+        transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
+      }
+    }
+    [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty]),
+    [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+      box-shadow: calc(-1 * var(--mobile-drawer-side) * 1px) 0 0 var(--mobile-drawer-edge);
     }
     [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]),
     [data-mobile-nav="frame"][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       visibility: visible !important;
       transition: transform var(--mobile-drawer-motion) !important;
     }
-    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
-      touch-action: pan-y pinch-zoom;
-    }
 
-    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open] > [data-mobile-nav="hit"] {
-      z-index: 10;
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="hit"] {
+      z-index: 11;
+      opacity: 1;
       pointer-events: auto !important;
       touch-action: pan-y pinch-zoom;
+      will-change: opacity;
     }
     /* Idle prewarm (effects/drawer-prewarm.ts) opens and closes each drawer once
        so the host mounts its subtree ahead of the first real open. The marker is
@@ -620,6 +758,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"]::after {
       opacity: 0 !important;
+      visibility: hidden !important;
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [class*="_centerCol"] {
       transition: none !important;
@@ -627,13 +766,23 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [class*="_sidebarCol"] {
       transition: none !important;
-      transform: translateX(calc(-100% * var(--mobile-drawer-side))) !important;
+      transform: translate3d(calc(-100% * var(--mobile-drawer-side)), 0, 0) !important;
       box-shadow: none !important;
       border-radius: 0 !important;
     }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [data-mobile-nav="hit"] {
+      transition: none !important;
+      transform: none !important;
+      opacity: 0 !important;
+    }
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::before,
+    html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::after {
+      opacity: 0 !important;
+      visibility: hidden !important;
+    }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       transition: none !important;
-      transform: translateX(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side))) !important;
+      transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
     }
     @media (prefers-reduced-motion: reduce) {
       [data-mobile-nav="frame"] { --mobile-drawer-duration: 0s; }
@@ -763,7 +912,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   }
 
   [data-phase]
-    [class*="_scroll"]:not([class*="_scrollBody"]):not(:has([data-composer-input])):has(p) {
+    [data-mobile-nav-prose-scroll] {
     padding-left: 20px;
     padding-right: 20px;
     /* Message text follows the host's own font-size axis (Settings -> 字号大小)
@@ -782,11 +931,11 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      own markdown blocks (and its styles pin 16px on paragraphs / list items),
      so a rule per p / li / user-message text would cut the axis a second time. */
   [data-phase]
-    [class*="_scroll"]:not([class*="_scrollBody"]):not(:has([data-composer-input])):has(p) p,
+    [data-mobile-nav-prose-scroll] p,
   [data-phase]
-    [class*="_scroll"]:not([class*="_scrollBody"]):not(:has([data-composer-input])):has(p) li,
+    [data-mobile-nav-prose-scroll] li,
   [data-phase]
-    [class*="_scroll"]:not([class*="_scrollBody"]):not(:has([data-composer-input])):has(p) [
+    [data-mobile-nav-prose-scroll] [
       class*="_text_"
     ] {
     font-size: inherit !important;
@@ -866,17 +1015,17 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        forge 自己的媒体查询（视口 600px 起效）在那一档也还没把根盒改成竖直，
        所以那里一个像素都不该动。（2026-11-07 首版写在顶层移动块里，768 上
        实测多折出一行 60px 高——属于加料，收窄到此档。） */
-    [class*="heroWorkspaceRow"]:has([data-forge-worktree]) {
+    [class*="heroWorkspaceRow"][data-mobile-nav-has-worktree] {
       flex-wrap: wrap !important;
       row-gap: 4px !important;
     }
-    [class*="heroWorkspaceRow"]:has([data-forge-worktree]) > [class*="heroOptions"] {
+    [class*="heroWorkspaceRow"][data-mobile-nav-has-worktree] > [class*="heroOptions"] {
       flex: 0 0 100% !important;
       order: -1 !important;
       justify-content: flex-end !important;
       margin-left: 0 !important;
     }
-    [class*="heroWorkspaceRow"]:has([data-forge-worktree]) [data-forge-worktree] {
+    [class*="heroWorkspaceRow"][data-mobile-nav-has-worktree] [data-forge-worktree] {
       flex-direction: row !important;
       align-items: center !important;
       gap: 8px !important;
@@ -914,7 +1063,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      Restore the official wrap for this form only: the trailing lane
      drops to a second full-width row where the four controls always
      fit. Main-session three-control form keeps single-row layout. */
-  [data-phase] [data-composer-card] > [class*="_row"]:has([class*="_primary"] ~ [class*="_primary"]) {
+  [data-phase] [data-composer-card] > [class*="_row"][data-mobile-nav-dual-primary] {
     flex-wrap: wrap;
   }
   /* Issue #140: in that same dual-primary form the stop key and the send key
@@ -923,7 +1072,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      3px decision keeps governing the main session's [model][send] cluster;
      only this form (the one with two adjacent destructive-adjacent primaries)
      gets +8px between the stop and the send key. Knob: margin-right. */
-  [data-phase] [data-composer-card] > [class*="_row"]:has([class*="_primary"] ~ [class*="_primary"]) > [class*="_trailing"] > [class*="_primary"]:has(~ [class*="_primary"]) {
+  [data-phase] [data-composer-card] > [class*="_row"][data-mobile-nav-dual-primary] > [class*="_trailing"] > [class*="_primary"][data-mobile-nav-before-primary] {
     margin-right: 8px;
   }
   [data-phase] [data-composer-card] > [class*="_row"] > :first-child {
@@ -998,31 +1147,31 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   /* Model selector: flexible and shrinkable, but never clipped.
      The root must be overflow:visible so the dropdown menu can render.
      The trigger itself clips the label text. */
-  [data-phase] [data-composer-card] [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="menu"]) {
+  [data-phase] [data-composer-card] [class*="_root"][data-mobile-nav-menu-root] {
     flex: 0 1 auto;
     min-width: 0;
     overflow: visible;
   }
   @container dsh-mobile-composer (max-width: 359px) {
-    [data-phase] [data-composer-card] [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="menu"]) {
+    [data-phase] [data-composer-card] [class*="_root"][data-mobile-nav-menu-root] {
       flex-basis: auto;
     }
   }
-  [data-phase] [data-composer-card] [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="menu"]) > [class*="_trigger"] {
+  [data-phase] [data-composer-card] [class*="_root"][data-mobile-nav-menu-root] > [class*="_trigger"] {
     display: flex !important;
     width: 100%;
     max-width: 100%;
     min-width: 0;
     overflow: hidden;
   }
-  [data-phase] [data-composer-card] [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="menu"]) > [class*="_trigger"] > [class*="_triggerLabel"] {
+  [data-phase] [data-composer-card] [class*="_root"][data-mobile-nav-menu-root] > [class*="_trigger"] > [class*="_triggerLabel"] {
     flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap !important;
   }
-  [data-phase] [data-composer-card] [class*="_root"]:has(> [class*="_trigger"]):not(:has(> [class*="_trigger"][aria-haspopup="menu"])) {
+  [data-phase] [data-composer-card] [class*="_root"][data-mobile-nav-plain-trigger-root] {
     flex: 0 0 auto;
   }
 
@@ -1103,7 +1252,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      宿主把右簇（模型座位 standardControls / 麦克风 activity / 发送 primary）
      放进可增长的 trailing 车道，靠"某个成员带 margin-left:auto"把整簇顶到右缘。
      插件原来把吸收器挂在模型 root 上：
-       > [class*="_trailing"] [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="menu"])
+       > [class*="_trailing"] [class*="_root"][data-mobile-nav-menu-root]
      但 0.1.7 的祖先链变成了
        trailing > standardControls(flex item) > div[display:contents] > _root > _trigger
      于是 root 只是 standardControls **内部**的 flex item，auto 外边距落在一个
@@ -1115,10 +1264,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      空隙；模型不在场（子代理视图）照旧由 primary 自己的 auto 收尾。
      justify-content: flex-end 是兜底：万一首个 child 是 display:none，auto
      无处可挂时仍能贴右（此时无 auto 外边距，flex-end 才起作用）。 */
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:has([class*="_trigger"][aria-haspopup="menu"]) {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"][data-mobile-nav-has-menu] {
     justify-content: flex-end;
   }
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:has([class*="_trigger"][aria-haspopup="menu"]) > :first-child {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"][data-mobile-nav-has-menu] > :first-child {
     margin-left: auto;
   }
   /* ContextMeter (JObwrW_ hash family) hugging the primary key. This single
@@ -1140,7 +1289,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      第三方模型座位插件（tests/third-party-model-seat.test.ts 明确钉住「座位规则不得
      碰官方 pill」）；该插件不在本机，删掉等于拿一个活跃的集成去赌，风险不对等。
      若将来确认第三方座位也不再渲染 dialog 触发器，再把这三条一起删。 */
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] > [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="dialog"]) {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] > [class*="_root"][data-mobile-nav-dialog-root] {
     margin-right: 0px;
   }
   /* The model pill joins the same right cluster: its margin-left:auto absorbs
@@ -1150,7 +1299,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      on purpose: the pill root sits behind a display:contents wrapper, so a
      direct-child combinator silently misses (probe-verified). Within the
      trailing lane aria-haspopup="menu" belongs to the model trigger alone. */
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="menu"]) {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] [class*="_root"][data-mobile-nav-menu-root] {
     margin-left: auto;
     margin-right: -4px;
   }
@@ -1167,7 +1316,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      and the ring's ink stays at its official 14px -- enlarging it is rejected
      as attention-grabbing. Knob: height can drop to 28 if the tap halo should
      be a circle rather than a stadium. */
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] > [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="dialog"]) > [class*="_trigger"] {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] > [class*="_root"][data-mobile-nav-dialog-root] > [class*="_trigger"] {
     width: 28px;
     height: 34px;
     padding: 0;
@@ -1198,7 +1347,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      不清零的话两个 auto 会平分空隙，环同样回不到键边。
      门控与上面那条兜底完全一致（车道里没有 aria-haspopup="menu"），所以主会话
      （模型胶囊在场）零改动。 */
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:not(:has([class*="_trigger"][aria-haspopup="menu"])) > [data-mobile-nav="stats-ring-reserve"] {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:not([data-mobile-nav-has-menu]) > [data-mobile-nav="stats-ring-reserve"] {
     /* !important 不可省：compat 层有一条 [data-mobile-nav="stats-ring-reserve"]
        { margin: 0 2px 0 0 !important }。两条都 important 时先比特异性 —— 本选择器
        远高于那条裸属性选择器，加 !important 就能赢；不加则被它压成 margin-left:0。
@@ -1206,17 +1355,17 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        只是从「环与键之间」搬到「键的右侧」）；加 → 环 310 / 键 333，正是期望值。 */
     margin-left: auto !important;
   }
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:not(:has([class*="_trigger"][aria-haspopup="menu"])) > [class*="_primary"] {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:not([data-mobile-nav-has-menu]) > [class*="_primary"] {
     margin-left: 0;
   }
   [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"] > [class*="_primary"] {
     flex: none;
     margin-left: auto;
   }
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:not(:has([class*="_trigger"][aria-haspopup="menu"])) > [class*="_root"]:has(> [class*="_trigger"][aria-haspopup="dialog"]) {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:not([data-mobile-nav-has-menu]) > [class*="_root"][data-mobile-nav-dialog-root] {
     margin-left: auto;
   }
-  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:has([class*="_trigger"][aria-haspopup="menu"], > [class*="_root"] > [class*="_trigger"][aria-haspopup="dialog"]) > [class*="_primary"] {
+  [data-phase] [data-composer-card] > [class*="_row"] > [class*="_trailing"]:is([data-mobile-nav-has-menu], [data-mobile-nav-has-dialog]) > [class*="_primary"] {
     margin-left: 0;
   }
   /* Issue #191 — the subagent running form (stop + send, both _primary) has
@@ -1231,10 +1380,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      cluster right. Zeroing alone would hug the LEFT edge instead, so both
      halves are required. Scoped to the dual-primary form, so the main
      session's single-primary path keeps its auto untouched. */
-  [data-phase] [data-composer-card] > [class*="_row"]:has([class*="_primary"] ~ [class*="_primary"]) > [class*="_trailing"] {
+  [data-phase] [data-composer-card] > [class*="_row"][data-mobile-nav-dual-primary] > [class*="_trailing"] {
     justify-content: flex-end;
   }
-  [data-phase] [data-composer-card] > [class*="_row"]:has([class*="_primary"] ~ [class*="_primary"]) > [class*="_trailing"] > [class*="_primary"] {
+  [data-phase] [data-composer-card] > [class*="_row"][data-mobile-nav-dual-primary] > [class*="_trailing"] > [class*="_primary"] {
     margin-left: 0;
   }
   /* 2026-10-20（店主）：「暂停键和发送键……大小缩小，和其他功能键保持一样的大小」。
@@ -1739,7 +1888,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   /* 尾巴预留改记在托盘上（pedigree 同 pitfalls「header 座位归属」：补偿挂在会被布局约束的那一侧），
      托盘在场时标题簇的 46px 归零，两处不许叠加。托盘缺席＝0.2.2 及更早宿主、或没装 session-panel
      包，簇维持原值。本条 (0,5,1) 压过簇共用档与手机档同形规则（手机档的对偶见该块）。 */
-  [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header:has([data-session-panel-toggle]) [class*="_titleCluster"] {
+  [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header[data-mobile-nav-has-session-panel] [class*="_titleCluster"] {
     margin-right: 0 !important;
   }
   /* 两角按钮：toggle 左上、files 右上，同一个包含块（header），随 frame 的安全区一起移动。
@@ -2177,7 +2326,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      组间距原是 stats gap 6 + 锚 margin 3 + 两侧药丸内边距 6+6 叠出来的，这里把药丸
      朝向组间的那侧内边距与锚 margin 清零，组间只由 stats 的 gap 决定（12px）；环与
      统计之间由 dock gap 决定（8px）。首组左内边距保留，行首对齐不变。 */
-  [data-mobile-nav="frame"] [data-phase] [data-composer-dock]:has([data-composer-stat]) {
+  [data-mobile-nav="frame"] [data-phase] [data-composer-dock][data-mobile-nav-has-stat] {
     gap: 8px !important;
   }
   [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > [data-mobile-nav="stats"] {
@@ -2196,23 +2345,23 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   [data-mobile-nav="frame"] [data-phase] [data-composer-dock] [data-composer-stat] [class*="_pill"] {
     padding-left: 0 !important;
   }
-  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > :not([data-mobile-nav]):not(:has([data-composer-stat])):has(circle[stroke-dasharray]) {
+  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > [data-mobile-nav-ring-host] {
     flex: 0 0 auto !important;
     margin-left: auto !important;
   }
-  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > :not([data-mobile-nav]):not(:has([data-composer-stat])):has(circle[stroke-dasharray]) button {
+  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > [data-mobile-nav-ring-host] button {
     padding: 0 !important;
     gap: 0 !important;
     position: relative !important;
   }
   /* 命中区（店主：触控范围大一点点）：画出来的环不变，透明 ::after 外扩成 26×38；
      横向 6px 小于 dock gap 8px，不会盖到「缓存命中」那颗药丸。 */
-  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > :not([data-mobile-nav]):not(:has([data-composer-stat])):has(circle[stroke-dasharray]) button::after {
+  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > [data-mobile-nav-ring-host] button::after {
     content: "";
     position: absolute;
     inset: -8px -6px;
   }
-  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > :not([data-mobile-nav]):not(:has([data-composer-stat])):has(circle[stroke-dasharray]) button > span {
+  [data-mobile-nav="frame"] [data-phase] [data-composer-dock] > [data-mobile-nav-ring-host] button > span {
     display: none !important;
   }
   /* composer 模型选择 chip（dsh-client-ui-model-selection，样式哈希
@@ -2328,7 +2477,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      0.1.7 panels. No third-party class name is named anywhere in this block. */
   /* 卡片形态只给平板档（768–1023）：手机档（≤767）回到宿主官方全屏，见下方「手机档设置全屏」。 */
   @media (min-width: 768px) {
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) {
+    [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] {
       position: absolute !important;
       left: 8px !important;
       /* Fixed top (no translateY): a transform on the panel combined with the
@@ -2375,24 +2524,24 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      整页跳动；淡入在 #124 里被证实会把还开着的抽屉叠印出来。宿主官方形态本身也无动画。
      选择器只锚宿主自己的 data-shortcut-modal="settings"，不动上面那条 :is() 的形状。 */
   @media (max-width: 767px) and (pointer: coarse) {
-    [aria-modal="true"][data-shortcut-modal="settings"] {
+    [data-shortcut-modal="settings"] {
       max-width: none !important;
       box-sizing: border-box !important;
       padding-top: env(safe-area-inset-top, 0px) !important;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"] {
+    [data-shortcut-modal="settings"] [class*="_navList"] {
       scrollbar-width: thin !important;
       -webkit-overflow-scrolling: touch;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar {
+    [data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar {
       display: block !important;
       height: 2px !important;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-thumb {
+    [data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-thumb {
       background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .22)) !important;
       border-radius: 1px !important;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-track {
+    [data-shortcut-modal="settings"] [class*="_navList"]::-webkit-scrollbar-track {
       background: transparent !important;
     }
   }
@@ -2406,18 +2555,18 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      invalid selector — Chromium dropped the entire rule without a word and the
      fade never ran once (issue: settings mask, found 2026-09-27 and 2026-10-10).
      scripts/css-structure-check.mjs now fails the build on nested :has(). */
-  :has(> [aria-modal="true"][data-shortcut-modal="settings"]) > [class*="_mask"] {
+  [data-mobile-nav-modal-overlay="settings"] > [class*="_mask"] {
     animation: dsh-web-mobile-fade .18s var(--ds-ease-out, ease-in-out);
   }
   @media (prefers-reduced-motion: reduce) {
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]),
-    :has(> [aria-modal="true"][data-shortcut-modal="settings"]) > [class*="_mask"] {
+    [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet],
+    [data-mobile-nav-modal-overlay="settings"] > [class*="_mask"] {
       animation: none !important;
     }
   }
   /* The export dialog (not the settings sheet) must never overflow the
      viewport: the official centered card can be wider than 390px. */
-  [aria-modal="true"]:not(:has(> :first-child > :last-child > button)) {
+  [aria-modal="true"][data-mobile-nav-plain-modal] {
     max-width: calc(100vw - 32px);
   }
   /* Image lightbox (dsh-client-ui-primitives ImageLightbox; body-portal
@@ -2462,14 +2611,14 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     /* Nav bar: hide the "Settings" caption (redundant on a full-width sheet)
        and wrap the tab list so every tab is visible — a horizontal scroll cut
        the last tab ("Plugins") off with no affordance to scroll. */
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child {
+    [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child {
       width: 100%;
       flex-direction: row !important;
       align-items: center;
       gap: 6px;
       padding: 10px 12px 8px;
     }
-    [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child > :first-child {
+    [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child > :first-child {
       display: none !important;
     }
   }
@@ -2497,7 +2646,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      2026-09-24) reproduces the reparent-era scroller geometry (its box
      ended 6px short of the toolbar). The strip must be anchored by its
      class. */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"] {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"] {
     flex: 1 1 auto;
     min-width: 0;
     flex-direction: row !important;
@@ -2513,20 +2662,20 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      reads fat on a phone; 2px keeps the scroll affordance without the
      bulk. (Portal-aware copies of the frame-scoped rules in compat.css,
      which died with the rc.2 portal move.) */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"]::-webkit-scrollbar {
     height: 2px !important;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar-thumb {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"]::-webkit-scrollbar-thumb {
     background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .22)) !important;
     border-radius: 1px !important;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"]::-webkit-scrollbar-track {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"]::-webkit-scrollbar-track {
     background: transparent !important;
   }
   /* Cells stay whole inside the scroller: no shrink, no wrap, compact
      metrics. (Portal-aware copies of the frame-scoped rules in compat.css,
      which died with the rc.2 portal move.) */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navCell"] {
     flex: 0 0 auto !important;
     white-space: nowrap !important;
     padding: 6px 8px !important;
@@ -2534,7 +2683,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     font-size: 13px !important;
     justify-content: flex-start !important;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] svg {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navCell"] svg {
     width: 14px !important;
     height: 14px !important;
     flex: none !important;
@@ -2548,17 +2697,17 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      兄弟、不在槽里，出口不受影响。桌面档不在本移动块内，保持原样。
      旧 0.1.x 的工具栏五条（锚「面板末子里的 _header」：钉右上角、圆底 ✕、热区、藏
      _actions）已删：0.2.2 的面板末子是 VOzbGW_options，那条链 0 命中。 */
-  [aria-modal="true"][data-shortcut-modal="settings"] [data-slot="settings.action"] {
+  [data-shortcut-modal="settings"] [data-slot="settings.action"] {
     display: none !important;
   }
   /* 关闭键热区（手机与平板同一条）：宿主 ✕ 是 28px，::after 四向外扩 8px 到 44px。配置文件
      按钮隐藏后 ✕ 是标题行唯一的控件，左侧无邻居；右侧落在面板内边距里（手机 header
      padding-right 16、平板 14，外扩 8 不出面板），下方是导航页签条的上内边距（手机 12px，
      平板 nav 在左列、与 header 不相邻），不压任何可点控件。 */
-  [aria-modal="true"][data-shortcut-modal="settings"] > [class*="_header"] > button:last-child {
+  [data-shortcut-modal="settings"] > [class*="_header"] > button:last-child {
     position: relative;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after {
+  [data-shortcut-modal="settings"] > [class*="_header"] > button:last-child::after {
     content: "";
     position: absolute;
     inset: -8px;
@@ -2568,10 +2717,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      vertical cards (~268px) that eat half the sheet. Turn them into a
      compact horizontal trio (icon + label inline, equal widths).
      Relies on the official cube-row class name of this version. */
-  [aria-modal="true"] [class*="_cubeRow"] {
+  [data-mobile-nav-modal] [class*="_cubeRow"] {
     gap: 6px;
   }
-  [aria-modal="true"] [class*="_cubeRow"] > * {
+  [data-mobile-nav-modal] [class*="_cubeRow"] > * {
     flex: 1 1 0;
     flex-direction: row !important;
     align-items: center;
@@ -2582,11 +2731,11 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   }
   /* Content: the options scroll area gets bottom breathing room so the last
      row never sits flush against the sheet's rounded corner. */
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :last-child {
     flex: 1 1 auto;
     min-height: 0;
   }
-  [aria-modal="true"][data-shortcut-modal="settings"]:not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child > :last-child {
+  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :last-child > :last-child {
     padding: 0 12px 24px;
   }
   /* 快捷键弹层在手机上的落地形态。上面那条 :not([data-shortcut-modal="shortcuts"])
@@ -2601,7 +2750,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      高度才撑得开列表，故不改成 auto；max-height 再按视口收口，超出的部分进列表自己
      的 scroll（_list 已是 flex:1 + min-height:0 + overflow-y:auto），与设置面板同款。
      宿主那 30px 的 translateY 是桌面居中卡的微调，顶部锚定后必须归零。 */
-  [aria-modal="true"][data-shortcut-modal="shortcuts"] {
+  [data-shortcut-modal="shortcuts"] {
     position: absolute !important;
     left: 8px !important;
     top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
@@ -2633,7 +2782,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   /* 手机档（窄屏）才收；768–1023 的平板档与桌面档照旧保留搜索
      （报障人 2026-09-25 拍板：「手机端不要了，平板电脑端照旧」）。 */
   @media (max-width: 767px) {
-    [aria-modal="true"][data-shortcut-modal="shortcuts"] [class*="_searchRow"] {
+    [data-shortcut-modal="shortcuts"] [class*="_searchRow"] {
       display: none !important;
     }
   }
@@ -2641,7 +2790,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      0.24 档上渐变一次，肉眼看就是「全屏闪」。上一版只掐了卡片自己的动画、**故意保留**
      了遮罩的淡入；报障人 2026-09-25 的反馈（「全屏闪」）说明那一步同样看得见。
      这里连同卡片一起瞬时化：弹层与遮罩同帧出现、同帧消失，中间没有渐变。 */
-  :has(> [aria-modal="true"][data-shortcut-modal="shortcuts"]) > [class*="_mask"]::after {
+  [data-mobile-nav-modal-overlay="shortcuts"] > [class*="_mask"]::after {
     animation: none !important;
     /* 手机档这个弹层只能从设置面板里打开，而设置面板自己已经压了一层 0.24 的遮罩；
        再叠一层就是全屏暗度 0.24 → 0.42 的一步 —— 报障人说的「全屏闪」。这一层不再
@@ -2685,6 +2834,29 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     z-index: 2;
   }
 
+  /* ---------- 插件管理页页首：标题与简介一起移动（2026-12-20 店主视频） ----------
+     宿主的滚动联动页首（dsh-client-ui-plugin-manager/header-scroll.ts）把 title 先上移
+     （最多 10px），却让 intro 自己往上滑并逐帧用 inline clip-path 裁掉。手机上看到的
+     不是「简介收起」，而是大字「插件」和下面那行「安装、启用和配置插件」分离：标题
+     先走，简介留在原地被切成半行。
+     这里不改宿主的滚动监听，只把 title / intro / toolbar 的 translate 统一改成
+     「页首实际高度相对 rest 高度的差值」—— paint-height 正是宿主按 scrollTop 写下来的
+     值 —— 并取消 intro 的 clip-path，让整组一起上移；compact 高度不变，简介的底边
+     刚好落在页首底边。带 tabs 的宿主页首另有排版，保持宿主行为。 */
+  /* @patch
+     id: plugin-page-head-intro-follows-title
+     for: dsh-client-ui-plugin-manager 的滚动联动页首（[data-plugin-bar][data-natural] 内的 title / intro / toolbar，0.3.0-rc.4）
+     why: 宿主 header-scroll.ts 单独上移 title、把 intro 用 inline clip-path 裁掉，手机上标题与简介分离；inline 位移/裁切只能用 !important 覆盖
+     until: 宿主把 title 与 intro 作为同一组移动（或提供不滚动的页首形态）——届时整块删除
+     test: tests/css-rules.test.ts
+  */
+  section[data-plugin-panel] [data-plugin-bar][data-natural]:not(:has([data-plugin-header-part="tabs"])) [data-plugin-header-part] {
+    translate: 0 calc(min(0px, var(--plugin-header-paint-height, var(--plugin-header-rest-height, 0px)) - var(--plugin-header-rest-height, 0px))) !important;
+  }
+  section[data-plugin-panel] [data-plugin-bar][data-natural]:not(:has([data-plugin-header-part="tabs"])) [data-plugin-header-part="intro"] {
+    clip-path: none !important;
+  }
+
   /* ---------- sidebar panel enter / exit (see effects/panel-exit.ts) ----------
      A sidebar panel REPLACES the main area. Two motions, both short and
      horizontal, matching the drawer's own rail-in (.15s, translate + fade):
@@ -2716,10 +2888,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   @keyframes dsh-web-mobile-panel-reveal {
     from { opacity: 0; transform: translateX(-14px); }
   }
-  [data-mobile-nav="frame"]:has([class*="panelRow"][aria-current="page"]) [class*="_centerCol"] > * > * {
+  [data-mobile-nav="frame"][data-mobile-panel-open] > [data-mobile-nav="center"] > * > * {
     animation: dsh-web-mobile-panel-in .28s cubic-bezier(0, 0, .2, 1) backwards;
   }
-  [data-mobile-nav="frame"][data-mobile-panel-exit]:not(:has([class*="panelRow"][aria-current="page"])) [class*="_centerCol"] > * > * {
+  [data-mobile-nav="frame"][data-mobile-panel-exit]:not([data-mobile-panel-open]) > [data-mobile-nav="center"] > * > * {
     /* ease-out rather than the shared in-out curve: the panel vanishes and the
        conversation appears on the same frame, so the fade has to come up fast
        or the first frames read as a flash of empty background. */
@@ -2757,14 +2929,18 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
        · CPU profile：「(program)」（样式计算/布局/绘制）1216ms、宿主自己的
          「getAnimations({subtree:true})」 75ms、宿主 JS 个位数 ms、**插件 JS ≈ 8ms**
          ⇒ 代价是「大 DOM 的布局/绘制」，不是插件逻辑。
-     这里让会话滚动区里的**消息块**自己跳过屏外内容的布局/绘制（窄选择器：只命中
-     滚动区的直接子块，本次实测 3 个；宿主的 scrollBody 自身用 :not 排除）：
+     这里让会话滚动区里的**消息块**自己跳过屏外内容的布局/绘制（窄选择器）：
        · 运行时注入 A/B（同一会话，每臂 n=3）：点抽屉长任务 关 = 247/62/143ms
          （复测 386/206）→ 开 = **57/61/70ms**（紧致一条 ~60ms 带）；
        · 「contain-intrinsic-size: auto 320px」：auto 表示「渲染过就用记住的真实高度」，
          只有从未渲染过的块才吃 320px 兜底 ⇒ 本次实测 scrollHeight 17699 前后不变、
-         置顶/置底位置正常，没有滚动跳变。 */
-  [data-mobile-nav="frame"] [class*="scrollBody"] [class*="_scroll"]:not([class*="scrollBody"]) > * {
+         置顶/置底位置正常，没有滚动跳变。
+     2026-12-20：0.3.0 把消息流包进列容器后，旧选择器只打到整列和 turnSpacer
+     （实测 .column 一节 2620px，contentVisibility=auto），并没有落到单条消息上；
+     运行状态的 TextShimmer 高光（mask + 反向 translate）在祖先 containment 下整行
+     变成重影（店主视频）。改成真正消息块（flow 槽的直接子块），并跳过运行状态和
+     任何含 shimmer 的块（它们的 transform/mask 动画不能被 containment 夹住）。 */
+  [data-mobile-nav="frame"] [class*="scrollBody"] [data-slot="conversation.chat.flow"] > :not([data-chat-running]):not(:has([data-shimmer])) {
     content-visibility: auto;
     contain-intrinsic-size: auto 320px;
   }
@@ -2786,9 +2962,9 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     contain-intrinsic-size: auto 20px;
   }
   @media (prefers-reduced-motion: reduce) {
-    [data-mobile-nav="frame"]:has([class*="panelRow"][aria-current="page"]) [class*="_centerCol"] > * > *,
+    [data-mobile-nav="frame"][data-mobile-panel-open] > [data-mobile-nav="center"] > * > *,
     [data-mobile-nav="panel-ghost"],
-    [data-mobile-nav="frame"][data-mobile-panel-exit]:not(:has([class*="panelRow"][aria-current="page"])) [class*="_centerCol"] > * > * {
+    [data-mobile-nav="frame"][data-mobile-panel-exit]:not([data-mobile-panel-open]) > [data-mobile-nav="center"] > * > * {
       animation: none !important;
     }
   }
@@ -2868,7 +3044,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     /* 智能体团队 Web 开启后头部多一个 Agent Team chip；预设名超过 4 个字就会
        把它挤掉（实测 6 个字时 Agent Team 被裁成「Agent Te」并压住文件按钮）。
        此时把预设名收成 4 个字 + 省略号 —— 完整名字在预设菜单里点开即达。 */
-    [data-mobile-nav="frame"] [data-phase] header:has([data-team-action]) .dsha-preset-header-anchor [data-dsha-agent-preset="header"] > span {
+    [data-mobile-nav="frame"] [data-phase] header[data-mobile-nav-has-team] .dsha-preset-header-anchor [data-dsha-agent-preset="header"] > span {
       max-width: 4em;
     }
   }
@@ -3191,24 +3367,40 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   @media (max-width: 767px) and (pointer: coarse) {
     /* zen-remote 2.2.5 的手机档 home CSS 把本插件的 toggle 藏了，32px 的开关座位
        在这条路径上是死空间；归零后返回键落在 x≈8 的原生位，而不是 x≈40。 */
-    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header:has([data-mobile-nav="header-back"]) [class*="_titleRow"] {
+    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header[data-mobile-nav-has-back] [class*="_titleRow"] {
       padding-left: 0 !important;
     }
     /* 让回 zen-remote 的三栏：集群不生成盒子，crumbs / headerActions 直接落进它的 grid。
        只在 header-back 在场时生效——没装 zen-remote 的页面仍走共用档的 flex 集群。 */
-    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header:has([data-mobile-nav="header-back"]) [class*="_titleCluster"] {
+    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header[data-mobile-nav-has-back] [class*="_titleCluster"] {
       display: contents !important;
     }
     /* 共用档用 margin-left:auto + flex-end 把动作行贴右；在 zen-remote 的第 1 列里
        那会把返回键推离列首（实测 x≈118，落在 58px 滚动盒外），归零后它贴列左缘（x≈8）。 */
-    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header:has([data-mobile-nav="header-back"]) [class*="_titleCluster"] > [class*="_headerActions"] {
+    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header[data-mobile-nav-has-back] [class*="_titleCluster"] > [class*="_headerActions"] {
       margin-left: 0 !important;
       justify-content: flex-start !important;
     }
     /* 共用档为了横滑窗保留 overflow:visible；zen-remote 的居中标题靠 hidden 裁边。 */
-    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header:has([data-mobile-nav="header-back"]) [class*="_titleCluster"] > [class*="_crumbs"] {
+    [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header[data-mobile-nav-has-back] [class*="_titleCluster"] > [class*="_crumbs"] {
       overflow: hidden !important;
     }
+  }
+  /* ---------- TextShimmer 的装饰副本：当前 GeckoView 下遮罩不生效，手机上关掉 ----------
+     2026-12-20 店主视频：运行状态「深度求索中，用时…」和上方思考行整行重影。宿主
+     TextShimmer（dsh-client-ui-primitives）的活动态会渲染一份 inert 的高光副本，本应由
+     mask-image 切出一道移动高光；当前 GeckoView 147 上这道遮罩实际没把副本裁住，副本
+     整行叠在正文上，所以来回重影。装饰层是纯视觉（aria-hidden + inert），正文与可访问性
+     都在 base content 上；移动端直接藏掉这份副本，保留正文和原有颜色。 */
+  /* @patch
+     id: text-shimmer-decoration-off
+     for: dsh-client-ui-primitives 0.3.0-rc.4 的 TextShimmer 活动态装饰层（[data-shimmer] 内的 [class*="_decoration"]）
+     why: GeckoView 147 上其 mask-image 遮罩没有裁住装饰副本，整行高光副本叠在正文上形成重影；装饰层是纯视觉、aria-hidden 且 inert，隐藏不影响正文与无障碍
+     until: 宿主遮罩在当前 GeckoView 正常渲染且实测无重影（或宿主提供移动端降级）——届时删本块
+     test: tests/css-rules.test.ts
+  */
+  [data-mobile-nav="frame"] [data-shimmer] [class*="_decoration"] {
+    display: none !important;
   }
   /* ===== 对话区留白 + 输入框高度（2026-10-20，店主截图定档）=====
      店主三处「留白太多」＋「输入框太小」，只对真·手机档生效（平板保持上游排布）。
@@ -3248,13 +3440,13 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     [data-mobile-nav="frame"] [data-phase] [data-chat-running] [class*="_runningDivider"] {
       margin: 3px 0 4px !important;
     }
-    [data-mobile-nav="frame"] [data-phase] [class*="_scroll"]:has(> [data-chat-flow]) {
+    [data-mobile-nav="frame"] [data-phase] [class*="_scroll"][data-mobile-nav-has-flow] {
       padding-bottom: 6px !important;
     }
     [data-mobile-nav="frame"] [data-phase] [data-chat-flow-kind="turn-tail"] {
       margin-top: 4px !important;
     }
-    [data-mobile-nav="frame"] [data-phase="active"] [data-composer-card] [class*="_row"]:has(> [class*="_trailing"]) {
+    [data-mobile-nav="frame"] [data-phase="active"] [data-composer-card] [class*="_row"][data-mobile-nav-has-trailing] {
       padding-bottom: 6px !important;
     }
   }

@@ -502,7 +502,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      centered rework (its direct child card carries role=dialog) — harmlessly:
      it sets the same 1400 the dedicated rule below sets. */
   body[data-mobile-nav-modal-band]
-    > div:has(> [role="dialog"][aria-modal="true"]) {
+    > [data-mobile-nav-modal-root] {
     z-index: 1400 !important;
   }
   [data-mobile-nav="delete-dialog-backdrop"] {
@@ -544,7 +544,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      portal OUTSIDE this layer. Closed-drawer and desktop stacks keep the
      host's own ordering. */
   body[data-mobile-nav-drawer-open]
-    [class*="_overlayLayer"] {
+    [data-shell-overlay] {
     z-index: 1400 !important;
   }
   /* 0.1.7 fullscreen sidebar panels (the sidebar terminal / files / preview /
@@ -561,11 +561,11 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      so an open drawer keeps covering it. Gate on the open attribute: the
      presentation attribute alone survives a closed panel. Closed-panel,
      docked-panel (dock layer 10) and desktop stacks keep the host's order. */
-  [data-mobile-nav="frame"][data-mobile-nav-right-open] [data-mobile-nav="fab"] {
+  [data-mobile-nav="frame"][data-mobile-nav-right-open] > [data-mobile-nav="fab"] {
     z-index: 55 !important;
   }
   [data-mobile-nav="frame"][data-mobile-nav-right-open]
-    [class*="_overlayLayer"] {
+    > [data-shell-overlay] {
     z-index: 1400 !important;
   }
 }
@@ -757,7 +757,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      until: 宿主提供可复用的回底入口或四键不再代理此动作。
      test: tests/chat-jump.test.ts
   */
-  [data-conversation-content]:has([data-mobile-nav="chat-jump"][data-mobile-nav-available]) [data-conversation-scroll]:has([data-chat-flow]:not([hidden], [hidden] *)) button[class*="_toBottom"] {
+  [data-conversation-content][data-mobile-nav-chat-jump-active] [data-conversation-scroll][data-mobile-nav-has-flow] button[class*="_toBottom"] {
     display: none !important;
   }
   /* 【2026-12-18 清单 P1-3】删除确认弹层只从触屏专属的会话菜单进入，却带着一张

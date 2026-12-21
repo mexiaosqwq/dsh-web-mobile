@@ -364,7 +364,7 @@ test('tablet tier keeps the pre-batch geometry through the shared mobile block (
 test('the zen-remote header reflow gets the cluster yielded, not overridden', () => {
   const scoped = scopedRules(layoutSource())
   const yieldRule = scoped.find(
-    (r) => inPhone(r) && r.sel.includes('_titleCluster') && r.sel.includes('[data-mobile-nav="header-back"]') && r.body.includes('display: contents'),
+    (r) => inPhone(r) && r.sel.includes('_titleCluster') && r.sel.includes('[data-mobile-nav-has-back]') && r.body.includes('display: contents'),
   )
   assert.ok(yieldRule !== undefined, 'the zen-remote yield rule is missing (phone scope)')
   assert.ok(yieldRule.body.includes('display: contents !important'), 'the cluster must yield to display:contents')
@@ -378,20 +378,20 @@ test('the zen-remote header reflow gets the cluster yielded, not overridden', ()
   assert.ok(base !== undefined, 'the shared-mobile flex cluster rule is missing')
 
   const titleRow = scoped.find(
-    (r) => inPhone(r) && r.sel.includes('_titleRow') && r.sel.includes('[data-mobile-nav="header-back"]'),
+    (r) => inPhone(r) && r.sel.includes('_titleRow') && r.sel.includes('[data-mobile-nav-has-back]'),
   )
   assert.ok(titleRow !== undefined, 'the titleRow seat rule is missing')
   assert.ok(titleRow.body.includes('padding-left: 0 !important'), 'zen-remote hides the toggle: drop the 32px seat so the back action reaches the left edge')
 
   const actions = scoped.find(
-    (r) => inPhone(r) && r.sel.includes('_headerActions') && r.sel.includes('[data-mobile-nav="header-back"]'),
+    (r) => inPhone(r) && r.sel.includes('_headerActions') && r.sel.includes('[data-mobile-nav-has-back]'),
   )
   assert.ok(actions !== undefined, 'the headerActions yield rule is missing')
   assert.ok(actions.body.includes('margin-left: 0 !important'), 'margin-left:auto must be cancelled so the back action starts at the column edge')
   assert.ok(actions.body.includes('justify-content: flex-start !important'), 'the back action must be left-aligned')
 
   const crumbs = scoped.find(
-    (r) => inPhone(r) && r.sel.includes('_crumbs') && r.sel.includes('[data-mobile-nav="header-back"]'),
+    (r) => inPhone(r) && r.sel.includes('_crumbs') && r.sel.includes('[data-mobile-nav-has-back]'),
   )
   assert.ok(crumbs !== undefined, 'the crumbs clip rule is missing')
   assert.ok(crumbs.body.includes('overflow: hidden !important'), 'the centered title must clip inside its column')
@@ -492,7 +492,7 @@ test('the session-panel toggle leaves the hidden utilities tray only when it is 
   // ② 托盘吃下 files 的预留，标题簇归零后才轮到它（顺序即特异性相同之下的书写顺序）。
   const trayRule = source.slice(source.indexOf(shown))
   assert.ok(trayRule.slice(0, trayRule.indexOf('}')).includes('margin-right: 46px !important'), 'tray carries files reserve')
-  const clusterYield = `${anchor}:has([data-session-panel-toggle]) [class*="_titleCluster"] {\n    margin-right: 0 !important;`
+  const clusterYield = `${anchor}[data-mobile-nav-has-session-panel] [class*="_titleCluster"] {\n    margin-right: 0 !important;`
   assert.ok(source.includes(clusterYield), 'cluster reserve yields to the tray when it is present')
 
   // ③ 手机档镜像：托盘 34 与 files 的 30 配对；托盘缺席时簇的 34 不变。

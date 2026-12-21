@@ -90,10 +90,15 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     // Anti-vacuous guard: the follow body really ran, so radiusWrites===0
     // cannot be a "function never reached here" false green.
     assert.match(style.transform, /translate3d\(/)
-    assert.doesNotMatch(style.transform, /scaleY/, 'P0-1: follow writes translate3d only, never a second scale track')
+    assert.match(style.transform, /scale\(0\.975\)/, 'left drawer follow matches the 0.95 card inset scale')
     follow.release()
     assert.equal(radiusWrites, 0, 'no per-frame inline radius; CSS snap owns it')
     assert.equal(radiusRemovals, 0, 'release must not remove an inline radius it never wrote')
+    const rightFollow = beginPhoneDrawerFollow(frame as never, -1, false)
+    rightFollow.move(-0.5)
+    assert.match(style.transform, /translate3d\(/)
+    assert.doesNotMatch(style.transform, /scale\(|scaleY/, 'right drawer stays pure 1:1 translate3d')
+    rightFollow.release()
   } finally {
     g.document = prevDoc
     g.HTMLElement = prevEl
