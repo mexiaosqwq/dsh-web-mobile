@@ -53,7 +53,7 @@ test('the two keyboard-facing cards size themselves off that variable', () => {
 })
 
 test('opening the shortcut modal never changes full-screen luminance', () => {
-  const at = LAYOUT.indexOf(':has(> [data-shortcut-modal="shortcuts"]) > [class*="_mask"]::after')
+  const at = LAYOUT.indexOf('[data-mobile-nav-modal-overlay="shortcuts"] > [class*="_mask"]::after')
   assert.notEqual(at, -1, 'the shortcut mask override is missing')
   const body = LAYOUT.slice(at, LAYOUT.indexOf('}', at))
   assert.match(body, /animation: none !important/, 'no opacity fade on the scrim')

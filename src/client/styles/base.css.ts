@@ -757,7 +757,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
      until: 宿主提供可复用的回底入口或四键不再代理此动作。
      test: tests/chat-jump.test.ts
   */
-  [data-conversation-content]:has([data-mobile-nav="chat-jump"][data-mobile-nav-available]) [data-conversation-scroll]:has([data-chat-flow]:not([hidden], [hidden] *)) button[class*="_toBottom"] {
+  [data-conversation-content][data-mobile-nav-chat-jump-active] [data-conversation-scroll][data-mobile-nav-has-flow] button[class*="_toBottom"] {
     display: none !important;
   }
   /* 【2026-12-18 清单 P1-3】删除确认弹层只从触屏专属的会话菜单进入，却带着一张

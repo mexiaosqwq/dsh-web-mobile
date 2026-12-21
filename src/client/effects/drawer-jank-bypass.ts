@@ -24,6 +24,9 @@ import { findFrame } from '../platform/frame.ts'
  */
 
 const WINDOWS_HAS_RE = /html\[data-windows-titlebar\]:has\(\[data-sidebar-collapsed[^\]]*\]\)\{[^}]*\}/
+const SETTINGS_GENERAL_MARKER = 'settings.general.group'
+const SETTINGS_GENERAL_HAS_RE = /:where\(:not\(:has\(~\s*\[data-slot-error\],\s*~\s*\[data-slot-item\]\s*>\s*\*\)\)\)/
+const SETTINGS_MODAL_SELECTOR = '[data-shortcut-modal="settings"]'
 const SHELL_COLUMN_MATCH =
   '[data-mobile-nav="sidebar"], [data-mobile-nav="center"], [class*="_sidebarCol"], [class*="_centerCol"], ' +
   '[data-rightbar-col], [data-shell-bottom], [data-shell-leading]'
@@ -54,38 +57,79 @@ function isHostSidebarToggle(target: EventTarget | null): boolean {
 }
 
 export function stripWindowsCollapsedHas(css: string): { css: string; removed: boolean } {
-  if (!WINDOWS_HAS_RE.test(css)) return { css, removed: false }
+  if (!css.includes('data-windows-titlebar') || !WINDOWS_HAS_RE.test(css)) return { css, removed: false }
   return { css: css.replace(WINDOWS_HAS_RE, ''), removed: true }
+}
+
+/**
+ * Strip the host `dsh-client-ui-settings-general` last-item divider rule
+ * (`:where(:not(:has(~ [data-slot-error], ~ [data-slot-item] > *)))`).
+ * Measured on a 4,905-node session (Chromium 149): this single rule triggers
+ * Blink universal invalidation (2,827–2,828 elements / 72–129ms) on ANY DOM
+ * insertion anywhere in the page, even while Settings is closed.
+ *
+ * Scans CSS blocks linearly (no backtracking regex): an earlier `[^{}]*...`
+ * pattern caused O(N^2) ReDoS on large brace-free chunks in `<style>` tags.
+ */
+export function stripSettingsGeneralLastItemHas(css: string): { css: string; removed: boolean } {
+  if (!css.includes(SETTINGS_GENERAL_MARKER) || !css.includes(':where(:not(:has(')) {
+    return { css, removed: false }
+  }
+  let out = ''
+  let cursor = 0
+  let removed = false
+  while (cursor < css.length) {
+    const open = css.indexOf('{', cursor)
+    if (open === -1) break
+    const close = css.indexOf('}', open + 1)
+    if (close === -1) break
+    const nextOpen = css.indexOf('{', open + 1)
+    if (nextOpen !== -1 && nextOpen < close) {
+      out += css.slice(cursor, open + 1)
+      cursor = open + 1
+      continue
+    }
+    const selector = css.slice(cursor, open)
+    if (selector.includes(SETTINGS_GENERAL_MARKER) && SETTINGS_GENERAL_HAS_RE.test(selector)) {
+      removed = true
+    } else {
+      out += css.slice(cursor, close + 1)
+    }
+    cursor = close + 1
+  }
+  if (!removed) return { css, removed: false }
+  out += css.slice(cursor)
+  return { css: out, removed: true }
 }
 
 export function installDrawerJankBypass(ctx: ClientContext): void {
   installMobileEffect(ctx, 'dsh-web-mobile: drawer jank bypass', () => {
     const cleanups: Array<() => void> = []
 
-    // 1. Drop the unmatched Windows-only :has([data-sidebar-collapsed]) rule.
-    if (!document.documentElement.hasAttribute('data-windows-titlebar')) {
-      const patched = new Map<HTMLStyleElement, HTMLStyleElement>()
-      const patchStyle = (node: Node): boolean => {
+    const watchHeadStyle = (
+      tag: string,
+      strip: (css: string) => { css: string; removed: boolean },
+      onPrepare: (clean: HTMLStyleElement, orig: HTMLStyleElement) => void,
+    ): void => {
+      const prepare = (node: Node): boolean => {
         if (!(node instanceof HTMLStyleElement) || node.hasAttribute('data-dsh-mobile-clean')) return false
-        const text = node.textContent ?? ''
-        const res = stripWindowsCollapsedHas(text)
+        const res = strip(node.textContent ?? '')
         if (!res.removed) return false
         const clean = document.createElement('style')
-        clean.setAttribute('data-dsh-mobile-clean', 'windows-collapsed-has')
+        clean.setAttribute('data-dsh-mobile-clean', tag)
         clean.textContent = res.css
-        node.replaceWith(clean)
-        patched.set(clean, node)
+        onPrepare(clean, node)
         return true
       }
-      let done = false
+      let found = false
       for (const el of document.head.querySelectorAll('style')) {
-        if (patchStyle(el)) done = true
+        if (prepare(el)) found = true
       }
-      if (!done) {
+      if (!found && typeof MutationObserver === 'function') {
         const obs = new MutationObserver((recs) => {
           for (const r of recs) {
             for (const n of r.addedNodes) {
-              if (patchStyle(n)) {
+              if (prepare(n)) {
                 obs.disconnect()
                 return
               }
@@ -95,11 +139,54 @@ export function installDrawerJankBypass(ctx: ClientContext): void {
         obs.observe(document.head, { childList: true })
         cleanups.push(() => obs.disconnect())
       }
+    }
+
+    // 1. Drop the unmatched Windows-only :has([data-sidebar-collapsed]) rule.
+    if (!document.documentElement.hasAttribute('data-windows-titlebar')) {
+      const patched = new Map<HTMLStyleElement, HTMLStyleElement>()
+      watchHeadStyle('windows-collapsed-has', stripWindowsCollapsedHas, (clean, orig) => {
+        orig.replaceWith(clean)
+        patched.set(clean, orig)
+      })
       cleanups.push(() => {
         for (const [clean, orig] of patched) {
           if (clean.isConnected) clean.replaceWith(orig)
         }
         patched.clear()
+      })
+    }
+
+    // 1b. Gate the host settings-general non-subject :has() divider rule:
+    //     stripped while Settings is closed (stops 2,827-node universal recalc
+    //     on every DOM mutation), restored live whenever Settings opens so its
+    //     card dividers match upstream pixel-for-pixel.
+    {
+      const sgPairs = new Map<HTMLStyleElement, HTMLStyleElement>()
+      let sgStripped = false
+      const applySgMode = (settingsOpen: boolean): void => {
+        const wantStripped = !settingsOpen
+        if (wantStripped === sgStripped) return
+        sgStripped = wantStripped
+        for (const [clean, orig] of sgPairs) {
+          if (wantStripped && orig.isConnected) orig.replaceWith(clean)
+          else if (!wantStripped && clean.isConnected) clean.replaceWith(orig)
+        }
+      }
+      const syncSg = (): void => {
+        if (sgPairs.size > 0) applySgMode(document.querySelector(SETTINGS_MODAL_SELECTOR) !== null)
+      }
+      watchHeadStyle('settings-general-last-item-has', stripSettingsGeneralLastItemHas, (clean, orig) => {
+        sgPairs.set(clean, orig)
+        syncSg()
+      })
+      if (typeof MutationObserver === 'function' && document.body != null) {
+        const sgBodyObs = new MutationObserver(syncSg)
+        sgBodyObs.observe(document.body, { childList: true })
+        cleanups.push(() => sgBodyObs.disconnect())
+      }
+      cleanups.push(() => {
+        applySgMode(true)
+        sgPairs.clear()
       })
     }
 

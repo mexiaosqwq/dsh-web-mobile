@@ -106,7 +106,7 @@ test('native tail parking matches through the slot wrapper', () => {
 test('native tail parking is keyed on availability, not transient visibility', () => {
   const css = read('src/client/styles/base.css.ts')
   const parking = css.slice(css.indexOf('id: chat-jump-native-tail-parking'))
-  assert.match(parking, /\[data-mobile-nav="chat-jump"\]\[data-mobile-nav-available\][^\n]*button\[class\*="_toBottom"\][^}]*display: none !important/)
+  assert.match(parking, /\[data-conversation-content\]\[data-mobile-nav-chat-jump-active\] \[data-conversation-scroll\]\[data-mobile-nav-has-flow\] button\[class\*="_toBottom"\][^}]*display: none !important/)
   assert.doesNotMatch(parking.split('display: none !important', 1)[0] ?? '', /data-mobile-nav-shown/)
 })
 

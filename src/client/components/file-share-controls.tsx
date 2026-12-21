@@ -301,7 +301,10 @@ export function FilesRowShare({ sessionId, readFileRange, t }: FileShareSlotProp
     const decorate = (): void => {
       const { busyPath: busy, t: tr } = latest.current
       for (const stale of body.querySelectorAll<HTMLButtonElement>(`[data-mobile-nav="${ROW_BUTTON}"]`)) {
-        if (stale.parentElement?.getAttribute('data-files-entry') !== 'file') stale.remove()
+        if (stale.parentElement?.getAttribute('data-files-entry') !== 'file') {
+          stale.parentElement?.removeAttribute('data-mobile-nav-file-share')
+          stale.remove()
+        }
       }
       for (const row of body.querySelectorAll<HTMLElement>('li[data-files-entry="file"]')) {
         let button = row.querySelector<HTMLButtonElement>(`:scope > [data-mobile-nav="${ROW_BUTTON}"]`)
@@ -312,6 +315,9 @@ export function FilesRowShare({ sessionId, readFileRange, t }: FileShareSlotProp
           button.innerHTML = canShareFiles(platformDeps()) ? SHARE_SVG : DOWNLOAD_SVG
           button.addEventListener('click', onClick)
           row.appendChild(button)
+        }
+        if (!row.hasAttribute('data-mobile-nav-file-share')) {
+          row.setAttribute('data-mobile-nav-file-share', '')
         }
         const path = row.getAttribute('data-files-path') ?? ''
         const active = busy !== null && busy === path
@@ -349,6 +355,7 @@ export function FilesRowShare({ sessionId, readFileRange, t }: FileShareSlotProp
       if (raf !== 0) cancelAnimationFrame(raf)
       decorateRef.current = null
       for (const button of body.querySelectorAll<HTMLButtonElement>(`[data-mobile-nav="${ROW_BUTTON}"]`)) {
+        button.parentElement?.removeAttribute('data-mobile-nav-file-share')
         button.removeEventListener('click', onClick)
         button.remove()
       }

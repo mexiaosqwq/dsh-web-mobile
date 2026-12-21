@@ -18,20 +18,20 @@
 | `fullscreen-panel-sheet` | src/client/styles/layout.css.ts:416 | dsh-client-ui-sidebar-right 0.2.x 的 [data-sidebar-right-panel="fullscreen"]（0.2.0 起面板本体不再自带 z-index） | 上游把 z-index 还给面板本体，或给全屏面板一个不依赖 z 的层叠接缝——届时本块删除 | `tests/fullscreen-panel-sheet.test.ts` |
 | `header-session-panel-seat` | src/client/styles/layout.css.ts:1851 | dsh-client-ui-session-panel 的 SessionPanelToggle（conversation.session.header.utilities 槽里的 [data-session-panel-toggle]，0.2.3-alpha.1 起） | 宿主给 Session panel 提供手机档的独立座位，或把 utilities 槽拆出单一动作位——届时删本块 | `tests/a2-header-gating.test.ts` |
 | `hero-forge-worktree-row` | src/client/styles/layout.css.ts:1005 | @deepseek-ai/dsh-experimental-client-ui-forge 的 WorktreeToggle（heroOptions 槽内的 [data-forge-worktree]） | forge 自己给出窄屏横排形态，或宿主把 heroOptions 挪出 heroWorkspaceRow，届时删本块 | `tests/css-rules.test.ts` |
-| `home-whale-canvas-filter-mobile` | src/client/styles/compat.css.ts:1421 | dsh-client-ui-brand-official 0.3.0-rc.4 的 home-whale 全屏背景画布（PixelWhale.module.css 的 canvas.q08b7a_canvas，filter: grayscale(1)） | 上游给该画布提供无滤镜的移动端形态，或不再对 canvas 应用 filter —— 届时删本块 | `tests/css-rules.test.ts` |
+| `home-whale-canvas-filter-mobile` | src/client/styles/compat.css.ts:1420 | dsh-client-ui-brand-official 0.3.0-rc.4 的 home-whale 全屏背景画布（PixelWhale.module.css 的 canvas.q08b7a_canvas，filter: grayscale(1)） | 上游给该画布提供无滤镜的移动端形态，或不再对 canvas 应用 filter —— 届时删本块 | `tests/css-rules.test.ts` |
 | `image-lightbox-fullbleed` | src/client/styles/layout.css.ts:2594 | dsh-client-ui-primitives ImageLightbox（role=dialog + aria-modal=true，stage 末孩子是关闭按钮） | 宿主给灯箱提供独立的 data-* 标记或自带移动端铺满形态，届时删本块 | `tests/css-rules.test.ts` |
 | `installed-list-chatflow-filter` | src/client/effects/installed-list.ts:158 | 共享协调器的「正文整批丢弃」语义（phone-chrome 侧既有过滤） | 宿主把市场根挂到稳定容器、且协调器把 childList 一并按容器路由（届时可改为按容器早期退出） | `tests/installed-list.test.ts` |
-| `ofm-mobile-cost-ceiling` | src/client/styles/compat.css.ts:1243 | dsh-our-free-model 2.0.0 的 ofm_ 私有类名（毛玻璃表面 + 极光层 + 装饰动画） | 上游自己给手机档出成本降级（或拿掉极光层与 blur 表面）——届时本块整节删除 | `tests/our-free-model-cost.test.ts` |
-| `ofm-toast-above-drawer` | src/client/styles/compat.css.ts:1310 | dsh-our-free-model 2.0.0 的 .ofm_toasts（公告 toast，portal 到 document.body） | 上游把 toast 抬到宿主弹层之上（1400+）或宿主提供官方通知层 —— 届时本块删除 | `tests/our-free-model-toast-layer.test.ts` |
+| `ofm-mobile-cost-ceiling` | src/client/styles/compat.css.ts:1242 | dsh-our-free-model 2.0.0 的 ofm_ 私有类名（毛玻璃表面 + 极光层 + 装饰动画） | 上游自己给手机档出成本降级（或拿掉极光层与 blur 表面）——届时本块整节删除 | `tests/our-free-model-cost.test.ts` |
+| `ofm-toast-above-drawer` | src/client/styles/compat.css.ts:1309 | dsh-our-free-model 2.0.0 的 .ofm_toasts（公告 toast，portal 到 document.body） | 上游把 toast 抬到宿主弹层之上（1400+）或宿主提供官方通知层 —— 届时本块删除 | `tests/our-free-model-toast-layer.test.ts` |
 | `pet-hidden-under-sheets` | src/client/styles/compat.css.ts:554 | dsh-pet 0.3.x 的 .dsh-pet-root（slot shell.overlay）+ 老代际 _float/_sprite 根节点 | 宠物插件提供「背景 inert 时自行收起」的接缝，或稳定暴露一个语义标记——届时合并本块 | `tests/pet-overlay.test.ts` |
 | `plugin-page-head-intro-follows-title` | src/client/styles/layout.css.ts:2846 | dsh-client-ui-plugin-manager 的滚动联动页首（[data-plugin-bar][data-natural] 内的 title / intro / toolbar，0.3.0-rc.4） | 宿主把 title 与 intro 作为同一组移动（或提供不滚动的页首形态）——届时整块删除 | `tests/css-rules.test.ts` |
 | `plugin-panel-subpage-back` | src/client/effects/panel-exit.ts:106 | 0.1.6-alpha.2 宿主的插件管理页子页：列表「更多」头的 button class 含 _moreBack，三种详情根（data-plugin-detail / data-plugin-item-detail / data-plugin-row-detail）里的 crumb button class 含 _crumb | 宿主把面板子页的返回暴露成 ctx.layout / panel 服务上的公开动作，或子页自己进 history | `tests/panel-exit-animation.test.ts` |
 | `preset-invisible-capsule` | src/client/styles/layout.css.ts:2155 | 宿主 SVAs4q_label 智能体预设 chip 的外包裹层 | 宿主给预设 chip 自身加上左右内边距（本外壳与 margin 一并删） | `tests/a2-header-gating.test.ts` |
 | `question-card-single-scroll` | src/client/styles/layout.css.ts:3248 | dsh-client-ui-user-questions 的 QuestionComposer（Mbwy4a_card > header + body + footer； | 宿主让 header 参与滚动或自己给长问题限高 | `tests/question-fullscreen.test.ts` |
-| `session-inspector-disclosure-size` | src/client/styles/compat.css.ts:1354 | @deepseek-ai/dsh-experimental-session-inspector 0.2.1-rc.2（CSS 模块哈希前缀 GTtnTq） | 宿主把 GTtnTq_disclosure 提到 ≥24px，或换成可缩放图标并自带内边距 | `tests/css-rules.test.ts` |
-| `session-inspector-sticky-flicker` | src/client/styles/compat.css.ts:1390 | @deepseek-ai/dsh-experimental-session-inspector 0.2.1-rc.2（GTtnTq_table / GTtnTq_sticky） | 宿主把表格改成 border-collapse:separate，或不再用 sticky <tr> 表达祖先上下文 | `tests/css-rules.test.ts` |
+| `session-inspector-disclosure-size` | src/client/styles/compat.css.ts:1353 | @deepseek-ai/dsh-experimental-session-inspector 0.2.1-rc.2（CSS 模块哈希前缀 GTtnTq） | 宿主把 GTtnTq_disclosure 提到 ≥24px，或换成可缩放图标并自带内边距 | `tests/css-rules.test.ts` |
+| `session-inspector-sticky-flicker` | src/client/styles/compat.css.ts:1389 | @deepseek-ai/dsh-experimental-session-inspector 0.2.1-rc.2（GTtnTq_table / GTtnTq_sticky） | 宿主把表格改成 border-collapse:separate，或不再用 sticky <tr> 表达祖先上下文 | `tests/css-rules.test.ts` |
 | `shell-grid-drawer-mask` | src/client/styles/layout.css.ts:141 | dsh-client-ui-layout 0.2.2-rc.1 的 AppFrame（三列显式 grid-area + 原生 drawerMask 作为首个子元素） | 宿主给移动壳提供独立的列轨道/标记，或不再在 frame 里插入首个子元素遮罩 | `tests/css-rules.test.ts` |
-| `statistics-table-mobile-width` | src/client/styles/compat.css.ts:1407 | @deepseek-ai/dsh-experimental-client-ui-stats 0.2.2-rc.1（OiOZ0a_table，11 列固定百分比） | 宿主统计表自带窄屏最小宽度或响应式列布局，届时删除本块 | `tests/css-rules.test.ts` |
+| `statistics-table-mobile-width` | src/client/styles/compat.css.ts:1406 | @deepseek-ai/dsh-experimental-client-ui-stats 0.2.2-rc.1（OiOZ0a_table，11 列固定百分比） | 宿主统计表自带窄屏最小宽度或响应式列布局，届时删除本块 | `tests/css-rules.test.ts` |
 | `text-shimmer-decoration-off` | src/client/styles/layout.css.ts:3395 | dsh-client-ui-primitives 0.3.0-rc.4 的 TextShimmer 活动态装饰层（[data-shimmer] 内的 [class*="_decoration"]） | 宿主遮罩在当前 GeckoView 正常渲染且实测无重影（或宿主提供移动端降级）——届时删本块 | `tests/css-rules.test.ts` |
 | `wallpaper-drawer-fill` | src/client/styles/layout.css.ts:282 | deepseek-harness-background 0.6.x 的 body[data-dsh-bg]（壁纸启用时把 --dsw-specific-sidebar-fill 置为 transparent） | 上游提供不透明的面板填充接缝，或不再把 --dsw-specific-sidebar-fill 置空——届时本块删除 | `tests/wallpaper-surface-fill.test.ts` |
 | `wallpaper-header-fill` | src/client/styles/layout.css.ts:1666 | deepseek-harness-background 0.6.x 的 body[data-dsh-bg]（壁纸启用时把 --dsw-alias-bg-base 置为 transparent） | 上游提供不透明的面板填充接缝，或不再把 --dsw-alias-bg-base 置空——届时本块删除 | `tests/wallpaper-surface-fill.test.ts` |
@@ -55,10 +55,10 @@
 
 | 模块 | `!important` | 哈希子串选择器 | `:has(` |
 | --- | --- | --- | --- |
-| `src/client/styles/layout.css.ts` | 498 | 353 | 108 |
-| `src/client/styles/compat.css.ts` | 387 | 112 | 23 |
-| `src/client/styles/misc.css.ts` | 129 | 50 | 28 |
-| `src/client/styles/base.css.ts` | 24 | 8 | 9 |
+| `src/client/styles/layout.css.ts` | 498 | 304 | 30 |
+| `src/client/styles/compat.css.ts` | 387 | 106 | 11 |
+| `src/client/styles/misc.css.ts` | 129 | 43 | 3 |
+| `src/client/styles/base.css.ts` | 24 | 8 | 7 |
 | `src/client/effects/installed-list.ts` | 3 | 5 | 0 |
 | `src/client/effects/phone-chrome.ts` | 2 | 4 | 0 |
 | `src/client/core/css-rules.ts` | 1 | 2 | 3 |
@@ -70,7 +70,7 @@
 | `src/client/effects/composer-keyboard-lift.ts` | 0 | 2 | 0 |
 | `src/client/effects/composer-plus-toggle.ts` | 0 | 1 | 0 |
 | `src/client/effects/drawer-close.ts` | 0 | 10 | 0 |
-| `src/client/effects/drawer-jank-bypass.ts` | 0 | 5 | 2 |
+| `src/client/effects/drawer-jank-bypass.ts` | 0 | 5 | 5 |
 | `src/client/effects/drawer-layer.ts` | 0 | 1 | 3 |
 | `src/client/effects/drawer-motion.ts` | 0 | 1 | 0 |
 | `src/client/effects/drawer-open-marker.ts` | 0 | 0 | 1 |
@@ -79,6 +79,8 @@
 | `src/client/effects/drawer-session-log.ts` | 0 | 4 | 0 |
 | `src/client/effects/focus-gesture-guard.ts` | 0 | 1 | 0 |
 | `src/client/effects/gesture-toggle.ts` | 0 | 3 | 0 |
+| `src/client/effects/has-gate-markers.ts` | 0 | 19 | 4 |
+| `src/client/effects/header-metrics.ts` | 0 | 0 | 1 |
 | `src/client/effects/model-menu-anchor.ts` | 0 | 3 | 0 |
 | `src/client/effects/model-menu-keyboard-guard.ts` | 0 | 1 | 0 |
 | `src/client/effects/panel-exit.ts` | 0 | 11 | 1 |
@@ -91,6 +93,6 @@
 | `src/client/effects/workspace-chip-toggle.ts` | 0 | 1 | 0 |
 | `src/client/platform/composer-anchor.ts` | 0 | 1 | 0 |
 | `src/client/platform/frame.ts` | 0 | 1 | 0 |
-| **合计** | **1045** | **626** | **182** |
+| **合计** | **1045** | **583** | **73** |
 
 <!-- END:inventory -->

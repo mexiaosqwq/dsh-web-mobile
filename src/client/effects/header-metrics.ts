@@ -20,6 +20,30 @@ const HEADER_SELECTOR = '[data-mobile-nav="frame"] [data-phase] header'
 let observedHeader: Element | null = null
 let headerObserver: ResizeObserver | null = null
 
+const HEADER_FLAGS = [
+  ['data-mobile-nav-has-session-panel', '[data-session-panel-toggle]'],
+  ['data-mobile-nav-has-team', '[data-team-action]'],
+  ['data-mobile-nav-has-back', '[data-mobile-nav="header-back"]'],
+] as const
+
+function clearHeaderFlags(header: Element | null): void {
+  if (header === null || typeof header.removeAttribute !== 'function') return
+  for (const [attr] of HEADER_FLAGS) header.removeAttribute(attr)
+}
+
+/** Mirror child-presence flags onto `<header>` so layout.css.ts avoids
+ *  non-subject `header:has(...)` rules (924-node invalidation on 7.4M session). */
+function syncHeaderFlags(header: Element): void {
+  if (typeof header.querySelector !== 'function' || typeof header.hasAttribute !== 'function') return
+  for (const [attr, selector] of HEADER_FLAGS) {
+    const present = header.querySelector(selector) !== null
+    if (present !== header.hasAttribute(attr)) {
+      if (present) header.setAttribute(attr, '')
+      else header.removeAttribute(attr)
+    }
+  }
+}
+
 /** 写回 <html>：比对后才写 —— 变量写回本身就是一次 attribute mutation，
  *  无条件写会一直把 reconciler 弄脏（幂等在这里是必须的，不是优化）。 */
 function publish(next: string): void {
@@ -68,6 +92,7 @@ function publishStructure(): void {
 function syncHeaderHeight(): void {
   if (typeof document === 'undefined') return
   const header = document.querySelector(HEADER_SELECTOR)
+  if (header !== null) syncHeaderFlags(header)
   if (header === observedHeader) {
     // 结构没变 ⇒ 不做 layout 工作。宿主没有 ResizeObserver 时几何路径永远不会被驱动，
     // 只有这一种情况才退化为每趟量一次几何（拿不到 RO 的宿主也得能更新）。
@@ -75,6 +100,7 @@ function syncHeaderHeight(): void {
     return
   }
   headerObserver?.disconnect()
+  clearHeaderFlags(observedHeader)
   observedHeader = header
   if (header !== null && typeof ResizeObserver !== 'undefined') {
     headerObserver = headerObserver ?? new ResizeObserver(() => { publishGeometry() })
@@ -96,6 +122,7 @@ export function createHeaderMetricsTask(): ReconcilerTask {
     dispose: () => {
       headerObserver?.disconnect()
       headerObserver = null
+      clearHeaderFlags(observedHeader)
       observedHeader = null
       if (typeof document !== 'undefined') {
         document.documentElement.style.removeProperty(HEADER_HEIGHT_VAR)

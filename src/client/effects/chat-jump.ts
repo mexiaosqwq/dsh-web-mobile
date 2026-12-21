@@ -118,8 +118,11 @@ export function installChatJump(ctx: ClientContext): void {
       const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight), element.getBoundingClientRect().bottom, seat?.getBoundingClientRect().top ?? top)
       bandHeight = Math.max(0, bottom - top)
       const clearance = cluster.offsetHeight / 2 + 6
-      const fits = ownsFlow(element) && bandHeight >= clearance * 2 && Boolean(flow.querySelector(USER_ROW)) && maxScroll(element) > 1
+      const flowVisible = ownsFlow(element)
+      const fits = flowVisible && bandHeight >= clearance * 2 && Boolean(flow.querySelector(USER_ROW)) && maxScroll(element) > 1
       cluster.toggleAttribute('data-mobile-nav-available', fits)
+      if (host.hasAttribute('data-mobile-nav-chat-jump-active') !== fits) host.toggleAttribute('data-mobile-nav-chat-jump-active', fits)
+      if (element.hasAttribute('data-mobile-nav-has-flow') !== flowVisible) element.toggleAttribute('data-mobile-nav-has-flow', flowVisible)
       if (!fits) { setShown(false); return }
       const center = Math.min(bottom - clearance, Math.max(top + clearance, top + (bottom - top) * .7))
       const next = `${center - host.getBoundingClientRect().top - host.clientTop}px`
@@ -149,9 +152,7 @@ export function installChatJump(ctx: ClientContext): void {
     const stopMotion = (): void => {
       const element = scroller
       if (selection && element && ownsFlow(element)) element.scrollTo({ top: element.scrollTop, behavior: 'instant' })
-      selection = null
-      cue?.cancel()
-      cue = null
+      selection = null; cue?.cancel(); cue = null
       if (tailFrame) cancelAnimationFrame(tailFrame)
       tailPending = tailFrame = 0
     }
@@ -316,10 +317,11 @@ export function installChatJump(ctx: ClientContext): void {
       clearMeasureTimer()
       resize.disconnect()
       seat = header = null
+      cluster?.parentElement?.removeAttribute('data-mobile-nav-chat-jump-active')
+      scroller?.removeAttribute('data-mobile-nav-has-flow')
       cluster?.remove()
       scroller = cluster = flow = null
-      owner = undefined
-      buttons = []
+      owner = undefined; buttons = []
     }
 
     const observeLayout = (element: HTMLElement, chat: HTMLElement): void => {

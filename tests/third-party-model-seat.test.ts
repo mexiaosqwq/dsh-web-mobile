@@ -128,11 +128,11 @@ test('seat rules never touch the official pill (no trigger predicates dropped)',
   // verbatim: third-party seats are the only targets of the new rules.
   assert.match(
     section,
-    /\[class\*="_trailing"\] \[class\*="_root"\]:has\(> \[class\*="_trigger"\]\[aria-haspopup="menu"\]\) \{\s*margin-left: auto;\s*margin-right: -4px;/,
+    /\[class\*="_trailing"\] \[class\*="_root"\]\[data-mobile-nav-menu-root\] \{\s*margin-left: auto;\s*margin-right: -4px;/,
   )
   assert.match(
     section,
-    /\[class\*="_trailing"\]:not\(:has\(\[class\*="_trigger"\]\[aria-haspopup="menu"\]\)\) > \[class\*="_root"\]:has\(> \[class\*="_trigger"\]\[aria-haspopup="dialog"\]\) \{\s*margin-left: auto;/,
+    /\[class\*="_trailing"\]:not\(\[data-mobile-nav-has-menu\]\) > \[class\*="_root"\]\[data-mobile-nav-dialog-root\] \{\s*margin-left: auto;/,
   )
 })
 
@@ -149,7 +149,7 @@ test('dual-primary lane welds the stop/send cluster to the right edge (issue #19
   // lane with justify-content. Zeroing alone would hug the left edge.
   const blocks = findRuleBlocks(section)
   const row = '[data-phase] [data-composer-card] > [class*="_row"]'
-  const gate = ':has([class*="_primary"] ~ [class*="_primary"])'
+  const gate = '[data-mobile-nav-dual-primary]'
   const lane = `${row} > [class*="_trailing"]`
   const laneGated = `${row}${gate} > [class*="_trailing"]`
   const bySelector = (selector: string) => blocks.find((block) => block.selector === selector)
@@ -195,14 +195,14 @@ test('dual-primary lane welds the stop/send cluster to the right edge (issue #19
   assert.ok(laneRight.length >= 2, `expected the lane flex-end rules, found ${laneRight.length}`)
   for (const block of laneRight) {
     assert.ok(
-      block.selector.includes(gate) || block.selector.includes('[aria-haspopup="menu"]'),
+      block.selector.includes(gate) || block.selector.includes('[data-mobile-nav-has-menu]'),
       `ungated lane flex-end rule: ${block.selector}`,
     )
   }
 
   // Collateral guards: the #140 anti-mistouch gap and the dual-form wrap must
   // both survive the repair untouched.
-  const gap = bySelector(`${laneGated} > [class*="_primary"]:has(~ [class*="_primary"])`)
+  const gap = bySelector(`${laneGated} > [class*="_primary"][data-mobile-nav-before-primary]`)
   assert.ok(gap !== undefined, '#140 anti-mistouch rule missing')
   assert.match(gap.body, /margin-right: 8px/)
   const wrap = bySelector(`${row}${gate}`)
@@ -223,7 +223,7 @@ test('dual-primary lane welds the stop/send cluster to the right edge (issue #19
 test('subagent composer: the ring anchor takes over the slack absorber (rc.2+)', () => {
   const blocks = findRuleBlocks(section)
   const row = '[data-phase] [data-composer-card] > [class*="_row"]'
-  const gate = ':not(:has([class*="_trigger"][aria-haspopup="menu"]))'
+  const gate = ':not([data-mobile-nav-has-menu])'
   const laneGated = `${row} > [class*="_trailing"]${gate}`
   const bySelector = (selector: string) => blocks.find((block) => block.selector === selector)
 

@@ -560,10 +560,9 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   */
   [data-mobile-nav="frame"][data-mobile-nav-right-open] .dsh-pet-root,
   body[data-mobile-nav-modal-band] .dsh-pet-root,
-  body:has(> [role="presentation"] > [data-shortcut-modal]) .dsh-pet-root,
-  body:has(> [data-mobile-nav="delete-dialog-backdrop"]) .dsh-pet-root,
+  body[data-mobile-nav-foreign-overlay] .dsh-pet-root,
   body[data-mobile-nav-modal-band] > [class*="_float"]:has([class*="_sprite"][role="button"]),
-  body:has(> [role="presentation"] > [data-shortcut-modal])
+  body[data-mobile-nav-foreign-overlay]
     > [class*="_float"]:has([class*="_sprite"][role="button"]) {
     display: none !important;
   }
@@ -859,7 +858,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   [data-mobile-nav="frame"] [data-phase="hero"] [data-gitgraph-chip-anchor] {
     top: 134.9px !important;
   }
-  [data-mobile-nav="frame"] [class*="_composerStack"]:has([data-gitgraph-chip-anchor]) [data-composer-card] {
+  [data-mobile-nav="frame"] [class*="_composerStack"][data-mobile-nav-has-gitgraph-chip] [data-composer-card] {
     padding-top: 44px !important;
   }
 
@@ -927,7 +926,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      mode) are untouched. Desktop ≥1024px is outside the media query, so it keeps the
      official large dropdown. */
   /* agent-preset 菜单依赖 @deepseek-ai/dsh-client-ui-agent-preset 的 CSS Module 哈希：0.3.0-rc.4 的菜单项是 _5cW4aa_item（PresetPicker.module.css）；升级该包时对账（compat-contracts 的 agent-preset-menu）。 */
-  [role="menu"]:has([class*="_5cW4aa_item"]) {
+  [role="menu"][data-mobile-nav-preset-menu] {
     top: auto !important;
     left: 50% !important;
     right: auto !important;
@@ -939,7 +938,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     padding: 30px 6px 10px !important;
     border-radius: 16px !important;
   }
-  [role="menu"]:has([class*="_5cW4aa_item"])::before {
+  [role="menu"][data-mobile-nav-preset-menu]::before {
     content: '';
     position: absolute;
     top: 10px;
@@ -954,18 +953,18 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   /* 菜单内部滚动条：默认 WebKit 滚动条在竖屏太粗,会占 ~15px 宽度把文字描述
      挤窄,导致描述换行/截断不自然。压成 4px 细条(与表情网格一致),文字区域
      恢复自适应宽度。 */
-  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"] {
+  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"] {
     scrollbar-width: thin !important;
     scrollbar-color: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, .3)) transparent !important;
   }
-  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"]::-webkit-scrollbar {
+  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"]::-webkit-scrollbar {
     width: 4px !important;
   }
-  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"]::-webkit-scrollbar-thumb {
+  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"]::-webkit-scrollbar-thumb {
     background: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, .3)) !important;
     border-radius: 999px !important;
   }
-  [role="menu"]:has([class*="_5cW4aa_item"]) [class*="_viewport_"]::-webkit-scrollbar-track {
+  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"]::-webkit-scrollbar-track {
     background: transparent !important;
   }
 
@@ -1160,11 +1159,11 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      moved). The li becomes a flex row only while it carries that button, the
      host button keeps the remaining width. Preview header: one icon button in
      the official document.actions slot, sized like the host tool buttons. */
-  [data-files-body] li[data-files-entry="file"]:has(> [data-mobile-nav="file-share-row"]) {
+  [data-files-body] li[data-files-entry="file"][data-mobile-nav-file-share] {
     display: flex;
     align-items: center;
   }
-  [data-files-body] li[data-files-entry="file"]:has(> [data-mobile-nav="file-share-row"]) > button:first-child {
+  [data-files-body] li[data-files-entry="file"][data-mobile-nav-file-share] > button:first-child {
     flex: 1 1 auto;
     min-width: 0;
   }

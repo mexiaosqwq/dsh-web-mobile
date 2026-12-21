@@ -151,5 +151,5 @@ test('#259: the wide-touch tier shows the paperclip and fits the settings sheet 
   assert.match(tablet, /\[data-composer-card\] \[data-mobile-nav="file-upload"\] \{[^}]*display: inline-grid !important/)
   assert.match(tablet, /\[data-composer-card\]:not\(:has\(input\[type=file\]\)\) \[data-mobile-nav="file-upload"\] \{[^}]*display: none !important/)
   // ① 设置 sheet：panel 纵向 flex 后，内容列必须可收缩，宿主 options 才能滚。
-  assert.match(tablet, /:not\(\[data-shortcut-modal="shortcuts"\]\) > :last-child \{\s*flex: 1 1 auto;\s*min-height: 0;\s*\}/)
+  assert.match(tablet, /\[data-mobile-nav-modal\]\[data-mobile-nav-settings-sheet\] > :last-child \{\s*flex: 1 1 auto;\s*min-height: 0;\s*\}/)
 })

@@ -15,11 +15,11 @@ const compatCode = compat.replace(/\/\*[\s\S]*?\*\//g, '')
 
 test('pet: the 0.3.x root is hidden under a modal dialog', () => {
   assert.match(compatCode, /body\[data-mobile-nav-modal-band\] \.dsh-pet-root,/)
-  assert.match(compatCode, /body:has\(> \[role="presentation"\] > \[data-shortcut-modal\]\) \.dsh-pet-root,/)
-  // Must not key on whole-tree body:has([aria-modal="true"]): host 0.2.2+ marks
-  // the sidebar drawer itself aria-modal="true", so that selector triggered a
-  // ~105ms whole-document class invalidation on every drawer open/close.
+  assert.match(compatCode, /body\[data-mobile-nav-foreign-overlay\] \.dsh-pet-root,/)
+  // Must not key on whole-tree body:has([aria-modal="true"]) or body:has(...):
+  // non-subject :has() triggers Blink universal invalidation across 5k+ nodes.
   assert.doesNotMatch(compatCode, /body:has\(\[aria-modal="true"\]\)/)
+  assert.doesNotMatch(compatCode, /body:has\(> \[role="presentation"\] > \[data-shortcut-modal\]\)/)
   // The selector list is worthless without the declaration: prove the block that
   // starts with the pet root actually ends in a hide, not some other property.
   assert.match(compatCode, /\.dsh-pet-root,[\s\S]{0,600}?display: none !important;/)

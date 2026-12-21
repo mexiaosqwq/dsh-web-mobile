@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { installDrawerJankBypass, stripWindowsCollapsedHas } from '../src/client/effects/drawer-jank-bypass.ts'
+import { installDrawerJankBypass, stripSettingsGeneralLastItemHas, stripWindowsCollapsedHas } from '../src/client/effects/drawer-jank-bypass.ts'
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
 
 type FakeEl = {
@@ -193,4 +193,26 @@ test('stripWindowsCollapsedHas leaves unquoted/double-quoted rules handled and u
 
   const unrelated = '.root[data-sidebar-collapsed]{opacity:0}'
   assert.deepEqual(stripWindowsCollapsedHas(unrelated), { css: unrelated, removed: false })
+})
+
+test('stripSettingsGeneralLastItemHas removes only the non-subject divider :has rule regardless of hash', () => {
+  const rule =
+    '._AbC12_card > [data-slot="settings.general.group"] > [data-slot-item] > [data-slot] > [data-slot-item]:where(:not(:has(~ [data-slot-error], ~ [data-slot-item] > *))) > :last-child, ._AbC12_card > [data-slot="settings.general.group"] > [data-slot-item] > [data-slot] > [data-slot-error]:where(:not(:has(~ [data-slot-error], ~ [data-slot-item] > *))) { border-bottom: none; }'
+  const keep = '._AbC12_group:has(._AbC12_card > [data-slot="settings.general.group"] > [data-slot-item]:empty){display:none}'
+  const out = stripSettingsGeneralLastItemHas(`${keep}${rule}.other{color:blue}`)
+  assert.equal(out.removed, true)
+  assert.equal(out.css, `${keep}.other{color:blue}`)
+  assert.deepEqual(stripSettingsGeneralLastItemHas(keep), { css: keep, removed: false })
+
+  // Nested @media wrapper keeps sibling rules intact and only drops the matching inner rule.
+  const nested = `@media (min-width: 1px) { ${keep}${rule} }`
+  const nestedOut = stripSettingsGeneralLastItemHas(nested)
+  assert.equal(nestedOut.removed, true)
+  assert.equal(nestedOut.css, `@media (min-width: 1px) { ${keep} }`)
+
+  // ReDoS guard: a huge brace-free chunk (e.g. embedded data URI/font) must return fast.
+  const huge = 'a'.repeat(100_000) + '{x}'
+  const t0 = performance.now()
+  assert.deepEqual(stripSettingsGeneralLastItemHas(huge), { css: huge, removed: false })
+  assert.ok(performance.now() - t0 < 100, 'stripSettingsGeneralLastItemHas must stay linear on large inputs')
 })

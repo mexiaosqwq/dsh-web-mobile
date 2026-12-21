@@ -25,7 +25,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      the chip painted over the input line (2026-09-06). Excluding
      chip-bearing stacks restores the clearance; the textarea collapse below
      still applies to them. */
-  [data-phase="hero"] [class*="_composerStack"]:not(:has([data-gitgraph-chip-anchor])) [data-composer-card] {
+  [data-phase="hero"] [class*="_composerStack"]:not([data-mobile-nav-has-gitgraph-chip]) [data-composer-card] {
     padding-top: 6px !important;
   }
   /* The official composer autosizes the textarea and writes an inline
@@ -37,8 +37,8 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   [data-phase="hero"] textarea:placeholder-shown {
     height: 28px !important;
   }
-  [data-phase="hero"] [class*="_card"]:has(textarea:placeholder-shown) > [class*="_scroll"],
-  [data-phase="hero"] [class*="_card"]:has(textarea:placeholder-shown) [class*="_grow"] {
+  [data-phase="hero"] [class*="_card"][data-mobile-nav-hero-empty] > [class*="_scroll"],
+  [data-phase="hero"] [class*="_card"][data-mobile-nav-hero-empty] [class*="_grow"] {
     height: 28px !important;
   }
   /* The one-line collapse above is deliberately NOT mirrored onto the Lexical
@@ -305,8 +305,8 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      sheet has a higher-specificity full-width rule above, so repeat its
      selector here to win; the generic export/other-modal rule is covered by
      the second selector. */
-  [aria-modal="true"]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])),
-  [aria-modal="true"]:not(:has(> :first-child > :last-child > button)) {
+  [aria-modal="true"][data-mobile-nav-settings-sheet],
+  [aria-modal="true"][data-mobile-nav-plain-modal] {
     left: 0 !important;
     right: 0 !important;
     margin-left: auto !important;
@@ -444,7 +444,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      移动块里（同一条家族谓词），这里只按粗指针补同样的几何与横向页签导航，
      不动内容列。谓词与手机档完全一致：首孩子末孩子里有 button、且不是导航树 /
      目录选择器 / 快捷键弹层。 */
-  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) {
+  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] {
     position: absolute !important;
     left: 8px !important;
     top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
@@ -461,11 +461,11 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      超出部分被 panel 的 overflow:hidden 裁掉。与手机档（layout.css 设置 sheet 内容列）同形。
      max-height 仍用 100dvh：平板档不跑 syncStableViewportHeight，没有 --dsh-web-mobile-vh 可用；
      sheet 顶边贴齐，键盘弹起时 dvh 变矮只是让内容区多滚一截，不会把 sheet 推走。 */
-  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :last-child {
+  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :last-child {
     flex: 1 1 auto;
     min-height: 0;
   }
-  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child {
+  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child {
     width: 100%;
     flex-direction: row !important;
     align-items: center;
@@ -473,10 +473,10 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     padding: 10px 12px 8px;
   }
   /* 手机档隐藏的是导航标题（整宽 sheet 上冗余）；横排后页签独占一行。 */
-  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child > :first-child {
+  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child > :first-child {
     display: none !important;
   }
-  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navList"] {
+  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"] {
     flex: 1 1 auto;
     min-width: 0;
     flex-direction: row !important;
@@ -485,7 +485,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     gap: 6px;
     margin-right: 42px;
   }
-  [data-mobile-nav-modal]:has(> :first-child > :last-child > button):not(:has([role="navigation"])):not(:has([class*="ZuhsRW"])):not([data-shortcut-modal="shortcuts"]) > :first-child [class*="_navCell"] {
+  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child [class*="_navCell"] {
     flex: 0 0 auto !important;
     white-space: nowrap !important;
     padding: 6px 8px !important;
