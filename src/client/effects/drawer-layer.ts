@@ -8,7 +8,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { NS } from '../i18n/locales.ts'
 import type { PanelExit } from './panel-exit.ts'
-import { getFrame } from '../platform/frame.ts'
+import { foreignModalOpen, getDrawer, getFrame } from '../platform/frame.ts'
 import { onDrawerOpening } from '../platform/drawer-open.ts'
 
 /** Start the dim's fade-out and disable the hit target early. Called by the
@@ -26,6 +26,19 @@ let fadeHook: (() => void) | null = null
  *  the band's gate lives on a direct body attribute instead of the whole-tree
  *  `body:has(...)` walk. See setModalBand. */
 const MODAL_BAND = 'data-mobile-nav-modal-band'
+
+/** Direct `body > div` wrapper stamped with this marker while `MODAL_BAND` is
+ *  up so base.css.ts avoids `> div:has(> [role="dialog"][aria-modal="true"])`
+ *  (host 0.2.2+ toggles aria-modal on the drawer itself, triggering Blink's
+ *  HasInvalidationSet over the whole tree on every drawer open/close). */
+const MODAL_ROOT = 'data-mobile-nav-modal-root'
+
+/** Foreign `[aria-modal="true"]` dialogs (settings / shortcuts / market /
+ *  confirm / lightbox), excluding the sidebar drawer itself. Host 0.2.2+ flips
+ *  aria-modal on the drawer on every open/close, so CSS rules targeting
+ *  `[aria-modal="true"] [class*="..."]` invalidated all 6k classed nodes
+ *  (~79ms). Scoping those rules to this marker drops that cost to ~0ms. */
+const MODAL_MARKER = 'data-mobile-nav-modal'
 
 /** The dim's opacity transition, shared with the drawer column's .28s slide
  * (user request 2026-08-29 「背景黑色遮罩进行渐变动画」). */
@@ -92,6 +105,29 @@ export function createDrawerLayerTask(
    * marker flip. */
   let dimHeldOff = false
   let removeOpeningHook: (() => void) | null = null
+  let modalRoots: Set<HTMLElement> = new Set()
+  let foreignModals: Set<HTMLElement> = new Set()
+
+  const syncForeignModals = (): boolean => {
+    const next = new Set<HTMLElement>()
+    const modals = typeof document.querySelectorAll === 'function'
+      ? document.querySelectorAll('[aria-modal="true"]')
+      : null
+    if (modals !== null) {
+      const drawer = getDrawer()
+      for (const node of modals) {
+        if (!(node instanceof HTMLElement)) continue
+        if (drawer !== null && drawer.contains(node)) continue
+        next.add(node)
+        if (!node.hasAttribute(MODAL_MARKER)) node.setAttribute(MODAL_MARKER, '')
+      }
+    }
+    for (const prev of foreignModals) {
+      if (!next.has(prev)) prev.removeAttribute(MODAL_MARKER)
+    }
+    foreignModals = next
+    return next.size > 0
+  }
 
   const ensureHitLayer = (frame: HTMLElement): HTMLDivElement => {
     if (hitLayer === null) {
@@ -129,12 +165,34 @@ export function createDrawerLayerTask(
    * before the body exists, and the unit tests drive this task inside a DOM
    * stub with no body at all, so this is a no-op rather than a crash.
    */
-  const setModalBand = (on: boolean): void => {
+  const setModalBand = (on: boolean, hasForeignModal?: boolean): void => {
     const body = document.body
     if (body === undefined || body === null) return
-    if (on) {
+    const want = on && (hasForeignModal ?? foreignModalOpen())
+    if (want) {
       if (!body.hasAttribute(MODAL_BAND)) body.setAttribute(MODAL_BAND, '')
-    } else if (body.hasAttribute(MODAL_BAND)) body.removeAttribute(MODAL_BAND)
+      const next = new Set<HTMLElement>()
+      const children = body.children
+      if (children !== undefined) {
+        for (const child of children) {
+          if (child.tagName !== 'DIV') continue
+          if (child.querySelector?.(':scope > [role="dialog"][aria-modal="true"]') == null) continue
+          const el = child as HTMLElement
+          next.add(el)
+          if (!el.hasAttribute(MODAL_ROOT)) el.setAttribute(MODAL_ROOT, '')
+        }
+      }
+      for (const prev of modalRoots) {
+        if (!next.has(prev)) prev.removeAttribute(MODAL_ROOT)
+      }
+      modalRoots = next
+    } else {
+      if (body.hasAttribute(MODAL_BAND)) body.removeAttribute(MODAL_BAND)
+      if (modalRoots.size > 0) {
+        for (const prev of modalRoots) prev.removeAttribute(MODAL_ROOT)
+        modalRoots.clear()
+      }
+    }
   }
 
   /** Cancel the optimistic-open confirm window (armed by showNow). */
@@ -156,7 +214,11 @@ export function createDrawerLayerTask(
     activeReleaseTimer = window.setTimeout(() => {
       activeReleaseTimer = null
       delete hitLayer?.dataset.active
-      setModalBand(false)
+      setModalBand(false, false)
+      if (foreignModals.size > 0) {
+        for (const prev of foreignModals) prev.removeAttribute(MODAL_MARKER)
+        foreignModals.clear()
+      }
     }, ms)
   }
   const drawerOpen = (): boolean => {
@@ -248,6 +310,7 @@ export function createDrawerLayerTask(
       releaseActiveAfter(BAND_RELEASE_MS)
     }
     removeOpeningHook ??= onDrawerOpening(showNow)
+    const hasForeignModal = syncForeignModals()
     const frame = getFrame()
     if (frame === null) return
     const hit = ensureHitLayer(frame)
@@ -261,7 +324,7 @@ export function createDrawerLayerTask(
         hit.dataset.active = ''
         hit.style.pointerEvents = 'auto'
         // Mirror of [data-active] on body itself (see setModalBand).
-        setModalBand(true)
+        setModalBand(true, hasForeignModal)
       }
     } else if (openConfirmTimer === null) {
       // Fade the dim out (geometry-static opacity transition on the frame's
@@ -303,7 +366,11 @@ export function createDrawerLayerTask(
       removeOpeningHook?.()
       removeOpeningHook = null
       fadeHook = null
-      setModalBand(false)
+      setModalBand(false, false)
+      if (foreignModals.size > 0) {
+        for (const prev of foreignModals) prev.removeAttribute(MODAL_MARKER)
+        foreignModals.clear()
+      }
       getFrame()?.removeAttribute('data-mobile-nav-dim')
       hitLayer?.remove()
       hitLayer = null

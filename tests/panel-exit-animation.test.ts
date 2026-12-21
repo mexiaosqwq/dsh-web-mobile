@@ -109,7 +109,7 @@ test('CSS: the panel slides in from the side, the snapshot slides back out at dr
 })
 
 test('reduced-motion switches both panel animations off', () => {
-  const block = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce) {\n    [data-mobile-nav="frame"]:has([class*="panelRow"]'))
+  const block = CSS.slice(CSS.indexOf('@media (prefers-reduced-motion: reduce) {\n    [data-mobile-nav="frame"][data-mobile-panel-open]'))
   const head = block.slice(0, 700)
   assert.match(head, /\[data-mobile-nav="panel-ghost"\]/)
   assert.match(head, /animation: none !important/)
@@ -467,7 +467,7 @@ test('back entries are pre-armed for every layer, never pushed in popstate', () 
     EXIT.indexOf('ensure: (): void => {'),
     EXIT.indexOf('dispose: (): void => {'),
   )
-  assert.match(ensureBody, /const target = targetEntries\(\)/, '每帧按当前层数计算目标条目')
+  assert.match(ensureBody, /const target = targetEntries\(panelOpen\)/, '每帧按当前层数计算目标条目')
   assert.match(ensureBody, /while \(armed < wanted\)/, '打开层时预推补足，不等到 back 才补')
   assert.match(ensureBody, /armed \+= 1/, '预推成功后必须记账')
   assert.match(ensureBody, /armed > wanted/, '层被按钮关闭时要归还多出来的条目')
@@ -478,11 +478,11 @@ test('back entries are pre-armed for every layer, never pushed in popstate', () 
   )
   assert.match(levelBody, /_moreBack/, '「更多」列表算第 1 级')
   const targetBody = EXIT.slice(
-    EXIT.indexOf('function targetEntries(): number {'),
+    EXIT.indexOf('function targetEntries(panelOpen: boolean): number {'),
     EXIT.indexOf('function levelOf('),
   )
   assert.match(targetBody, /backLayers\(\)\.length/, '宿主弹层/菜单/抽屉都计入目标条目')
-  assert.match(targetBody, /panelViewOpen\(\)/, '面板根页仍占一条')
+  assert.match(targetBody, /panelLeaving \|\| !panelOpen/, '面板根页仍占一条')
   assert.match(targetBody, /levelOf\(subpageControl\(true\)\)/, '子页层数同样预推')
 })
 
