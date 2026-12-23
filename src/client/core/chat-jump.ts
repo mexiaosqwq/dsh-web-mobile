@@ -20,6 +20,40 @@ export const STEP_TOLERANCE_PX = 8
 export type JumpStep = 'prev' | 'next'
 
 /**
+ * Binary-search a monotonically ascending list of row offsets relative to the
+ * conversation band top. Keeps long-chat scroll probes O(log N) instead of
+ * measuring every row's layout box on every scroll tick.
+ */
+export function findStepIndex(count: number, offsetAt: (index: number) => number, step: JumpStep): number {
+  if (count <= 0) return -1
+  let low = 0
+  let high = count - 1
+  let answer = -1
+  if (step === 'prev') {
+    while (low <= high) {
+      const mid = (low + high) >>> 1
+      if (offsetAt(mid) < -STEP_TOLERANCE_PX) {
+        answer = mid
+        low = mid + 1
+      } else {
+        high = mid - 1
+      }
+    }
+    return answer
+  }
+  while (low <= high) {
+    const mid = (low + high) >>> 1
+    if (offsetAt(mid) > STEP_TOLERANCE_PX) {
+      answer = mid
+      high = mid - 1
+    } else {
+      low = mid + 1
+    }
+  }
+  return answer
+}
+
+/**
  * Index of the user row one step away from the reading position.
  *
  * @param offsets - row top edges relative to the conversation band top, in DOM
@@ -29,18 +63,39 @@ export type JumpStep = 'prev' | 'next'
  * @returns the row index, or -1 when that direction has nothing to land on.
  */
 export function pickStepRow(offsets: readonly number[], step: JumpStep): number {
-  if (step === 'prev') {
-    for (let index = offsets.length - 1; index >= 0; index -= 1) {
-      const offset = offsets[index]
-      if (offset !== undefined && offset < -STEP_TOLERANCE_PX) return index
-    }
-    return -1
-  }
-  for (let index = 0; index < offsets.length; index += 1) {
-    const offset = offsets[index]
-    if (offset !== undefined && offset > STEP_TOLERANCE_PX) return index
-  }
-  return -1
+  return findStepIndex(offsets.length, (index) => offsets[index]!, step)
+}
+
+export interface JumpButtonState {
+  readonly busy: boolean
+  readonly hasRows: boolean
+  readonly hasMore: boolean
+  readonly hasPrev: boolean
+  readonly hasNext: boolean
+  readonly atTail: boolean
+  readonly hasSelection: boolean
+}
+
+/** SVG path data for the four jump keys (16×16 viewBox). */
+export const JUMP_ICONS = {
+  top: 'M3.5 7.5 8 3l4.5 4.5M3.5 13 8 8.5l4.5 4.5',
+  prev: 'M3.5 10.25 8 5.75l4.5 4.5',
+  next: 'M3.5 5.75 8 10.25l4.5-4.5',
+  bottom: 'M3.5 3 8 7.5l4.5-4.5M3.5 8.5 8 13l4.5-4.5',
+} as const
+
+export type JumpDirection = keyof typeof JUMP_ICONS
+
+/** Disabled flags in button order: [top, prev, next, bottom]. */
+export function computeJumpDisabled(state: JumpButtonState): [boolean, boolean, boolean, boolean] {
+  const { busy, hasRows, hasMore, hasPrev, hasNext, atTail, hasSelection } = state
+  const noUpward = busy || !hasRows || (!hasMore && !hasPrev)
+  return [
+    noUpward,
+    noUpward,
+    busy || !hasNext || (!hasSelection && atTail),
+    busy || (!hasSelection && atTail),
+  ]
 }
 
 /**

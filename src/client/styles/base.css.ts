@@ -670,15 +670,21 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
   outline-offset: 2px;
 }
 
-/* Conversation jump keys (#299): 30px faces hug the right side of 44px
-   hit boxes. Keep the reveal slide shorter than the right gutter. */
+/* Conversation jump keys (#299): A2 slim ghost pill (30px visual width, ~130px
+   tall) hugging the right edge with 4px clearance and an invisible left-side
+   touch expansion. */
 [data-mobile-nav="chat-jump"] {
   position: absolute;
-  right: calc(3px + env(safe-area-inset-right, 0px));
+  right: calc(4px + env(safe-area-inset-right, 0px));
   z-index: 21;
   display: flex;
   flex-direction: column;
-  transform: translate(var(--mobile-nav-chat-jump-shift, 1px), -50%);
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2, color-mix(in srgb, CanvasText 9%, transparent));
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, Canvas) 90%, transparent);
+  box-shadow: 0 1px 6px color-mix(in srgb, CanvasText 7%, transparent);
+  transform: translate(var(--mobile-nav-chat-jump-shift, 2px), -50%);
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
@@ -689,58 +695,112 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
 }
 [data-mobile-nav="chat-jump"][data-mobile-nav-available][data-mobile-nav-shown="1"] {
   --mobile-nav-chat-jump-shift: 0px;
-  opacity: 1;
+  opacity: .76;
   transition-duration: .18s;
+}
+[data-mobile-nav="chat-jump"][data-mobile-nav-available][data-mobile-nav-shown="1"]:has(> button:active, > button:focus-visible, > button[data-mobile-nav-loading="1"]) {
+  opacity: 1;
 }
 [data-mobile-nav="chat-jump"][data-mobile-nav-available][data-mobile-nav-shown="1"] > button {
   pointer-events: auto;
+}
+/* 划词复制或全屏填写提问卡期间自动隐身，不挡选区句柄与回答区。 */
+html[data-mobile-nav-selecting] [data-mobile-nav="chat-jump"],
+[data-mobile-nav="frame"][data-mobile-nav-question-full] [data-mobile-nav="chat-jump"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+html[data-mobile-nav-selecting] [data-mobile-nav="chat-jump"] > button,
+[data-mobile-nav="frame"][data-mobile-nav-question-full] [data-mobile-nav="chat-jump"] > button {
+  pointer-events: none !important;
 }
 [data-mobile-nav="chat-jump"] > button {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 24px;
+  height: 30px;
   box-sizing: border-box;
-  padding: 0 0 0 14px;
+  padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--dsw-alias-label-secondary, inherit);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: transform .12s ease, background-color .14s ease, color .14s ease;
 }
-[data-mobile-nav="chat-jump"] > button::before {
+/* 左侧隐形扩充点按热区（视觉保持 30px 纤细，右缘留空不抢系统边缘返回）。 */
+[data-mobile-nav="chat-jump"] > button::after {
   content: '';
   position: absolute;
-  inset: 7px 0 7px 14px;
-  border: 1px solid var(--dsw-alias-border-l1, color-mix(in srgb, CanvasText 10%, transparent));
-  border-radius: var(--dsw-radius-sm, 8px);
-  background: var(--dsw-alias-button-floating-fill, color-mix(in srgb, CanvasText 5%, Canvas));
+  inset: 0 -2px 0 -12px;
 }
-[data-mobile-nav="chat-jump"] > button:active:not(:disabled)::before {
-  background: var(--dsw-alias-button-floating-hover, ButtonFace);
+[data-mobile-nav="chat-jump"] > button:nth-child(3) {
+  margin-top: 4px;
+}
+[data-mobile-nav="chat-jump"] > button:nth-child(3)::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  left: 4px;
+  right: 4px;
+  height: 1px;
+  background: var(--dsw-alias-border-l1, color-mix(in srgb, CanvasText 8%, transparent));
+  pointer-events: none;
+}
+[data-mobile-nav="chat-jump"] > button:active:not(:disabled) {
+  background: var(--dsw-alias-button-floating-hover, color-mix(in srgb, CanvasText 8%, transparent));
+  color: var(--dsw-alias-label-primary, inherit);
+  transform: scale(.92);
+}
+@keyframes dsh-mobile-chat-jump-spin {
+  to { transform: rotate(360deg); }
+}
+[data-mobile-nav="chat-jump"] > button[data-mobile-nav-loading="1"] {
+  color: var(--dsw-alias-label-primary, inherit);
+}
+[data-mobile-nav="chat-jump"] > button[data-mobile-nav-loading="1"] > svg {
+  opacity: 0;
+}
+[data-mobile-nav="chat-jump"] > button[data-mobile-nav-loading="1"]::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  box-sizing: border-box;
+  animation: dsh-mobile-chat-jump-spin .72s linear infinite;
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   [data-mobile-nav="chat-jump"] {
     transform: translateY(-50%);
     transition-property: none;
   }
+  [data-mobile-nav="chat-jump"] > button {
+    transition-property: none;
+  }
+  [data-mobile-nav="chat-jump"] > button[data-mobile-nav-loading="1"]::before {
+    animation: none;
+  }
 }
 [data-mobile-nav="chat-jump"] > button > svg {
   position: relative;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
-/* 到头了的那颗键置灰：按下去没反应比看不到更糟。 */
+/* 到头了的那颗键置灰：只淡化图标色，不再整块发灰像残影。 */
 [data-mobile-nav="chat-jump"] > button:disabled {
-  opacity: .38;
+  color: color-mix(in srgb, var(--dsw-alias-label-secondary, currentColor) 32%, transparent);
   cursor: default;
 }
 [data-mobile-nav="chat-jump"] > button:focus-visible {
   outline: 2px solid var(--dsw-alias-state-business-primary, #4f6ef7);
-  outline-offset: -4px;
+  outline-offset: -2px;
 }
 
 @media (max-width: 1023px) and (pointer: coarse) {
