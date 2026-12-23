@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { STEP_TOLERANCE_PX, landingScrollTop, pickStepRow } from '../src/client/core/chat-jump.ts'
+import { STEP_TOLERANCE_PX, computeJumpDisabled, findStepIndex, landingScrollTop, pickStepRow } from '../src/client/core/chat-jump.ts'
 import { en, zh } from '../src/client/i18n/locales.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -51,6 +51,43 @@ test('pickStepRow: the tolerance boundary is exclusive', () => {
 test('pickStepRow: the nearest neighbour wins, not the first candidate', () => {
   assert.equal(pickStepRow([-900, -500, -120, 0, 300], 'prev'), 2)
   assert.equal(pickStepRow([0, 120, 500, 900], 'next'), 1)
+})
+
+test('findStepIndex: probes O(log N) entries on long transcripts', () => {
+  const offsets = Array.from({ length: 128 }, (_, i) => (i - 64) * 100)
+  let reads = 0
+  const at = (i: number) => { reads += 1; return offsets[i]! }
+  assert.equal(findStepIndex(offsets.length, at, 'prev'), 63)
+  assert.equal(findStepIndex(offsets.length, at, 'next'), 65)
+  assert.ok(reads <= 20, `expected O(log N) reads, got ${reads}`)
+})
+
+test('computeJumpDisabled: disables top at start and bottom at tail', () => {
+  assert.deepEqual(
+    computeJumpDisabled({ busy: false, hasRows: true, hasMore: false, hasPrev: false, hasNext: true, atTail: false, hasSelection: false }),
+    [true, true, false, false],
+    'at start with no older history: top and prev disabled',
+  )
+  assert.deepEqual(
+    computeJumpDisabled({ busy: false, hasRows: true, hasMore: true, hasPrev: false, hasNext: true, atTail: false, hasSelection: false }),
+    [false, false, false, false],
+    'at top of loaded page with older history: top and prev stay enabled',
+  )
+  assert.deepEqual(
+    computeJumpDisabled({ busy: false, hasRows: true, hasMore: false, hasPrev: true, hasNext: false, atTail: true, hasSelection: false }),
+    [false, false, true, true],
+    'at tail: next and bottom disabled',
+  )
+  assert.deepEqual(
+    computeJumpDisabled({ busy: false, hasRows: true, hasMore: false, hasPrev: true, hasNext: false, atTail: true, hasSelection: true }),
+    [false, false, true, false],
+    'during smooth upward jump from tail: bottom stays enabled',
+  )
+  assert.deepEqual(
+    computeJumpDisabled({ busy: true, hasRows: true, hasMore: true, hasPrev: true, hasNext: true, atTail: false, hasSelection: false }),
+    [true, true, true, true],
+    'while paging: all four buttons disabled',
+  )
 })
 
 // The four buttons are the issue's UI contract; a missing dictionary key shows

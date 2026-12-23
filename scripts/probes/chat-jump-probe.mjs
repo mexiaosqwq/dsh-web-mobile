@@ -228,13 +228,19 @@ const ok = await runWithCleanup({ child, profileDir, rm, label: 'chat-jump', mai
     await check('native tail is parked even while the jump keys are hidden', `
       (() => { const b = p.scroller.querySelector('button.EvIC1a_toBottom'); return b?.isConnected && getComputedStyle(b).display === 'none' })()`, true)
     await check('whole column is centered about 70% down the reading band', `
-      (() => { const box = p.cluster().getBoundingClientRect(); return Math.abs(box.top + box.height / 2 - 334.2) < 2 })()`, true)
+      (() => {
+        const box = p.cluster().getBoundingClientRect()
+        const top = document.querySelector('#fixture-header').getBoundingClientRect().bottom
+        const bottom = p.scroller.querySelector('[data-composer-seat]').getBoundingClientRect().top
+        const expected = top + (bottom - top) * 0.7
+        return Math.abs(box.top + box.height / 2 - expected) < 2
+      })()`, true)
     await evaluate(`p.scroller.querySelector('[data-composer-seat]').style.height = '420px'`)
     await frame()
     await check('if the composer leaves no room, the native entry becomes available', `
       getComputedStyle(p.scroller.querySelector('button.EvIC1a_toBottom')).display !== 'none' && p.cluster().inert`, true)
     await evaluate(`p.scroller.querySelector('[data-composer-seat]').style.height = '150px'`)
-    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 230, deviceScaleFactor: 2, mobile: true })
+    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 170, deviceScaleFactor: 2, mobile: true })
     await frame()
     await check('when the visible viewport is too short, leave the native entry alone',
       `p.cluster().inert && getComputedStyle(p.scroller.querySelector('button.EvIC1a_toBottom')).display !== 'none'`, true)
@@ -251,23 +257,23 @@ const ok = await runWithCleanup({ child, profileDir, rm, label: 'chat-jump', mai
     await check('right edge stays clear of the touch targets', `
       !document.elementFromPoint(innerWidth - 2, p.cluster().getBoundingClientRect().top + 16)
         ?.closest('[data-mobile-nav="chat-jump"]')`, true)
-    await waitFor('keys settle after reveal', 800, () => evaluate('getComputedStyle(p.cluster()).opacity === "1"'))
-    await check('visible key faces sit at the right edge with centered arrows', `
-      [...p.cluster().children].map(key => {
-        const button = key.getBoundingClientRect()
-        const face = getComputedStyle(key, '::before')
-        const right = button.right - parseFloat(face.right)
-        const left = button.left + parseFloat(face.left)
-        const arrow = key.querySelector('svg').getBoundingClientRect()
-        const gap = Math.round(innerWidth - right)
-        return gap === 3 && right - left === 30 &&
-          Math.abs((left + right) / 2 - (arrow.left + arrow.right) / 2) < 1 ? 'aligned' : gap
-      })`, Array(4).fill('aligned'))
-    await check('every key has a real 44px hit area without overlapping its neighbour', `
+    await waitFor('keys settle after reveal', 800, () => evaluate('Math.abs(parseFloat(getComputedStyle(p.cluster()).opacity) - 0.76) < 0.02'))
+    await check('slim A2 pill sits at the right edge with centered arrows', `
+      (() => {
+        const pill = p.cluster().getBoundingClientRect()
+        const gap = Math.round(innerWidth - pill.right)
+        const centered = [...p.cluster().children].every(key => {
+          const button = key.getBoundingClientRect()
+          const arrow = key.querySelector('svg').getBoundingClientRect()
+          return Math.round(button.height) === 30 && Math.abs((button.left + button.right) / 2 - (arrow.left + arrow.right) / 2) < 1
+        })
+        return gap === 4 && Math.round(pill.width) === 30 && centered
+      })()`, true)
+    await check('every key has an expanded left hit area without overlapping its neighbour', `
       [...p.cluster().children].every(key => {
         const r = key.getBoundingClientRect()
         const hit = (x, y) => document.elementFromPoint(x, y)?.closest('button') === key
-        return r.width === 44 && r.height === 44 && hit(r.left + 1, r.top + 1) && hit(r.right - 1, r.bottom - 1)
+        return hit(r.left - 10, r.top + r.height / 2) && hit(r.left + r.width / 2, r.top + r.height / 2) && hit(r.right - 1, r.top + r.height / 2)
       })`, true)
     await click('next')
     await click('next')
@@ -331,7 +337,12 @@ const ok = await runWithCleanup({ child, profileDir, rm, label: 'chat-jump', mai
     await frame()
     const beforeTimeout = await evaluate('[p.calls.length, p.scroller.scrollTop]')
     await click('top')
-    await waitFor('missing commit enters busy state', 800, () => evaluate('p.served() === 5 && p.key("top").disabled'))
+    await waitFor('missing commit enters busy state', 800, () => evaluate('p.served() === 5 && p.key("top").disabled && p.key("top").dataset.mobileNavLoading === "1"'))
+    await touch('touchStart', [{ x: 120, y: 320 }])
+    await touch('touchMove', [{ x: 120, y: 317 }])
+    await touch('touchEnd')
+    await check('sub-6px touch jitter does not abort an in-flight history fetch',
+      '[p.key("top").disabled, p.key("top").dataset.mobileNavLoading === "1"]', [true, true])
     await evaluate('p.history.insertNonPrompt()')
     // Commit the real first prompt after the old per-page cap, but within the jump deadline.
     await evaluate('new Promise(resolve => setTimeout(() => resolve(true), 2700))')
@@ -341,6 +352,7 @@ const ok = await runWithCleanup({ child, profileDir, rm, label: 'chat-jump', mai
     await landed('old5')
     await check('one top press waits for the late first prompt and lands', 'p.served()', 5)
     await evaluate('p.history.limit = 6; true')
+    await scroll(20)
     await frame()
     await click('top')
     await waitFor('page request is held before manual takeover', 800, () => evaluate('p.served() === 6 && p.key("top").disabled'))
@@ -348,6 +360,7 @@ const ok = await runWithCleanup({ child, profileDir, rm, label: 'chat-jump', mai
     await scroll(120)
     await waitFor('manual scrolling cancels the pending jump', 800, () => evaluate('!p.key("top").disabled && p.scroller.scrollTop > 0'))
     await evaluate('p.history.flush(); p.history.limit = 7; true')
+    await scroll(20)
     await frame()
     await check('late first prompt never scrolls after manual takeover', 'p.calls.length', callsBeforeTakeover)
     await click('top')

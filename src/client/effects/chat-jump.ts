@@ -1,5 +1,5 @@
 import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
-import { landingScrollTop, pickStepRow } from '../core/chat-jump.ts'
+import { computeJumpDisabled, findStepIndex, JUMP_ICONS, type JumpDirection, landingScrollTop } from '../core/chat-jump.ts'
 import { NS } from '../i18n/locales.ts'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { drawerTransitionRemainingMs } from '../platform/drawer-open.ts'
@@ -15,25 +15,17 @@ const REPLY = '[data-chat-flow-kind="assistant-step"]:not([data-chat-group-part=
 // The similarly named toBottomSlot is a div with no click handler.
 const TO_BOTTOM = 'button[class*="_toBottom"]'
 const LANDING_INSET = 6 // Must fit inside the step tolerance, even after rounding.
+const TOUCH_SLOP_PX = 6
 const GESTURE_START_MS = 250
 const HIDE_AFTER_MS = 1600
+const JUMP_HIDE_MS = 2800
+const TAIL_HIDE_MS = 600
 const REFRESH_MS = 120
 const PAGE_WAIT_MS = 2500
 const HISTORY_WAIT_MS = 15000
 
-const ICONS = {
-  top: 'M3.5 7.5 8 3l4.5 4.5M3.5 13 8 8.5l4.5 4.5',
-  prev: 'M3.5 10.25 8 5.75l4.5 4.5',
-  next: 'M3.5 5.75 8 10.25l4.5-4.5',
-  bottom: 'M3.5 3 8 7.5l4.5-4.5M3.5 8.5 8 13l4.5-4.5',
-}
-type Direction = keyof typeof ICONS
-
 const rowsOf = (element: HTMLElement): HTMLElement[] => [...element.querySelectorAll<HTMLElement>(USER_ROW)]
 const topOf = (element: HTMLElement): number => element.getBoundingClientRect().top
-// layout.css.ts extends the scrollport under the opaque header and echoes the
-// overlap in its padding. Read the effective padding, not a global estimate.
-const bandTopOf = (element: HTMLElement): number => topOf(element) + (parseFloat(getComputedStyle(element).paddingTop) || 0)
 const maxScroll = (element: HTMLElement): number => Math.max(0, element.scrollHeight - element.clientHeight)
 const atTail = (element: HTMLElement): boolean => maxScroll(element) - element.scrollTop < 1
 const sessionIdOf = (element: HTMLElement): string | undefined => element.closest<HTMLElement>('[data-conversation-content]')?.dataset.conversationSession
@@ -61,12 +53,10 @@ export function installChatJump(ctx: ClientContext): void {
     let cue: Animation | null = null
     let tailFrame = 0
     let tailPending = 0
-    let hideTimer = 0
-    let gestureAt = -Infinity
+    let hideTimer = 0, hideAt = 0
+    let gestureAt = -Infinity, lastRefreshAt = -Infinity
     let manualScroll = false
     let touchStart: Touch | undefined
-    let lastRefreshAt = -Infinity
-    let lastVisibleScroll = 0
 
     const ownsFlow = (element: HTMLElement): boolean => element === scroller && flow !== null && flow.isConnected &&
       element.contains(flow) && !flow.closest('[hidden]') && sessionIdOf(element) === owner
@@ -76,26 +66,35 @@ export function installChatJump(ctx: ClientContext): void {
       return id ? ctx.sessions.binding(id) : undefined
     }
 
+    let bandPaddingTop = 0
+    // layout.css.ts extends the scrollport under the opaque header and echoes the
+    // overlap in its padding. Cached in measure() so scroll ticks avoid getComputedStyle.
+    const bandTopOf = (element: HTMLElement): number => topOf(element) + bandPaddingTop
+
     const stepRows = (element: HTMLElement, rows: HTMLElement[]) => {
       const key = selection?.key
       const index = key ? rows.findIndex((row) => row.dataset.chatFlowKey === key) : -1
       if (index >= 0) return { prev: rows[index - 1], next: rows[index + 1] }
       const top = bandTopOf(element)
-      const offsets = rows.map((row) => topOf(row) - top)
-      return { prev: rows[pickStepRow(offsets, 'prev')], next: rows[pickStepRow(offsets, 'next')] }
+      const offsetAt = (i: number): number => topOf(rows[i]!) - top
+      return { prev: rows[findStepIndex(rows.length, offsetAt, 'prev')], next: rows[findStepIndex(rows.length, offsetAt, 'next')] }
     }
 
     const syncButtons = (element: HTMLElement, rows: HTMLElement[]): void => {
       const { prev, next } = stepRows(element, rows)
       const hasMore = bindingOf(element)?.session.getSnapshot().hasMore === true
-      const busy = paging !== null
-      const disabled = [
-        busy || rows.length === 0,
-        busy || rows.length === 0 || (!hasMore && !prev),
-        busy || !next || (selection === null && atTail(element)),
-        busy,
-      ]
+      const disabled = computeJumpDisabled({
+        busy: paging !== null, hasRows: rows.length > 0, hasMore,
+        hasPrev: Boolean(prev), hasNext: Boolean(next), atTail: atTail(element), hasSelection: selection !== null,
+      })
       buttons.forEach((button, index) => { button.disabled = disabled[index] === true })
+    }
+
+    const setLoading = (dir: JumpDirection | null): void => {
+      buttons.forEach((button) => {
+        if (dir !== null && button.dataset.mobileNav === `chat-jump-${dir}`) button.dataset.mobileNavLoading = '1'
+        else delete button.dataset.mobileNavLoading
+      })
     }
 
     const setShown = (shown: boolean): void => {
@@ -113,9 +112,10 @@ export function installChatJump(ctx: ClientContext): void {
       clearMeasureTimer()
       const element = scroller, host = cluster?.parentElement
       if (!element || !cluster || !host || !flow) return
+      bandPaddingTop = parseFloat(getComputedStyle(element).paddingTop) || 0
       const viewportTop = viewport?.offsetTop ?? 0
       const top = Math.max(viewportTop, header?.getBoundingClientRect().bottom ?? bandTopOf(element))
-      const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight), element.getBoundingClientRect().bottom, seat?.getBoundingClientRect().top ?? top)
+      const bottom = Math.min(viewportTop + (viewport?.height ?? window.innerHeight), element.getBoundingClientRect().bottom, seat?.getBoundingClientRect().top ?? Infinity)
       bandHeight = Math.max(0, bottom - top)
       const clearance = cluster.offsetHeight / 2 + 6
       const flowVisible = ownsFlow(element)
@@ -136,17 +136,15 @@ export function installChatJump(ctx: ClientContext): void {
     const refreshHide = (): void => {
       hideTimer = 0
       if (paging !== null) return
-      const wait = HIDE_AFTER_MS - (performance.now() - lastVisibleScroll)
+      const wait = hideAt - performance.now()
       if (wait > 0) hideTimer = window.setTimeout(refreshHide, wait)
-      else {
-        manualScroll = false
-        setShown(false)
-      }
+      else { manualScroll = false; setShown(false) }
     }
 
-    const keepVisible = (): void => {
-      lastVisibleScroll = performance.now()
-      if (hideTimer === 0) hideTimer = window.setTimeout(refreshHide, HIDE_AFTER_MS)
+    const keepVisible = (delayMs = HIDE_AFTER_MS): void => {
+      hideAt = performance.now() + delayMs
+      if (hideTimer !== 0) window.clearTimeout(hideTimer)
+      hideTimer = window.setTimeout(refreshHide, delayMs)
     }
 
     const stopMotion = (): void => {
@@ -191,24 +189,27 @@ export function installChatJump(ctx: ClientContext): void {
       if (!smooth && (paged || distance > bandHeight)) cueRow(row)
     }
 
-    const jump = async (direction: Direction): Promise<void> => {
+    const jump = async (direction: JumpDirection): Promise<void> => {
       const element = scroller
       const chat = flow
       if (!element || !chat || paging !== null || !ownsFlow(element)) return
-      keepVisible()
       if (direction === 'bottom') {
         const button = element.querySelector<HTMLButtonElement>(TO_BOTTOM)
-        if (!button) return
-        gestureAt = -Infinity
-        manualScroll = false
-        selection = null
-        cue?.cancel()
-        button.click()
+        if (!button && atTail(element)) return
+        gestureAt = -Infinity; manualScroll = false; selection = null; cue?.cancel()
+        if (button) button.click()
+        else {
+          const targetTop = maxScroll(element)
+          element.scrollTo({ top: targetTop, behavior: !reducedMotion.matches && targetTop - element.scrollTop <= bandHeight ? 'smooth' : 'instant' })
+          syncButtons(element, rowsOf(chat))
+        }
+        keepVisible(TAIL_HIDE_MS)
         tailPending = performance.now() + HIDE_AFTER_MS
         if (tailFrame) cancelAnimationFrame(tailFrame)
         tailFrame = requestAnimationFrame(() => { tailFrame = 0; cueTail() })
         return
       }
+      keepVisible(JUMP_HIDE_MS)
       tailPending = 0
       const rows = rowsOf(chat)
       const first = rows[0]
@@ -229,6 +230,7 @@ export function installChatJump(ctx: ClientContext): void {
       const stillHere = (): boolean => mobile.matches && !signal.aborted && paging === ticket && flow === chat &&
         ownsFlow(element) && bindingOf(element)?.session === session
       paging = ticket
+      setLoading(direction)
       syncButtons(element, rows)
       const deadline = performance.now() + HISTORY_WAIT_MS
       try {
@@ -248,12 +250,11 @@ export function installChatJump(ctx: ClientContext): void {
           if (!hasMore) return
         }
       } finally {
+        if (!requests.has(session)) unconfirmedFirst.delete(session)
         if (paging === ticket) {
           paging = null
-          if (ownsFlow(element)) {
-            syncButtons(element, rowsOf(chat))
-            keepVisible()
-          }
+          setLoading(null)
+          if (ownsFlow(element)) { syncButtons(element, rowsOf(chat)); keepVisible(JUMP_HIDE_MS) }
         }
       }
     }
@@ -265,6 +266,7 @@ export function installChatJump(ctx: ClientContext): void {
       if (paging !== null) {
         paging.abort() // Keep the transport locked until it settles.
         paging = null
+        setLoading(null)
         syncButtons(element, rowsOf(flow))
         keepVisible()
       }
@@ -275,13 +277,21 @@ export function installChatJump(ctx: ClientContext): void {
     const onTouchStart = (event: TouchEvent): void => {
       touchStart = event.isTrusted && event.touches.length === 1 ? event.touches[0] : undefined
     }
+    const onTouchEnd = (): void => { touchStart = undefined }
     const onTouchMove = (event: TouchEvent): void => {
       const touch = event.touches.length === 1 ? event.touches[0] : undefined
-      if (touchStart && touch && event.isTrusted && Math.abs(touch.clientY - touchStart.clientY) > Math.abs(touch.clientX - touchStart.clientX)) onGesture()
+      if (!touchStart || !touch || !event.isTrusted) return
+      const dy = Math.abs(touch.clientY - touchStart.clientY)
+      if (dy >= TOUCH_SLOP_PX && dy > Math.abs(touch.clientX - touchStart.clientX)) onGesture()
     }
     const onScrollEnd = (): void => {
       manualScroll = false
       gestureAt = -Infinity
+      const element = scroller
+      if (element && flow && ownsFlow(element)) {
+        selection = null
+        syncButtons(element, rowsOf(flow))
+      }
       cueTail()
     }
     const onScroll = (): void => {
@@ -306,28 +316,21 @@ export function installChatJump(ctx: ClientContext): void {
 
     const detach = (): void => {
       window.clearTimeout(hideTimer)
-      hideTimer = 0
+      hideTimer = hideAt = 0
       gestureAt = lastRefreshAt = -Infinity
-      manualScroll = false
-      touchStart = undefined
-      paging?.abort()
-      paging = null
-      view.abort()
-      stopMotion()
-      clearMeasureTimer()
-      resize.disconnect()
+      manualScroll = false; touchStart = undefined
+      paging?.abort(); paging = null; setLoading(null)
+      view.abort(); stopMotion(); clearMeasureTimer(); resize.disconnect()
       seat = header = null
       cluster?.parentElement?.removeAttribute('data-mobile-nav-chat-jump-active')
       scroller?.removeAttribute('data-mobile-nav-has-flow')
       cluster?.remove()
-      scroller = cluster = flow = null
-      owner = undefined; buttons = []
+      scroller = cluster = flow = null; owner = undefined; buttons = []
     }
 
     const observeLayout = (element: HTMLElement, chat: HTMLElement): void => {
       resize.disconnect()
-      resize.observe(element)
-      resize.observe(chat)
+      resize.observe(element); resize.observe(chat)
       if (seat) resize.observe(seat)
       if (header) resize.observe(header)
       measure()
@@ -341,46 +344,32 @@ export function installChatJump(ctx: ClientContext): void {
       const nextSeat = element?.querySelector<HTMLElement>(SEAT) ?? null
       const nextHeader = document.querySelector<HTMLElement>(HEADER)
       if (element && nextFlow && element === scroller && nextFlow === flow && id === owner && cluster?.parentElement === host) {
-        if (seat !== nextSeat || header !== nextHeader) {
-          seat = nextSeat
-          header = nextHeader
-          observeLayout(element, nextFlow)
-        }
+        if (seat !== nextSeat || header !== nextHeader) { seat = nextSeat; header = nextHeader; observeLayout(element, nextFlow) }
         return
       }
       detach()
       if (!element || !host || !nextFlow || !id) return
       view = new AbortController()
-      scroller = element
-      flow = nextFlow
-      seat = nextSeat
-      header = nextHeader
-      owner = id
+      scroller = element; flow = nextFlow; seat = nextSeat; header = nextHeader; owner = id
       cluster = document.createElement('div')
       cluster.dataset.mobileNav = 'chat-jump'
-      cluster.setAttribute('role', 'group')
-      cluster.setAttribute('aria-label', t('chatJumpLabel'))
+      cluster.setAttribute('role', 'group'); cluster.setAttribute('aria-label', t('chatJumpLabel'))
       setShown(false)
       const labels = { top: t('chatJumpTop'), prev: t('chatJumpPrev'), next: t('chatJumpNext'), bottom: t('chatJumpBottom') }
-      for (const direction of Object.keys(ICONS) as Direction[]) {
+      for (const direction of Object.keys(JUMP_ICONS) as JumpDirection[]) {
         const button = document.createElement('button')
-        button.type = 'button'
-        button.dataset.mobileNav = `chat-jump-${direction}`
+        button.type = 'button'; button.dataset.mobileNav = `chat-jump-${direction}`
         button.setAttribute('aria-label', labels[direction])
-        button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="${ICONS[direction]}" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-        button.addEventListener('click', () => {
-          if (cluster !== null && button.parentElement === cluster && !cluster.inert) void jump(direction)
-        })
-        cluster.appendChild(button)
-        buttons.push(button)
+        button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="${JUMP_ICONS[direction]}" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+        button.addEventListener('click', () => { if (cluster !== null && button.parentElement === cluster && !cluster.inert) void jump(direction) })
+        cluster.appendChild(button); buttons.push(button)
       }
       host.appendChild(cluster)
       observeLayout(element, nextFlow)
       const listening = { passive: true, signal: view.signal }
-      element.addEventListener('scroll', onScroll, listening)
-      element.addEventListener('scrollend', onScrollEnd, listening)
-      element.addEventListener('touchstart', onTouchStart, listening)
-      element.addEventListener('touchmove', onTouchMove, listening)
+      element.addEventListener('scroll', onScroll, listening); element.addEventListener('scrollend', onScrollEnd, listening)
+      element.addEventListener('touchstart', onTouchStart, listening); element.addEventListener('touchmove', onTouchMove, listening)
+      element.addEventListener('touchend', onTouchEnd, listening); element.addEventListener('touchcancel', onTouchEnd, listening)
       element.addEventListener('wheel', onWheel, listening)
     }
 
