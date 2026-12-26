@@ -39,7 +39,7 @@
   │  └─ probes/              ← 18 个回归锚点（builtin-only，可单跑）
   ├─ tests/                  ← 67 个 .test.ts（node --test，type-stripping 直跑）
   ├─ docs/
-  │  ├─ specs/               ← 10 篇权威设计文档（入库）
+  │  ├─ specs/               ← 5 篇权威设计文档（入库）
   │  ├─ maintenance/         ← pitfalls.md（73 坑原文）· verification-playbook.md（验收与探针流程）· collaboration-rules.md（团队与审查流程）· release-notes-spec.md · patch-registry.md · debt-backlog.md（刻意未动的技术债）← 入库
   │  ├─ upstream/            ← runbook + compat-contracts.json + host-jank-feedback.md ← 入库
   │  └─ audits/ · handover/ · fork-wzxmt-zhc/ · debug/ · superpowers/ ← 本地不入库（只上传 maintenance 与 debug）
@@ -61,7 +61,7 @@
 - 做验收或起探针环境 → `docs/maintenance/verification-playbook.md`（三档验收场景 + CDP/Playwright MCP/Termux 配方）
 - 拉起团队、派令、做审查或写交接 → `docs/maintenance/collaboration-rules.md`（审查路线与两层验收、三岗 SOP、lead 终审铁律）
 - 写 Release notes → `docs/maintenance/release-notes-spec.md`（固定分类词表 + 逐条 PR/issue 归属 + 升级矩阵）
-- 改手势/面板退出等行为契约 → `docs/specs/`（10 篇；手势参数与状态机在 `2026-08-27-sidebar-swipe-gestures.md`，不可破）
+- 改手势/面板退出等行为契约 → `docs/specs/`（5 篇；手势参数与状态机在 `2026-08-27-sidebar-swipe-gestures.md`，不可破）
 - 抽屉页脚的注入入口（导出会话日志图标 / 一键设置齿轮与其菜单收起、连接条让位、点击链语义）→ `docs/specs/2026-10-18-drawer-session-log-icon.md`、`docs/specs/2026-10-20-drawer-quick-settings.md`
 - 宿主升级前 → `docs/upstream/upgrade-runbook.md`（对账清单与验收电池）+ `node scripts/cdp-compat-contracts.mjs`（机读契约对账，无需 SESSION_ID）
 - 宿主会话切换卡顿/性能归因 → `docs/upstream/host-jank-feedback.md`（上游反馈通道；完整归因在本地 audits 同名 handover，不上传）
