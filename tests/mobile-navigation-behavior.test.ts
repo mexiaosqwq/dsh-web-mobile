@@ -221,7 +221,7 @@ test('session effect disposal removes every listener', () => {
 
 test('phone panel chrome ignores split eligibility and preserves collapse', () => {
   const css = LAYOUT_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
-  const start = css.indexOf('@media (max-width: 767px) and (pointer: coarse)')
+  const start = css.indexOf('  @media (width < 768px) and (pointer: coarse) {')
   const end = css.indexOf('\n  }', start)
   assert.ok(start >= 0 && end > start)
   const phone = css.slice(start, end)

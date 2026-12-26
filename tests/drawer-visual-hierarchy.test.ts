@@ -17,7 +17,7 @@ const rightMarker = await readFile(new URL('../src/client/effects/drawer-markers
 
 /** The push-card drawer block inside the phone tier, extracted by its nested 2-space query. */
 const phone = (): string => {
-  const start = layout.indexOf('  @media (width < 768px) and (pointer: coarse) {')
+  const start = layout.indexOf('  @media (width < 768px) and (pointer: coarse) {\n    [data-mobile-nav="frame"] {')
   assert.notEqual(start, -1, 'phone tier block exists')
   // Brace-match so a nested @media (prefers-reduced-motion) inside the block
   // cannot truncate the slice.

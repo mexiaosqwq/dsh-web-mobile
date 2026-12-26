@@ -40,7 +40,7 @@ export function installTabletQuickSettings(ctx: ClientContext): void {
         let relevant = false
         for (const record of records) {
           const raw = record.target
-          const target = raw instanceof Element ? raw : raw.parentElement
+          const target = typeof (raw as Element).closest === 'function' ? (raw as Element) : raw.parentElement
           if (target === null) continue
           let inside = inChatFlow.get(target)
           if (inside === undefined) {

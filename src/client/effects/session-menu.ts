@@ -482,11 +482,11 @@ export function installSessionMenuDelete(ctx: ClientContext): void {
       const probed = new WeakSet<Element>()
       for (const record of records) {
         const target = record.target as Element
-        if (target === document.body) {
+        if (target === document.body || target.parentElement === document.body) {
           for (const added of record.addedNodes ?? []) {
             if (nodeHasMenu(added)) { scheduleInject(); return }
           }
-          continue
+          if (target === document.body) continue
         }
         if (typeof target.closest !== 'function' || probed.has(target)) continue
         probed.add(target)

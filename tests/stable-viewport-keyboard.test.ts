@@ -65,7 +65,7 @@ test('only the PHONE branch drops the search row; tablet keeps it', () => {
   assert.notEqual(at, -1, 'the search row must be hidden on phones')
   assert.match(LAYOUT.slice(at, LAYOUT.indexOf('}', at)), /display: none !important/, 'hide, do not remove')
   // Phone-only: it must sit inside a narrow-screen query, not the whole mobile branch.
-  const phoneQuery = LAYOUT.lastIndexOf('@media (max-width: 767px)', at)
+  const phoneQuery = LAYOUT.lastIndexOf('@media (width < 768px)', at)
   assert.notEqual(phoneQuery, -1, 'the hide must be scoped to phones')
   assert.doesNotMatch(LAYOUT.slice(phoneQuery, at), /\}\s*\}\s*$/, 'the query must still enclose the rule')
   assert.ok(at - phoneQuery < 200, 'the narrow query must be the rule\'s nearest block')

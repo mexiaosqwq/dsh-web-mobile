@@ -130,7 +130,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   }
 
   /* Phone chrome keeps only collapse; hide split control and its wrapper tab stop. */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-sidebar-right-panel] [data-dockkit-split-button],
     [data-sidebar-right-panel] span:has(> [data-dockkit-split-button]),
     [data-sidebar-right-panel] [data-sidebar-right-mode="push"] {
@@ -459,7 +459,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      until: forge 自己给出窄屏横排形态，或宿主把 heroOptions 挪出 heroWorkspaceRow，届时删本块
      test: tests/css-rules.test.ts
   */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [class*="heroWorkspaceRow"][data-mobile-nav-has-worktree] {
       flex-wrap: wrap !important;
       row-gap: 4px !important;
@@ -560,7 +560,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   }
 
   /* Narrow effort pane only (role="menu" + direct-child menuitemradio keeps model catalog untouched). */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [class*="_7KE1Ra_menu"][role="menu"]:has(> [role="menuitemradio"]) {
       width: min(208px, calc(100vw - 32px)) !important;
       min-width: 0 !important;
@@ -1022,7 +1022,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     height: 0 !important;
   }
   /* Phone-tier overrides (<=767px + coarse); html body beats App injected sheet. */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     html body [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header {
       grid-template-rows: auto auto !important;
       row-gap: 3.5px !important;
@@ -1069,12 +1069,15 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     */
     [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header [class*="SVAs4q_label"] {
       position: relative !important;
-      margin-right: 4px !important;
+      margin-right: 2px !important;
+      flex: 0 1 auto !important;
+      min-width: 0 !important;
+      overflow: hidden !important;
+      text-overflow: ellipsis !important;
       border-radius: 999px !important;
-      max-width: min(38vw, 8em) !important;
     }
     [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header [class*="SVAs4q_label"]::before {
-      content: "" !important;
+      content: '' !important;
       position: absolute !important;
       inset: -1px -5px !important;
       border-radius: 999px !important;
@@ -1199,7 +1202,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     display: none !important;
   }
   /* Model selector chip (_7KE1Ra_): icon-only <=767px, wider budget on tablets. */
-  @media (max-width: 767px) {
+  @media (width < 768px) {
     [data-mobile-nav="frame"] [data-phase] [data-composer-card] > [class*="_row"] {
       --dsh-composer-model-text-display: none;
       --dsh-composer-model-icon-display: block;
@@ -1218,7 +1221,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
   /* --- Settings dialog on mobile ---
      Keep fixes the host fullscreen form lacks (clear export max-width cap,
      safe-area padding, hairline nav scrollbar, hidden settings.action, 44px close hit). */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-shortcut-modal="settings"] {
       max-width: none !important;
       box-sizing: border-box !important;
@@ -1349,7 +1352,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     border-radius: 14px !important;
     animation: none !important;
   }
-  @media (max-width: 767px) {
+  @media (width < 768px) {
     [data-shortcut-modal="shortcuts"] [class*="_searchRow"] {
       display: none !important;
     }
@@ -1493,7 +1496,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       transition: none !important;
     }
   }
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-mobile-nav="frame"] [data-phase] header .dsha-preset-header-anchor {
       left: 0 !important;
     }
@@ -1542,7 +1545,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-mobile-nav="frame"] [class*="Mbwy4a_frame"] {
       padding-left: var(--dsh-composer-side-clearance, 16px) !important;
       padding-right: var(--dsh-composer-side-clearance, 16px) !important;
@@ -1672,7 +1675,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
      until: dsh-zen-remote 不再重排 header，或它改为不依赖 display:contents 的稳定槽位，届时删本块
      test: tests/a2-header-gating.test.ts
   */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-mobile-nav="frame"] [data-phase] [data-slot="conversation.header"] header[data-mobile-nav-has-back] [class*="_titleRow"] {
       padding-left: 0 !important;
     }
@@ -1698,7 +1701,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     display: none !important;
   }
   /* Phone chat flow spacing & composer row bottom breathing room. */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-mobile-nav="frame"] [data-phase] [data-chat-running]:not(:first-child) {
       margin-top: 4px !important;
     }
@@ -1716,7 +1719,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
   }
   /* Phone composer button sizing (30px round keys, 18px icons) and unified secondary color. */
-  @media (max-width: 767px) and (pointer: coarse) {
+  @media (width < 768px) and (pointer: coarse) {
     [data-phase] [data-composer-card] > [class*="_row"] [class*="_add"] {
       width: 30px !important;
       min-width: 30px !important;

@@ -313,7 +313,7 @@ test('the hero worktree block takes its own row above the workspace chip (2026-1
   // 位置契约：必须留在顶层的 767 手机档里（768–1023 平板档与 ≥1024 桌面档零影响）。
   // 首版写在顶层 1023 块里，768 实测多折出一行 60px 高——平板本来就放得下，属加料。
   const topAt = LAYOUT_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {')
-  const phoneAt = LAYOUT_CSS.indexOf('@media (max-width: 767px) and (pointer: coarse) {')
+  const phoneAt = LAYOUT_CSS.indexOf('  @media (width < 768px) and (pointer: coarse) {', topAt + 1)
   const ruleAt = LAYOUT_CSS.indexOf(gate + ' {')
   assert.ok(phoneAt > topAt, '767 手机档必须嵌套在顶层移动块里')
   assert.ok(ruleAt > phoneAt, '规则必须写在 767 手机档内（平板档不许折行）')
@@ -632,7 +632,7 @@ test('settings sheet: the inset card form is tablet-only (≥768), phones get th
 
 test('settings sheet: phone tier keeps only the fixes the host lacks', () => {
   const rules = scopedRules(LAYOUT_CSS)
-  const phone = rules.filter((r) => r.media.some((m) => m.includes('(max-width: 767px) and (pointer: coarse)'))
+  const phone = rules.filter((r) => r.media.some((m) => m.includes('(width < 768px) and (pointer: coarse)'))
     && r.selector.startsWith('[data-shortcut-modal="settings"]'))
   const by = (sel: string) => phone.find((r) => r.selector === sel)
   const panel = by('[data-shortcut-modal="settings"]')

@@ -369,7 +369,7 @@ test('the phone column widths follow the host clearance token, not a second gutt
   // ② 实测：卡宽 293 / 屏 360，正文列 253~263（≈70%）。手机档把 _frame 多吃的
   // 16px 还回去（对齐 composer 卡：宿主 uV2eYG_root 的 padding 就是 clearance），
   // header 收到 12/8。
-  const phone = mediaBlock(LAYOUT_CSS, '@media (max-width: 767px) and (pointer: coarse) {', 'Mbwy4a_frame')
+  const phone = mediaBlock(LAYOUT_CSS, '  @media (width < 768px) and (pointer: coarse) {', 'Mbwy4a_frame')
   assert.ok(phone !== null, 'the phone-width block must carry the question card rules')
   const frameBody = /\[data-mobile-nav="frame"\] \[class\*="Mbwy4a_frame"\] \{([^}]*)\}/.exec(phone)?.[1] ?? ''
   assert.match(frameBody, /padding-left:\s*var\(--dsh-composer-side-clearance, 16px\)/)
@@ -399,7 +399,7 @@ test('the question column owns the whole card width, the action row floats above
   // 同排项，三颗 24px 图标 + gap 合计 ≈96px 从每一行正文里永久扣掉；改成动作行
   // 绝对定位、headingBlock 吃满整行后，正文列不再被图标列挤窄。二批把 gap 从 6
   // 放到 20（44px 热区要求中心距 ≥44），整排变 112px —— 仍然只占卡头第一行。
-  const phone = mediaBlock(LAYOUT_CSS, '@media (max-width: 767px) and (pointer: coarse) {', 'Mbwy4a_frame')
+  const phone = mediaBlock(LAYOUT_CSS, '  @media (width < 768px) and (pointer: coarse) {', 'Mbwy4a_frame')
   assert.ok(phone !== null, 'the phone-width block must carry the question card rules')
 
   const actions = findRuleBlocks(phone).find(

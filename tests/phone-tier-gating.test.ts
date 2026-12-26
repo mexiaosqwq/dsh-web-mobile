@@ -1,4 +1,4 @@
-// 手机档魔数必须锁在 `(max-width: 767px) and (pointer: coarse)` 里。
+// 手机档魔数必须锁在 `(width < 768px) and (pointer: coarse)` 里。
 //
 // 本插件的外层作用域是 MOBILE_QUERY = `(max-width: 1023px) and (pointer: coarse)`，
 // 里面有手机（≤767px）与平板（768–1023px）两个档。照某台真机（360×754）量出来的
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const GATE = '@media (max-width: 767px) and (pointer: coarse)'
+const GATE = '@media (width < 768px) and (pointer: coarse)'
 
 /** 手机档专属声明：只允许出现在 ≤767px 门内。 */
 const PHONE_ONLY = [

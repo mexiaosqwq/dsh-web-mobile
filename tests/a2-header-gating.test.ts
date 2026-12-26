@@ -13,7 +13,7 @@ function layoutSource(): string {
 type ScopedRule = { scopes: string[]; sel: string; body: string }
 
 const MOBILE_SCOPE = '@media (width < 768px) and (pointer: coarse)'
-const PHONE_SCOPE = '@media (max-width: 767px) and (pointer: coarse)'
+const PHONE_SCOPE = '@media (width < 768px) and (pointer: coarse)'
 
 // 2026-10-13：本批顶栏改动被收进「手机档作用域」之后，光断言「源码里出现过某个值」就不
 // 够了 —— 同一个值写在共用档还是手机档，决定了平板会不会跟着变。所以这里把 layout.css.ts
@@ -58,7 +58,7 @@ function scopedRules(source: string): ScopedRule[] {
   return out
 }
 
-const inPhone = (r: ScopedRule) => r.scopes.includes(PHONE_SCOPE)
+const inPhone = (r: ScopedRule) => r.scopes.length >= 2 && r.scopes.includes(PHONE_SCOPE)
 const inSharedMobile = (r: ScopedRule) => r.scopes.length === 1 && r.scopes[0] === MOBILE_SCOPE
 
 function phoneDecl(rules: ScopedRule[], selNeedle: string, declNeedle: string): boolean {
@@ -209,7 +209,7 @@ test('the hero empty-header hide targets the current marker only', () => {
 //      平板档当时并没有真的拿到「旧值」，只是看起来写了；
 //   ③ 于是「平板不变」既没有单点表达，也没有可靠的兜底。
 // 现在的形状：共用移动档一律本批之前的值（平板档因此天然一致），手机档差异全在嵌套的
-// (max-width: 767px) and (pointer: coarse) 里，一处表达、一处修改。
+// (width < 768px) and (pointer: coarse) 里，一处表达、一处修改。
 test('header chips (2026-10-12 换位后，手机档作用域): jobs dot in the title row, lineage chip in the tab row', () => {
   const scoped = scopedRules(layoutSource())
 
@@ -302,7 +302,7 @@ test('the views-more ⋯ stays reachable (never hidden to dodge a collision)', (
 // ── 平板档不变现在由「共用移动档 = 本批之前的值 + 平板块已删除」单点保证 ──────────────
 // 旧断言钉的是「文件末尾必须存在一整块平板档回归」，理由是"手机档改动写在共用移动档里，
 // 平板会跟着变，只能把旧值写回"。那个理由现在不成立，所以旧断言**不该继续钉**：
-//   ① 改动的表达位置换了：手机档差异已全部收进 (max-width: 767px) 的嵌套媒体查询，
+//   ① 改动的表达位置换了：手机档差异已全部收进 (width < 768px) 的嵌套媒体查询，
 //      共用移动档一律本批之前的值 ⇒ 平板档天然不再受影响，不需要再写回层；
 //   ② 原来那块回归本身是坏的：5 条选择器带占位 token（见上一个测试的注释），Chromium
 //      整条丢弃 —— 「平板与本批之前逐像素一致」当时并没有被它真正保证；
