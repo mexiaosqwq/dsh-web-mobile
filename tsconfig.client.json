@@ -30,11 +30,11 @@
       "@deepseek-ai/cordis": [
         "./node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"
       ],
-      "@deepseek-ai/dsh-client-runtime/client": [
-        "./node_modules/@deepseek-ai/dsh-client-runtime/lib/types/client/index.d.ts"
-      ],
       "@deepseek-ai/dsh-client-ui-slots": [
-        "./node_modules/@deepseek-ai/dsh-client-ui-slots/lib/types/index.d.ts"
+        "./node_modules/@deepseek-ai/dsh-client-ui-slots/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-slots/client": [
+        "./node_modules/@deepseek-ai/dsh-client-ui-slots/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-layout/client": [
         "./node_modules/@deepseek-ai/dsh-client-ui-layout/lib/types/client/index.d.ts"
@@ -46,7 +46,10 @@
         "./node_modules/@deepseek-ai/dsh-client-locale/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-primitives": [
-        "./node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/types/index.d.ts"
+        "./node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/types/client/index.d.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-primitives/client": [
+        "./node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/dsh-client-ui-sidebar/client": [
         "./node_modules/@deepseek-ai/dsh-client-ui-sidebar/lib/types/client/index.d.ts"

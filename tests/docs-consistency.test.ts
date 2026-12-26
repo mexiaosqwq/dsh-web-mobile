@@ -37,7 +37,7 @@ const readRepoFile = (relPath: string) => readFile(join(root, relPath), 'utf8')
 const SESSION_INSTRUCTION_BUDGET_BYTES = 30_000
 
 const REFERENCED_PATH_PATTERN =
-  /(scripts\/probes\/[\w.-]+\.mjs|scripts\/cdp-[\w-]+\.mjs|docs\/specs\/[\w-]+\.md|docs\/audits\/[\w-]+\.md|docs\/upstream\/[\w-]+\.(?:md|json)|docs\/maintenance\/[\w-]+\.md)/g
+  /(scripts\/probes\/[\w.-]+\.mjs|scripts\/cdp-[\w-]+\.mjs|docs\/specs\/[\w-]+\.md|docs\/audits\/[\w-]+\.md|docs\/upstream\/[\w.-]+\.(?:md|json)|docs\/maintenance\/[\w-]+\.md)/g
 
 test('AGENTS.md references only tracked assets that exist', async () => {
   const agents = await readRepoFile('AGENTS.md')

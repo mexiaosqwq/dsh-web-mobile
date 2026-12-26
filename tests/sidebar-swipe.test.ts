@@ -14,6 +14,7 @@ import {
   filesPanelOpen,
   findFloatingWidget,
   openArmReady,
+  takeoverActive,
   type SwipeThresholds,
   type SwipeChainNode,
 } from '../src/client/effects/sidebar-swipe.ts'
@@ -23,7 +24,7 @@ import {
   markStrokeLocked,
   clearStrokeLocked,
   isStrokeLocked,
-} from '../src/client/effects/gesture-guard.ts'
+} from '../src/client/platform/gesture-guard.ts'
 import { foreignModalOpen } from '../src/client/platform/frame.ts'
 import { drawerProgress, beginPhoneDrawerFollow } from '../src/client/effects/drawer-motion.ts'
 
@@ -72,6 +73,16 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     originalRemove(key)
   }
   const center = { style, dataset: {} as Record<string, string> }
+  const rightPaneStyle = {
+    values: new Map<string, string>(),
+    setProperty(key: string, value: string) { this.values.set(key, value) },
+    removeProperty(key: string) { this.values.delete(key) },
+    getPropertyValue(key: string) { return this.values.get(key) ?? '' },
+  }
+  const rightPane = { style: rightPaneStyle }
+  const rightDrawer = {
+    querySelectorAll: () => [rightPane],
+  }
   const frame = {
     isConnected: false,
     style,
@@ -82,7 +93,9 @@ test('phone drawer follow writes transform but never an inline border-radius', (
   }
   g.document = {
     querySelector: (selector: string) =>
-      selector.includes('data-mobile-nav="frame"') ? frame : null,
+      selector.includes('data-mobile-nav="frame"') ? frame
+        : selector.includes('data-sidebar-right-panel') ? rightDrawer
+        : null,
   }
   try {
     const follow = beginPhoneDrawerFollow(frame as never, 1, false)
@@ -91,14 +104,17 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     // cannot be a "function never reached here" false green.
     assert.match(style.transform, /translate3d\(/)
     assert.match(style.transform, /scale\(0\.975\)/, 'left drawer follow matches the 0.95 card inset scale')
+    assert.equal(frame.dataset.mobileDrawerDrag, 'left', 'left drawer tags drag="left"')
     follow.release()
     assert.equal(radiusWrites, 0, 'no per-frame inline radius; CSS snap owns it')
     assert.equal(radiusRemovals, 0, 'release must not remove an inline radius it never wrote')
     const rightFollow = beginPhoneDrawerFollow(frame as never, -1, false)
     rightFollow.move(-0.5)
-    assert.match(style.transform, /translate3d\(/)
-    assert.doesNotMatch(style.transform, /scale\(|scaleY/, 'right drawer stays pure 1:1 translate3d')
+    assert.equal(style.transform, 'translate3d(-40vw, 0, 0)', 'right drawer follows 80vw with center pushed 1:1')
+    assert.equal(frame.dataset.mobileDrawerDrag, 'right', 'right drawer tags drag="right"')
+    assert.equal(rightPaneStyle.getPropertyValue('transform'), 'translate3d(40vw, 0, 0)', 'right panel follows across 80vw')
     rightFollow.release()
+    assert.equal(rightPaneStyle.getPropertyValue('transform'), '', 'release clears pane transform')
   } finally {
     g.document = prevDoc
     g.HTMLElement = prevEl
@@ -760,8 +776,8 @@ test('a new pointer epoch heals a leaked follow pair (issue #297 ②)', () => {
   // no commit is live, so any inline pair still on the drawer is a leak. The
   // heal must be guarded by both facts, or it would fight an in-flight stroke.
   const src = readFileSync(new URL('../src/client/effects/sidebar-swipe.ts', import.meta.url), 'utf8')
-  const heal = src.slice(src.indexOf('function clearStaleFollowStyles('), src.indexOf('/** A close commit'))
-  assert.match(heal, /if \(tracking \|\| pendingCommit !== null\) return/)
+  const heal = src.slice(src.indexOf('function clearStaleFollowStyles('), src.indexOf('/** Keep the drawer mounted'))
+  assert.match(heal, /if \(state\.tracking \|\| state\.pendingCommit !== null\) return/)
   assert.match(heal, /removeProperty\('transition'\)/)
   assert.match(heal, /removeProperty\('transform'\)/)
   const epoch = src.slice(src.indexOf('const onPointerDown = (event: PointerEvent): void => {'))
@@ -868,10 +884,35 @@ test('a repeat close inside the commit window is claimed, not force-settled', ()
   const settle = body.indexOf('finishPendingCommit()')
   assert.ok(claim > -1, 'must recognise a same-intent in-flight commit')
   assert.ok(settle > -1 && claim < settle, 'the claim has to run before any force-settle')
-  assert.match(src, /pendingCommit: \{ el: HTMLElement; ctx: ClientContext; timer: number; target: string[; }]/)
+  assert.match(src, /type PendingCommit = \{\s*el: HTMLElement\s*ctx: ClientContext\s*timer: number\s*target: string/m)
   // Word boundary, not prefix: without it a branch rewritten to `targetTx2`
   // still counted and the assertion kept its 2.
   assert.equal((src.match(/\btarget: targetTx\b/g) ?? []).length, 2, 'both commit branches must record their target')
+})
+
+test('takeoverActive: generic [data-conversation-composer-overlay] yields edge swipes and restores on exit', () => {
+  const g = globalThis as { document?: unknown }
+  const prevDoc = g.document
+  let attrs = new Set<string>()
+  let hasOverlay = false
+  g.document = {
+    documentElement: { hasAttribute: (name: string) => attrs.has(name) },
+    querySelector: (selector: string) =>
+      selector === '[data-conversation-composer-overlay]' && hasOverlay ? {} : null,
+  }
+  try {
+    assert.equal(takeoverActive(), false, 'idle: swipes remain armed')
+    hasOverlay = true
+    assert.equal(takeoverActive(), true, 'overlay mounted: edge swipes yield')
+    hasOverlay = false
+    assert.equal(takeoverActive(), false, 'overlay removed: edge swipes resume')
+    attrs.add('data-dsh-taskboard-active')
+    assert.equal(takeoverActive(), true, 'taskboard takeover still yields')
+    attrs = new Set(['data-dsh-ssh-active'])
+    assert.equal(takeoverActive(), true, 'ssh takeover still yields')
+  } finally {
+    g.document = prevDoc
+  }
 })
 
 // #249: the panel-state read must be the host's own marker. The 0.1.5-era
@@ -906,17 +947,13 @@ test('filesPanelOpen: the open marker is the only true signal', () => {
   })
 })
 
-// #249-1: the pet lives INSIDE our frame subtree (slot shell.overlay) and its
-// hit box is 173x206 at the default 462px stage — over the 200px shape cap — so
-// both the frame exclusion and the size filter missed it, and a stroke started
-// on the pet dragged it AND pulled the drawer.
-test('findFloatingWidget: a named pet root wins before the frame exclusion', () => {
-  const pet = { id: 'pet' }
+test('findFloatingWidget: a named floating root wins before the frame exclusion', () => {
+  const widget = { id: 'float' }
   const target = {
     closest: (selector: string) =>
-      selector === '.dsh-pet-root' ? pet : selector === '[data-mobile-nav="frame"]' ? { id: 'frame' } : null,
+      selector === '[data-dockkit-host="float"]' ? widget : selector === '[data-mobile-nav="frame"]' ? { id: 'frame' } : null,
   } as unknown as Element
-  assert.equal(findFloatingWidget(target), pet)
+  assert.equal(findFloatingWidget(target), widget)
 })
 
 test('findFloatingWidget: a plain frame descendant still yields nothing', () => {

@@ -10,7 +10,6 @@ import {
   TREE_MUTATION_SCOPE,
 } from '../src/client/core/reconciler-core.ts'
 import type { FrameRequest, ReconcilerCore, ReconcilerTask } from '../src/client/core/reconciler-core.ts'
-import { createPreviewCloseTask } from '../src/client/effects/aionui-compat.ts'
 
 interface Harness {
   core: ReconcilerCore
@@ -262,43 +261,6 @@ test('a note() issued while flush is running survives to the next pass (issue #8
   assert.equal(observed.length, 2, 'and then it settles')
 })
 
-test('preview-close-sync: own open marker must not be treated as a suite close', () => {
-  const frameAttrs = new Set(['data-aionui-preview-open'])
-  const frame = {
-    hasAttribute: (name: string) => frameAttrs.has(name),
-    removeAttribute: (name: string) => {
-      frameAttrs.delete(name)
-    },
-  }
-  const preview = { style: { visibility: 'hidden' } }
-  const originalDocument = (globalThis as { document?: unknown }).document
-  ;(globalThis as { document?: unknown }).document = {
-    querySelector: (selector: string) => {
-      if (selector === '[data-mobile-nav="frame"]') return frame
-      if (selector === '[data-aionui-preview-col]') return preview
-      return null
-    },
-  }
-  const h = makeHarness()
-  h.core.register(createPreviewCloseTask())
-  h.core.activate()
-  // Activation already ran ensure once; re-add the marker to simulate a
-  // fresh file-row tap before dirtying the open marker itself.
-  frameAttrs.add('data-aionui-preview-open')
-  h.core.note(['data-aionui-preview-open'])
-  h.flushFrame()
-  assert.equal(
-    frameAttrs.has('data-aionui-preview-open'),
-    true,
-    'setting our own open marker must not immediately close the preview',
-  )
-  // A real suite hide via inline style must still clear the marker.
-  h.core.note(['style'])
-  h.flushFrame()
-  assert.equal(frameAttrs.has('data-aionui-preview-open'), false, 'inline style hidden must close the preview')
-  ;(globalThis as { document?: unknown }).document = originalDocument
-})
-
 // ---------------------------------------------------------------------------
 // Mutation class -> dirty key -> woken tasks (the coverage table of C08).
 //
@@ -319,17 +281,6 @@ const EXPECTED_SCOPES: Record<string, string[]> = {
   'collapse-sidebar-on-startup': ['*', 'data-sidebar-collapsed'],
   'frame-marker': ['*'],
   'header-metrics': ['*'],
-  'preview-fullscreen-toggle': ['data-aionui-preview-open', 'data-mobile-preview-full'],
-  'preview-close-sync': ['style'],
-  'sheet-rise-replay': [
-    '*',
-    'style',
-    'class',
-    'data-aionui-explorer-open',
-    'data-aionui-preview-open',
-    'data-mobile-preview-full',
-  ],
-  'file-viewer-open-marker': ['*'],
   'drawer-session-log': ['*'],
   // 2026-10-20：抽屉一键设置齿轮（宿主 React 重建账户行后幂等重挂）。
   'drawer-quick-settings': ['*'],

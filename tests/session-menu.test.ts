@@ -292,7 +292,7 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
   const byId: Record<string, { id: string }> = { 's-old': { id: 's-old' }, 's-new': { id: 's-new' } }
   let current = 's-old'
   let cleanup: (() => void) | undefined
-  let onMutate: ((records: { type: string; target: FakeNode }[]) => void) | null = null
+  let onMutate: ((records: { type: string; target: FakeNode; addedNodes?: FakeNode[] }[]) => void) | null = null
   let menuScans = 0
   // rAF 必须排队：同步执行等于「永远只有第一帧有效」（injectRaf 拿到非 0 id 后
   // 再也回不到 0），观察器那侧的行为就完全测不到。
@@ -405,7 +405,7 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
   }
 
   class MutationObserverStub {
-    constructor(callback: (records: { type: string; target: FakeNode }[]) => void) { onMutate = callback }
+    constructor(callback: (records: { type: string; target: FakeNode; addedNodes?: FakeNode[] }[]) => void) { onMutate = callback }
     observe(): void {}
     disconnect(): void { onMutate = null }
   }
@@ -476,7 +476,17 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     /** 聊天流的容器：既不在菜单里、也不是 body（流式输出时的记录形态）。 */
     chatTarget: () => chatFlow,
     /** 投递一批 MutationObserver 记录（不自动推进帧，让用例自己控制合并时机）。 */
-    mutate: (records: { type: string; target: FakeNode }[]) => { onMutate?.(records) },
+    mutate: (records: { type: string; target: FakeNode; addedNodes?: FakeNode[] }[]) => { onMutate?.(records) },
+    /** 构造一个带 `[role="menu"]` 的 portal 包装节点（或菜单本身）。 */
+    portalMenuNode: (wrapped = false): FakeNode => {
+      const m = make('div', { role: 'menu' })
+      if (!wrapped) return m
+      const wrapper = make('div', { 'data-portal': '1' })
+      wrapper.appendChild(m)
+      return wrapper
+    },
+    /** 无关的 body 直接子节点（toast / tooltip 等）。 */
+    unrelatedBodyNode: (): FakeNode => make('div', { class: 'toast' }),
     /** 推进一帧（合并窗口结束）。 */
     frame: flushFrames,
     /** `document.querySelectorAll('[role="menu"]')` 的累计次数——空转扫描的读数。 */
@@ -619,8 +629,8 @@ test('菜单相关记录仍触发注入扫描：两批合并成一帧、一次�
   const fixture = deleteFixture()
   const baseline = fixture.menuScans()
 
-  // 宿主把菜单 portal 直接挂进 body 的形态：记录 target 就是 body 本身。
-  fixture.mutate([{ type: 'childList', target: fixture.bodyTarget() }])
+  // 宿主把菜单 portal 挂进 body（直接或包一层容器）：addedNodes 含 [role="menu"]。
+  fixture.mutate([{ type: 'childList', target: fixture.bodyTarget(), addedNodes: [fixture.portalMenuNode(true)] }])
   // 同一个合并窗口里再来一批菜单内部记录（里面夹着聊天流记录，不该改变结论）。
   fixture.mutate([
     { type: 'childList', target: fixture.menuTarget() },
@@ -632,20 +642,25 @@ test('菜单相关记录仍触发注入扫描：两批合并成一帧、一次�
   fixture.dispose()
 })
 
-test('两条门控各自独立：菜单内部记录与 body 记录都要能单独唤醒注入（行为）', () => {
-  // 上面那条两批混投，任一分支坏了都会绿。这里各投一次，把两条门控分别钉住。
+test('两条门控各自独立且收敛 body 噪音：菜单内部与含菜单的 portal 唤醒，无关 body 子节点不唤醒（行为）', () => {
   const menuOnly = deleteFixture()
-  const bodyOnly = deleteFixture()
+  const bodyMenu = deleteFixture()
+  const bodyNoise = deleteFixture()
   const menuBaseline = menuOnly.menuScans()
-  const bodyBaseline = bodyOnly.menuScans()
+  const bodyMenuBaseline = bodyMenu.menuScans()
+  const bodyNoiseBaseline = bodyNoise.menuScans()
 
   menuOnly.mutate([{ type: 'childList', target: menuOnly.menuTarget() }])
   menuOnly.frame()
-  bodyOnly.mutate([{ type: 'childList', target: bodyOnly.bodyTarget() }])
-  bodyOnly.frame()
+  bodyMenu.mutate([{ type: 'childList', target: bodyMenu.bodyTarget(), addedNodes: [bodyMenu.portalMenuNode()] }])
+  bodyMenu.frame()
+  bodyNoise.mutate([{ type: 'childList', target: bodyNoise.bodyTarget(), addedNodes: [bodyNoise.unrelatedBodyNode()] }])
+  bodyNoise.frame()
 
   assert.equal(menuOnly.menuScans() - menuBaseline, 1, '菜单内部记录必须排一次注入扫描')
-  assert.equal(bodyOnly.menuScans() - bodyBaseline, 1, 'body 记录必须排一次注入扫描')
+  assert.equal(bodyMenu.menuScans() - bodyMenuBaseline, 1, '含 [role="menu"] 的 body portal 必须排一次注入扫描')
+  assert.equal(bodyNoise.menuScans() - bodyNoiseBaseline, 0, '无关 body 直接子节点变动不得触发全文档扫描')
   menuOnly.dispose()
-  bodyOnly.dispose()
+  bodyMenu.dispose()
+  bodyNoise.dispose()
 })

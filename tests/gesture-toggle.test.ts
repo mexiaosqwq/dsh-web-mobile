@@ -21,7 +21,7 @@ import { en, zh } from '../src/client/i18n/locales.ts'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = readFileSync(join(ROOT, 'src/client/effects/gesture-toggle.ts'), 'utf8')
 const SWIPE = readFileSync(join(ROOT, 'src/client/effects/sidebar-swipe.ts'), 'utf8')
-const ADAPTER = readFileSync(join(ROOT, 'src/client/effects/reconciler-adapter.ts'), 'utf8')
+const INDEX = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 
 /** Source with comments blanked: the module header names `beginStroke` and the
  * storage key in prose, so only executable text may satisfy an assertion. */
@@ -93,7 +93,7 @@ test('the gesture layer reads the switch first, before every other yield', () =>
 test('the task registers through the shared reconciler surface', () => {
   assert.match(CODE, /name: 'gesture-toggle'/)
   assert.match(CODE, /scopes: \['\*'\]/)
-  assert.match(ADAPTER, /createGestureToggleTask\(t\)/)
+  assert.match(INDEX, /createGestureToggleTask\(t\)/)
   // 品牌行查找留在这个 task 里（与 session-log 同锚点）。
   assert.match(CODE, /\[class\*="sidebarCol"\] \[class\*="logoRow"\]/)
 })
@@ -122,6 +122,7 @@ class FakeElement {
   innerHTML = ''
   title = ''
   type = ''
+  setAttributeCalls = 0
   private listeners: Record<string, Array<() => void>> = {}
 
   constructor(tagName: string) {
@@ -137,6 +138,7 @@ class FakeElement {
   }
 
   setAttribute(key: string, value: string): void {
+    this.setAttributeCalls += 1
     this.attrs[key] = value
   }
 
@@ -215,10 +217,12 @@ test('ensure mounts one wrapped switch in the brand row, repaints state, dispose
       assert.equal(button.dataset.state, 'on')
       assert.match(button.innerHTML, /<svg /)
 
-      // ensure 幂等（宿主每次重渲染抽屉都会重建 logo 行）。
+      // ensure 幂等（宿主每次重渲染抽屉都会重建 logo 行），且状态未变时不重复写属性。
+      const writesAfterMount = button.setAttributeCalls
       task.ensure()
       task.ensure()
       assert.equal(row.children.filter((child) => child.dataset.mobileNav === 'gesture-toggle-wrap').length, 1)
+      assert.equal(button.setAttributeCalls, writesAfterMount, 'unchanged state must not trigger redundant setAttribute')
 
       // 点一下：写偏好并立刻把状态发布到按钮上（不重载页面）。
       button.fire('click')

@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import {
   ATTACHMENT_SOURCE,
@@ -70,7 +70,7 @@ const ATTACHMENT_EN: Record<AttachmentMentionKey, string> = {
   'mention': 'attachment',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** 「本次附件」 @ source copy. */
     'dshWebMobileNav.attachments': AttachmentMentionKey

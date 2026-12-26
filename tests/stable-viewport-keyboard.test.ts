@@ -33,18 +33,18 @@ test('phone-chrome maintains the keyboard-less viewport height', () => {
     VIEWPORT.slice(at, VIEWPORT.indexOf('\n    }', at)),
     /stableVh === 0 \|\| height > stableVh \|\| width !== stableWidth/,
   )
-  assert.match(VIEWPORT, /addEventListener\('resize', syncStableViewport\)/)
-  assert.match(VIEWPORT, /removeEventListener\('resize', syncStableViewport\)/)
+  assert.match(VIEWPORT, /const stopViewport = subscribeViewport\(syncStableViewport, \{ scroll: true \}\)/)
+  assert.match(VIEWPORT, /stopViewport\(\)/)
   // 2026-10-09：值没变就不许再写一次 —— 在 :root 上写自定义属性会让整棵文档的
   // 样式失效，同值重写等于白跑一次文档级样式计算。
   assert.match(VIEWPORT, /if \(next !== stableValue\)/)
   assert.match(VIEWPORT, /stableValue = ''/)
 })
 
-test('the two keyboard-facing cards size themselves off that variable', () => {
-  assert.notEqual(
+test('the keyboard-facing shortcut card sizes itself off that variable (settings sheet is fullscreen on phones)', () => {
+  assert.equal(
     LAYOUT.indexOf('max-height: min(800px, calc(' + VAR + ' - 24px - env(safe-area-inset-top, 0px)));'),
-    -1, 'settings sheet must cap on the stable viewport height')
+    -1, 'dead min-width:768 settings card block removed after narrowing mobile query to <768px')
   assert.notEqual(
     LAYOUT.indexOf('max-height: min(760px, calc(' + VAR + ' - 24px - env(safe-area-inset-top, 0px))) !important;'),
     -1, 'shortcut card must cap on the stable viewport height')
@@ -65,7 +65,7 @@ test('only the PHONE branch drops the search row; tablet keeps it', () => {
   assert.notEqual(at, -1, 'the search row must be hidden on phones')
   assert.match(LAYOUT.slice(at, LAYOUT.indexOf('}', at)), /display: none !important/, 'hide, do not remove')
   // Phone-only: it must sit inside a narrow-screen query, not the whole mobile branch.
-  const phoneQuery = LAYOUT.lastIndexOf('@media (max-width: 767px)', at)
+  const phoneQuery = LAYOUT.lastIndexOf('@media (width < 768px)', at)
   assert.notEqual(phoneQuery, -1, 'the hide must be scoped to phones')
   assert.doesNotMatch(LAYOUT.slice(phoneQuery, at), /\}\s*\}\s*$/, 'the query must still enclose the rule')
   assert.ok(at - phoneQuery < 200, 'the narrow query must be the rule\'s nearest block')

@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /** Re-arm marker kept on the editor element while its focus is shadowed.
  *  Exported for its source-contract test. (Its former second user,
  *  session-focus-guard.ts, was removed 2026-11-05: host 0.2.2's InputBar skips

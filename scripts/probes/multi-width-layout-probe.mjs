@@ -8,10 +8,8 @@
 //   A. 手机档（≤767px + coarse）：手机魔数生效（页签 min-height 26px、下划线 5px、
 //      页签条 margin-top -4px、标题行回到内容高度），头部不超 90px，页面不横向溢出，
 //      四个宿主图标都真的渲染出 svg（图标命名跨代问题由这条守着）。
-//   B. 平板档（768–1023px + coarse）：移动 UI 生效，但**手机魔数必须不生效**
-//      （页签 min-height 32px、页签条 margin-top 不是 -4px）—— 这批值一漏过来，
-//      平板就被套上了 360px 的排布。
-//   C. 桌面档（≥1024px 或精细指针）：移动分支完全不激活。
+//   B. 平板档（768–1023px + coarse）：交还宿主原生 56px 图标轨，移动壳与手机魔数均不激活
+//   C. 桌面档（≥768px 精细指针或无指针）：移动分支完全不激活。
 //
 // Env: DSH_PROBE_URL（默认 http://127.0.0.1:3080/）、DSH_PROBE_SESSION_ID（可选，
 //      开一个真实会话）、DSH_PROBE_COOKIE（name=value，鉴权实例）、
@@ -27,7 +25,7 @@ const CHROME = process.env.DSH_PROBE_CHROME || 'chromium'
 const SESSION_ID = process.env.DSH_PROBE_SESSION_ID || ''
 const BOOT_TIMEOUT_MS = Number(process.env.DSH_PROBE_TIMEOUT_MS || 60000)
 const PORT = 9363
-const MOBILE_QUERY = '(max-width: 1023px) and (pointer: coarse)'
+const MOBILE_QUERY = '(width < 768px) and (pointer: coarse)'
 
 /** 逐档场景：手机（含极窄）→ 平板 → 桌面。 */
 const SCENES = [
@@ -164,13 +162,16 @@ async function main() {
 
         console.log(`-- ${tag} (${scene.width}x${scene.height} dsf${scene.dsf} ${scene.tier}) mobileQuery=${m.mobileQuery} header=${m.headerH} tabMin=${m.tabMinHeight} tabsMt=${m.tabsMarginTop} gap=${m.glyphGap} overflowX=${m.overflowX}`)
 
-        if (scene.tier === 'desktop') {
+        if (scene.tier === 'desktop' || scene.tier === 'tablet') {
           record(m.mobileQuery === false, `${tag}.mobile-branch-off`, `mobileQuery=${m.mobileQuery}`)
           record(m.frame === false, `${tag}.no-mobile-frame`)
+          if (scene.tier === 'tablet') {
+            record(m.overflowX <= 1, `${tag}.no-page-horizontal-overflow`, `overflowX=${m.overflowX}`)
+          }
           continue
         }
 
-        // 移动档（手机 + 平板）共同要求
+        // 手机档（<768 + coarse）
         record(m.mobileQuery === true, `${tag}.mobile-branch-on`, `mobileQuery=${m.mobileQuery}`)
         record(m.frame === true, `${tag}.mobile-frame-present`)
         record(m.overflowX <= 1, `${tag}.no-page-horizontal-overflow`, `overflowX=${m.overflowX}`)
@@ -179,17 +180,11 @@ async function main() {
           record(m.icons[name] === true, `${tag}.icon-rendered:${name}`, '宿主图标命名跨代兼容是否生效')
         }
 
-        if (scene.tier === 'phone') {
-          record(m.tabMinHeight === '26px', `${tag}.phone-tab-floor-26`, `tabMinHeight=${m.tabMinHeight}`)
-          record(m.tabsMarginTop === '-4px', `${tag}.phone-tabs-margin-4`, `margin-top=${m.tabsMarginTop}`)
-          record(m.tabPaddingBottom === '5px', `${tag}.phone-tab-underline-5`, `padding-bottom=${m.tabPaddingBottom}`)
-          record(m.headerH !== null && m.headerH <= 90, `${tag}.compact-header`, `headerH=${m.headerH}`)
-          if (m.glyphGap !== null) record(m.glyphGap <= 20, `${tag}.title-tabs-gap-tight`, `gap=${m.glyphGap}`)
-        } else {
-          // 平板档：上一条的镜像 —— 手机魔数一个都不许生效
-          record(m.tabMinHeight === '32px', `${tag}.tablet-keeps-32px-tab-floor`, `tabMinHeight=${m.tabMinHeight}`)
-          record(m.tabsMarginTop !== '-4px', `${tag}.tablet-keeps-host-tabs-margin`, `margin-top=${m.tabsMarginTop}`)
-        }
+        record(m.tabMinHeight === '26px', `${tag}.phone-tab-floor-26`, `tabMinHeight=${m.tabMinHeight}`)
+        record(m.tabsMarginTop === '-4px', `${tag}.phone-tabs-margin-4`, `margin-top=${m.tabsMarginTop}`)
+        record(m.tabPaddingBottom === '5px', `${tag}.phone-tab-underline-5`, `padding-bottom=${m.tabPaddingBottom}`)
+        record(m.headerH !== null && m.headerH <= 90, `${tag}.compact-header`, `headerH=${m.headerH}`)
+        if (m.glyphGap !== null) record(m.glyphGap <= 20, `${tag}.title-tabs-gap-tight`, `gap=${m.glyphGap}`)
       } catch (error) {
         record(false, `${tag}.scene`, error instanceof Error ? error.message : String(error))
       }

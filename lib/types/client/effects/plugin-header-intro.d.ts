@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * Keep the visible plugin-page intro line interactive after the host marks it inert.
  * @param ctx - client root context.

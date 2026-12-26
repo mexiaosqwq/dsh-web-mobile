@@ -31,7 +31,7 @@ import {
   questionBandPx,
 } from '../src/client/core/question-fullscreen.ts'
 import type { AnswerFieldView, QuestionBandInput } from '../src/client/core/question-fullscreen.ts'
-import { findRuleBlocks } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks } from './lib/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 import { MISC_CSS } from '../src/client/styles/misc.css.ts'
 import { BASE_CSS } from '../src/client/styles/base.css.ts'
@@ -268,9 +268,7 @@ test('fullscreen is manual: only a tap sets the intent', () => {
 
 test('the effect re-measures on viewport episodes without reading layout per mutation', () => {
   for (const wiring of [
-    /addEventListener\('resize', schedule\)/,
-    /addEventListener\('orientationchange', schedule\)/,
-    /visualViewport\?\.addEventListener\('resize', schedule\)/,
+    /subscribeViewport\(schedule, \{ orientation: true \}\)/,
     /addEventListener\('focusin', schedule, true\)/,
     /addEventListener\('focusout', schedule, true\)/,
   ]) {
@@ -371,7 +369,7 @@ test('the phone column widths follow the host clearance token, not a second gutt
   // ② 实测：卡宽 293 / 屏 360，正文列 253~263（≈70%）。手机档把 _frame 多吃的
   // 16px 还回去（对齐 composer 卡：宿主 uV2eYG_root 的 padding 就是 clearance），
   // header 收到 12/8。
-  const phone = mediaBlock(LAYOUT_CSS, '@media (max-width: 767px) and (pointer: coarse) {', 'Mbwy4a_frame')
+  const phone = mediaBlock(LAYOUT_CSS, '  @media (width < 768px) and (pointer: coarse) {', 'Mbwy4a_frame')
   assert.ok(phone !== null, 'the phone-width block must carry the question card rules')
   const frameBody = /\[data-mobile-nav="frame"\] \[class\*="Mbwy4a_frame"\] \{([^}]*)\}/.exec(phone)?.[1] ?? ''
   assert.match(frameBody, /padding-left:\s*var\(--dsh-composer-side-clearance, 16px\)/)
@@ -401,7 +399,7 @@ test('the question column owns the whole card width, the action row floats above
   // 同排项，三颗 24px 图标 + gap 合计 ≈96px 从每一行正文里永久扣掉；改成动作行
   // 绝对定位、headingBlock 吃满整行后，正文列不再被图标列挤窄。二批把 gap 从 6
   // 放到 20（44px 热区要求中心距 ≥44），整排变 112px —— 仍然只占卡头第一行。
-  const phone = mediaBlock(LAYOUT_CSS, '@media (max-width: 767px) and (pointer: coarse) {', 'Mbwy4a_frame')
+  const phone = mediaBlock(LAYOUT_CSS, '  @media (width < 768px) and (pointer: coarse) {', 'Mbwy4a_frame')
   assert.ok(phone !== null, 'the phone-width block must carry the question card rules')
 
   const actions = findRuleBlocks(phone).find(
@@ -532,7 +530,7 @@ test('the injected control is hidden outside the mobile branch', () => {
   // pitfalls §断点与设备: every data-mobile-nav control must be in the desktop
   // hide block, as the last line of defence for a dispose race.
   assert.ok(MISC_CSS.includes('[data-mobile-nav="question-expand"]'))
-  const hide = /@media \(min-width: 1024px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(MISC_CSS)
+  const hide = /@media \(width >= 768px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(MISC_CSS)
   assert.ok(hide !== null)
   assert.match(hide[1] ?? '', /\[data-mobile-nav="question-expand"\]/)
 })
@@ -575,8 +573,6 @@ test('the fullscreen effect adds no scroll listener and no per-frame work', () =
   // 本效果也不许自己挂滚动监听（量只在视口事件/聚焦/点击这几个 episode 上跑）。
   assert.ok(!/addEventListener\('scroll'/.test(EFFECT), 'the effect must not listen to scroll')
   assert.ok(!/visualViewport\?\.addEventListener\('scroll'/.test(EFFECT))
-  // 唯一允许在滚动路径上的插件代码是 model-menu-anchor 的 document 捕获监听，
-  // 且它在菜单关着时零查询（见该文件头「成本」两轮优化）。
   assert.ok(!/addEventListener\('touchmove'/.test(EFFECT))
 })
 

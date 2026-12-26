@@ -11,15 +11,6 @@
       "note": "面板 safe-area padding 落点。0.2.x 形态：position:absolute + z-index:auto + 无自绘底色（0.1.5 是 fixed + z-index:10 + bg-base）；壁纸补色与层叠带由 wallpaper-panel-fill / fullscreen-panel-sheet 补丁块承接（tests/fullscreen-panel-sheet.test.ts、tests/wallpaper-surface-fill.test.ts 守），开态判定只认 data-sidebar-right-open"
     },
     {
-      "id": "dshmarket-installed-row",
-      "kind": "hash",
-      "needle": "eGUBIq_",
-      "owner": "dshmarket",
-      "lazy": true,
-      "state": "打开设置→插件市场后复扫",
-      "note": "outer-row :not 排除 irowActions/irowTrailing + 标题行 wrap + Tasks 弹卡"
-    },
-    {
       "id": "subagent-hover-gen",
       "kind": "hash",
       "needle": "l8Yn8G_",
@@ -85,15 +76,6 @@
       "note": "goal 气泡反断言元素"
     },
     {
-      "id": "thirdparty-search-13px",
-      "kind": "hash",
-      "needle": "-NprXq_",
-      "owner": "third-party",
-      "lazy": true,
-      "state": "打开对应搜索 UI 后复扫",
-      "note": "iOS 16px 下限覆盖对象"
-    },
-    {
       "id": "hero-composer-stack",
       "kind": "hash",
       "needle": "wSkVaW_",
@@ -118,46 +100,6 @@
       "lazy": true,
       "state": "打开设置→Plugins 后复扫",
       "note": "官方 Plugins 配置卡头。原 YyYd_a_（owner 记为 dsh-web-frontend），0.1.6-alpha.2 删除 PluginCard.tsx 后该族全灭，2026-12-03 全树复扫 0 命中；同代新卡头族 pbvGtq_ 落在 dsh-client-ui-settings-plugins（实测 12 命中：heading/cards/panel/section/tab…），另两个候选族 UYsYFG_/uedTFq_ 已 0 命中，故 needle 与 owner 一并改认领。卡头具体是 pbvGtq_heading 还是 pbvGtq_cards 属 DOM 判断，本轮无浏览器未核实"
-    },
-    {
-      "id": "group-card-1",
-      "kind": "hash",
-      "needle": "Kwoi6G_",
-      "owner": "dsh-web-ui-all",
-      "lazy": false,
-      "note": "该哈希现只在 dsh-web-all 的**样式表选择器**里（HIT 来自 cssText，不代表有元素渲染：2026-09-18 实测该页零卡头）；0.1.5-rc.2 + dsh-web-all 0.3.20 实测 Web Plugins 页零 [class*=_header] 渲染（全 modal 62 节点，只有工具栏）——该页形态已不存在，卡头复活时复扫并认领新哈希"
-    },
-    {
-      "id": "group-card-2",
-      "kind": "hash",
-      "needle": "bpnj3G_",
-      "owner": "dsh-web-ui-all",
-      "lazy": true,
-      "state": "0.1.5-rc.2 + dsh-web-all 0.3.20 实测 Web Plugins 页零 [class*=_header] 渲染（全 modal 62 节点，只有工具栏）——该页形态已不存在，卡头复活时复扫并认领新哈希"
-    },
-    {
-      "id": "group-card-3",
-      "kind": "hash",
-      "needle": "Jh0q7G_",
-      "owner": "dsh-web-ui-all",
-      "lazy": false,
-      "note": "同 group-card-1：HIT 来自样式表选择器而非渲染"
-    },
-    {
-      "id": "group-card-4",
-      "kind": "hash",
-      "needle": "jmhvDG_",
-      "owner": "dsh-web-ui-all",
-      "lazy": true,
-      "state": "0.1.5-rc.2 + dsh-web-all 0.3.20 实测 Web Plugins 页零 [class*=_header] 渲染（全 modal 62 节点，只有工具栏）——该页形态已不存在，卡头复活时复扫并认领新哈希"
-    },
-    {
-      "id": "group-card-5",
-      "kind": "hash",
-      "needle": "rUBhvW_",
-      "owner": "dsh-web-ui-all",
-      "lazy": false,
-      "note": "同 group-card-1：HIT 来自样式表选择器而非渲染"
     },
     {
       "id": "workspace-session-row",

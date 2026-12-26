@@ -22,7 +22,7 @@
  * names (`dsh-web-mobile-*`; the fork's originals referenced the pre-rename
  * `dsh-mobile-nav-*` names, which silently no-op).
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * Install the mobile session-delete menu machinery. Touch-gated: the whole
  * effect arms under TOUCH_QUERY — (pointer: coarse) at EVERY width — so a

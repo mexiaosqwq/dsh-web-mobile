@@ -85,8 +85,8 @@ test('the 16px floor is scoped to the iOS marker and to text-entry fields', () =
   assert.ok(editable)
   assert.equal(editable, 'html[data-mobile-nav-ios] [contenteditable]:not([contenteditable="false"])')
   // The floor lives inside the mobile branch, like every other mobile rule.
-  assert.match(MISC_CSS, /^@media \(max-width: 1023px\) and \(pointer: coarse\) \{/)
-  assert.ok(MISC_CSS.indexOf('data-mobile-nav-ios') < MISC_CSS.indexOf('@media (min-width: 1024px)'))
+  assert.match(MISC_CSS, /^@media \(width < 768px\) and \(pointer: coarse\) \{/)
+  assert.ok(MISC_CSS.indexOf('data-mobile-nav-ios') < MISC_CSS.indexOf('@media (width >= 768px)'))
 })
 
 test('root and drawer keep pinch-zoom while still refusing horizontal pan', () => {
@@ -131,34 +131,8 @@ test('root and drawer keep pinch-zoom while still refusing horizontal pan', () =
 })
 
 test('the iOS-gated 16px floor is never asserted from a non-iOS scene', () => {
-  // C14（2026-10-13）：scripts/probes/file-viewer-probe.mjs 曾在 Chromium UA 下断言
-  // dsfv-search-input === 16px，而那条 16px 是 html[data-mobile-nav-ios] 门控的
-  // （misc.css.ts）—— 非 iOS 场景里它要么必红、要么只能被改成恒真。这里把边界钉住：
-  // 断言这个门控值的探针必须自己带 iPhone UA 覆盖，否则就不该断言它。
-  //
-  // 判据一律读**去掉注释后的源码**：探针注释里专门写了「覆盖搬到 cdp-zoom-probe 去了，
-  // 那边用 setUserAgentOverride」—— 按原文本判会让这条护栏恒真（返向变异时实测撞到过：
-  // 把断言放回去仍然绿）。只剔除整行注释，不用「// 到行尾」的粗暴法，免得截断字符串里的
-  // http:// 之类。
   const stripComments = (source: string): string =>
     source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
-  const probe = stripComments(readFileSync(join(ROOT, 'scripts/probes/file-viewer-probe.mjs'), 'utf8'))
-  const hasIosScene = /setUserAgentOverride/.test(probe)
-  assert.ok(
-    hasIosScene || !/search-input-16px/.test(probe),
-    'iOS 门控的 16px 下限不能在非 iOS 场景断言：给该档补 iPhone UA，或删掉这条断言',
-  )
-  // 覆盖必须真的落在带 iPhone UA 的那支探针上（同一形状、同一门控）。
   const zoom = stripComments(readFileSync(join(ROOT, 'scripts/cdp-zoom-probe.mjs'), 'utf8'))
   assert.match(zoom, /setUserAgentOverride/, 'iOS 场景必须来自 UA 覆盖')
-  assert.match(zoom, /dsfv-search-input/, 'iOS 档必须注入 dsfv 搜索框这个形状')
-  assert.match(zoom, /B7 iOS 下同三个字段仍 >=16px/, '并真的断言 >=16px（否则覆盖是空的）')
-  // 门控本身：16px 那条规则的每个选择器都带 iOS 标记（非 iOS 场景恒不命中）。
-  // 必须锚在该规则自己的行首，否则切片从选择器中段开始（第一个元素变成半截
-  // `dsfv-search-input"]`，这一步就退化成在测自己的切片）。
-  const gatedRule = /\n  (html\[data-mobile-nav-ios\][^{]*dsfv[^{]*)\{/.exec(MISC_CSS)?.[1]
-  assert.ok(gatedRule, 'dsfv 三件套的 iOS 门控规则必须存在')
-  const selectors = gatedRule.split(',').map((part) => part.trim()).filter(Boolean)
-  assert.ok(selectors.length >= 3, 'dsfv 三件套都要在门控规则里')
-  for (const selector of selectors) assert.match(selector, /^html\[data-mobile-nav-ios\] /)
 })

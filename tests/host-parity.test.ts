@@ -7,8 +7,8 @@ const source = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8')
 
 // The entry is read as text rather than imported: tsc with moduleResolution
 // "bundler" leaves the host half's relative specifiers as the `.js` spelling
-// tsc will emit (`./compress.js`), and Node's ESM resolver does not map that
-// back to `src/compress.ts` — so `import('../src/index.ts')` dies on
+// tsc will emit (`./delete-session.js`), and Node's ESM resolver does not map that
+// back to `src/delete-session.ts` — so `import('../src/index.ts')` dies on
 // ERR_MODULE_NOT_FOUND before any export is visible. The built entry, which
 // does resolve, is checked by the lib probe in the task runbook instead.
 test('the host entry declares the documented plugin name', () => {

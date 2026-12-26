@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { computeJumpDisabled, findStepIndex, JUMP_ICONS, type JumpDirection, landingScrollTop } from '../core/chat-jump.ts'
 import { NS } from '../i18n/locales.ts'
 import { installMobileEffect } from '../platform/breakpoints.ts'

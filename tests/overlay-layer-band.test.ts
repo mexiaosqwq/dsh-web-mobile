@@ -25,15 +25,14 @@ const { start: bandStart, end: bandEnd, text: band } = sliceBand(
 test('overlayLayer band raise lives in the mobile popover band section', () => {
   assert.notEqual(bandStart, -1, 'popover band marker not found in base.css.ts')
   assert.ok(bandEnd > bandStart, 'popover band end marker not found')
-  assert.match(band, /@media \(max-width: 1023px\) and \(pointer: coarse\)/)
+  assert.match(band, /@media \(width < 768px\) and \(pointer: coarse\)/)
 })
 
 test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
   const selectorAt = band.indexOf('[data-shell-overlay]')
   assert.ok(selectorAt !== -1, 'overlayLayer rule missing from the popover band')
   // The gate must belong to THIS rule, not a sibling's: nothing may close a
-  // block between the nearest gate and the selector. `lastIndexOf` is scoped to
-  // this selector because the same gate also precedes the usage-stats rule.
+  // block between the nearest gate and the selector.
   const gate = 'body[data-mobile-nav-drawer-open]'
   const gateAt = band.lastIndexOf(gate, selectorAt)
   assert.ok(gateAt !== -1, 'overlayLayer raise must be drawer-open-gated')
@@ -79,7 +78,7 @@ test('0.3.0 body-portaled settings overlay is raised above the open drawer', () 
 // only for it: the presentation attribute alone survives a closed panel.
 //
 // 2026-11-29: the gate moved from `body:has([open][fullscreen])` to the frame
-// marker effects/right-drawer-marker.ts syncs (data-mobile-nav-right-open). Same
+// marker effects/drawer-markers.ts syncs (data-mobile-nav-right-open). Same
 // signal, but the CSS match is constant-time: on a ~11.8k-node conversation the
 // whole-tree `:has` walk dominated the marker flip (~200-350ms), and the marker
 // keeps the visible-panel predicate (`:not([hidden], [hidden] *)`) the old

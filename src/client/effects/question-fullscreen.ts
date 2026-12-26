@@ -40,7 +40,7 @@
 // 换代、header-metrics 还没跑）⇒ 纯核返回 band 0 ⇒ 不武装标记，卡片保持宿主自己的
 // `min(60vh, 520px)`。测量值只在变化时写回 DOM：`style` / `class` 都在全树 reconciler
 // 的 attributeFilter 里，无条件写就是自激（同 header-metrics 的 publish）。
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import {
   answerFieldScrollTop,
   hostCardHeightPx,
@@ -53,6 +53,7 @@ import { installMobileEffect } from '../platform/breakpoints.ts'
 import { getFrame } from '../platform/frame.ts'
 import { VISIBLE_BAND_EVENT } from '../platform/visible-band.ts'
 import { addReconcilerTask } from './reconciler-adapter.ts'
+import { subscribeViewport } from '../platform/viewport-bus.ts'
 
 /** Frame marker: the card owns the whole answer band. */
 const FULL_MARKER = 'data-mobile-nav-question-full'
@@ -363,9 +364,7 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
     // signal; `scroll` is deliberately absent — panning the visual viewport
     // does not change the card body's own scroll geometry, and listening to it
     // would fight a drag inside the card.
-    window.addEventListener('resize', schedule)
-    window.addEventListener('orientationchange', schedule)
-    window.visualViewport?.addEventListener('resize', schedule)
+    const stopViewport = subscribeViewport(schedule, { orientation: true })
     // 可见带变量是在键盘停稳后才发布的（viewport-meta），晚于最后一次 resize：
     // 发布那一刻再量一次，否则 reserve 停在发布前的旧几何上。
     document.addEventListener(VISIBLE_BAND_EVENT, schedule)
@@ -374,9 +373,7 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
     schedule()
 
     return () => {
-      window.removeEventListener('resize', schedule)
-      window.removeEventListener('orientationchange', schedule)
-      window.visualViewport?.removeEventListener('resize', schedule)
+      stopViewport()
       document.removeEventListener(VISIBLE_BAND_EVENT, schedule)
       document.removeEventListener('focusin', schedule, true)
       document.removeEventListener('focusout', schedule, true)

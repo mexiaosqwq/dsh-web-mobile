@@ -428,16 +428,14 @@ test('DOM 侧形态：写前比较 + 可见带优先 visualViewport + follow 期
   assert.match(band, /top: 0, bottom: window\.innerHeight, left: 0, right: window\.innerWidth/)
 
   // ⑤ 排程去重：follow 链在跑期间，四类视口事件一律吸收；链一结束立刻恢复。
-  const onViewport = SRC.slice(SRC.indexOf('const onViewport = (): void => {'), SRC.indexOf("window.addEventListener('resize'"))
+  const onViewport = SRC.slice(SRC.indexOf('const onViewport = (): void => {'), SRC.indexOf('teardown.push(subscribeViewport('))
   assert.match(onViewport, /if \(following\) return/)
   assert.match(onViewport, /place\(\)/)
-  // 四类监听仍在（键盘跟随的入口没被删）。
-  for (const wiring of [
-    "window.addEventListener('resize', onViewport)",
-    "window.addEventListener('orientationchange', onViewport)",
-    "window.visualViewport?.addEventListener('resize', onViewport)",
-    "window.visualViewport?.addEventListener('scroll', onViewport)",
-  ]) assert.ok(SRC.includes(wiring), `缺少视口监听 ${wiring}`)
+  // 四类监听仍在（通过共享 viewport-bus 订阅，键盘跟随的入口没被删）。
+  assert.ok(
+    SRC.includes('teardown.push(subscribeViewport(onViewport, { orientation: true, scroll: true }))'),
+    '缺少共享视口总线订阅（含 orientation 与 scroll）',
+  )
   // follow 链：每帧仍 place（跟随本体），跑完 12 帧才把标志复位并显形。
   const follow = SRC.slice(SRC.indexOf('requestAnimationFrame(function follow()'))
   assert.match(follow, /^[\s\S]*?place\(\)/)

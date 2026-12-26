@@ -149,7 +149,7 @@ test('native tail parking is keyed on availability, not transient visibility', (
 
 test('desktop CSS hides the cluster before the mobile effect disposes it', () => {
   const css = read('src/client/styles/misc.css.ts')
-  const desktop = /@media \(min-width: 1024px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(css)
+  const desktop = /@media \(width >= 768px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(css)
   assert.match(desktop?.[1] ?? '', /\[data-mobile-nav="chat-jump"\][\s\S]*?display: none !important/)
 })
 
@@ -159,6 +159,6 @@ test('the control is hidden until the reader scrolls', () => {
   assert.ok(rule.length > 0, 'base.css.ts must carry the chat-jump block')
   assert.match(rule, /pointer-events: none/, 'a hidden cluster must not eat taps')
   assert.match(rule, /\[data-mobile-nav-shown="1"\]/, 'the shown state is a DOM marker')
-  const css = read('src/client/core/css-rules.ts')
+  const css = read('tests/lib/css-rules.ts')
   assert.ok(!css.includes('chat-jump'), 'styles belong in styles/, not core')
 })

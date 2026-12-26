@@ -99,3 +99,7 @@ test('a press inside the composer card does not drop the caret (send must fire o
   assert.match(SRC, /const COMPOSER_CARD_SELECTOR = '\[data-composer-card\]'/)
   assert.match(SRC, /if \(target\.closest\(COMPOSER_CARD_SELECTOR\) !== null\) return/)
 })
+
+test('focusin fallback checks typeof target.blur === "function" before invoking blur', () => {
+  assert.match(SRC, /typeof \(target as HTMLElement\)\.blur === 'function'/)
+})

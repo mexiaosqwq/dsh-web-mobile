@@ -1,4 +1,4 @@
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import { NS } from '../i18n/locales.ts';
 /** Full props for the composer file entry. */
 export interface ComposerFileButtonProps extends PropsRuntime<'conversation.input.left'>, PropsLocale<typeof NS> {
@@ -29,7 +29,7 @@ export interface ComposerFileButtonProps extends PropsRuntime<'conversation.inpu
  * `locked` / `addFiles === undefined` arms are package-private, so a missing
  * session seat also disables the control. Hidden on mouse-driven windows at
  * every width (the shared desktop hide block in misc.css.ts); wide touch
- * (tablet ≥1024 + coarse pointer) puts it back in that file's tablet block (#259).
+ * (tablet ≥768 + coarse pointer) puts it back in that file's tablet block (#259).
  */
 export declare function ComposerFileButton({ useInput, useSession, t }: ComposerFileButtonProps): import("react").JSX.Element;
 //# sourceMappingURL=ComposerFileButton.d.ts.map

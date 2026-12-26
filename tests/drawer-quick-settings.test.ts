@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { createDrawerQuickSettingsTask } from '../src/client/effects/drawer-quick-settings.ts'
 import { BASE_CSS } from '../src/client/styles/base.css.ts'
 import { MISC_CSS } from '../src/client/styles/misc.css.ts'
@@ -20,7 +20,7 @@ import { en, zh } from '../src/client/i18n/locales.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = readFileSync(join(ROOT, 'src/client/effects/drawer-quick-settings.ts'), 'utf8')
-const ADAPTER = readFileSync(join(ROOT, 'src/client/effects/reconciler-adapter.ts'), 'utf8')
+const INDEX = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 
 /** Source with comments blanked: this file's JSDoc names `scopes: ['*']` in
  * prose, so a regex run on SOURCE stayed green after the real declaration was
@@ -58,7 +58,7 @@ test('the gear is a scoped reconciler task on the drawer account row', () => {
   // The row lookup stays inside the drawer's sidebar column (no bare triggerRow).
   assert.match(CODE, /\[class\*="sidebarCol"\] \[class\*="triggerRow"\]/)
   assert.match(CODE, /button\[aria-haspopup="menu"\]/)
-  assert.match(ADAPTER, /createDrawerQuickSettingsTask\(ctx\)/)
+  assert.match(INDEX, /createDrawerQuickSettingsTask\(ctx\)/)
 })
 
 test('the click chain opens the account menu and takes its first item', () => {

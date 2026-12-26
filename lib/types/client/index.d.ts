@@ -1,9 +1,38 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
+import type { ObservableSnapshot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store';
+import type { SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { MobileNavKey } from './i18n/locales.ts';
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/cordis' {
+    interface Context {
+        slots: SlotCore & {
+            inject<K extends keyof SlotMap & string>(key: K, register: () => () => void): () => void;
+        };
+        sessions: {
+            list: ObservableSnapshot<{
+                byId: Record<string, unknown>;
+            }>;
+            binding(id: string): {
+                session: {
+                    getSnapshot(): {
+                        hasMore?: boolean;
+                        loadingOlder?: boolean;
+                    };
+                    loadOlder(): Promise<void>;
+                };
+            } | undefined;
+        };
+    }
+}
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         /** Directory-drawer controls copy. */
         'dshWebMobileNav': MobileNavKey;
+    }
+    interface SessionStandardProps {
+        sessionId: string;
+        useSession: SnapshotSelectorHook<{
+            readonly subagent: unknown;
+        }>;
     }
 }
 /**

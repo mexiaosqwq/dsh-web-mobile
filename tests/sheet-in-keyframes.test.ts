@@ -33,6 +33,6 @@ test('sheet-in keeps its motion arms', () => {
   assert.match(keyframes, /transform: none/, 'to arm lost its resting transform')
 })
 
-test('the family consumer keeps the .22s duration it was tuned at', () => {
-  assert.match(LAYOUT, /animation: dsh-web-mobile-sheet-in \.22s /, 'sheet-in duration moved without a matching decision')
+test('the dead min-width:768 sheet-in consumer is absent from phone-only layout', () => {
+  assert.doesNotMatch(LAYOUT, /animation:\s*dsh-web-mobile-sheet-in/, 'phone-only layout (<768px) uses fullscreen settings without sheet-in animation')
 })

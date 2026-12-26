@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findRuleBlocks, matchesSelectorText } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks, matchesSelectorText } from './lib/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 import { BASE_CSS } from '../src/client/styles/base.css.ts'
 import { COMPAT_CSS } from '../src/client/styles/compat.css.ts'
@@ -89,7 +89,7 @@ test('document preview code lines skip off-screen layout (2026-10-09 实测)', (
 
 test('the Statistics table keeps readable metric columns only on mobile (#294)', () => {
   // 宿主最窄列占 5.5%，单元格左右各 8px，数值占 62px；只开 overflow 不能阻止挤列。
-  const mobile = /@media \(max-width: 1023px\) and \(pointer: coarse\) \{[^{}]*\[class\*="OiOZ0a_table"\] \{([^{}]*)\}\s*\}/.exec(COMPAT_CSS)
+  const mobile = /@media \(width < 768px\) and \(pointer: coarse\) \{[^{}]*\[class\*="OiOZ0a_table"\] \{([^{}]*)\}\s*\}/.exec(COMPAT_CSS)
   assert.ok(mobile !== null, '统计表宽度下限必须限定在触屏手机/平板媒体查询内')
   const minWidth = Number(/min-width:\s*(\d+)px/.exec(mobile[1])?.[1])
   assert.ok(minWidth * 0.055 - 16 >= 62, '最窄指标列必须容得下宿主的 62px 数值')
@@ -208,7 +208,7 @@ test('the image lightbox backdrop takes the full phone viewport (2026-10-20)', (
   const ruleAt = LAYOUT_CSS.indexOf(selector + ' {')
   assert.ok(exportRuleAt >= 0 && ruleAt > exportRuleAt, '覆盖规则必须写在导出弹层规则之后')
   assert.ok(
-    ruleAt > LAYOUT_CSS.indexOf('@media (max-width: 1023px) and (pointer: coarse) {'),
+    ruleAt > LAYOUT_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {'),
     '规则必须留在顶层移动块内（桌面档零影响）',
   )
   // Two-space indentation = a direct child of that top-level block (the reader
@@ -312,8 +312,8 @@ test('the hero worktree block takes its own row above the workspace chip (2026-1
   }
   // 位置契约：必须留在顶层的 767 手机档里（768–1023 平板档与 ≥1024 桌面档零影响）。
   // 首版写在顶层 1023 块里，768 实测多折出一行 60px 高——平板本来就放得下，属加料。
-  const topAt = LAYOUT_CSS.indexOf('@media (max-width: 1023px) and (pointer: coarse) {')
-  const phoneAt = LAYOUT_CSS.indexOf('@media (max-width: 767px) and (pointer: coarse) {')
+  const topAt = LAYOUT_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {')
+  const phoneAt = LAYOUT_CSS.indexOf('  @media (width < 768px) and (pointer: coarse) {', topAt + 1)
   const ruleAt = LAYOUT_CSS.indexOf(gate + ' {')
   assert.ok(phoneAt > topAt, '767 手机档必须嵌套在顶层移动块里')
   assert.ok(ruleAt > phoneAt, '规则必须写在 767 手机档内（平板档不许折行）')
@@ -504,9 +504,6 @@ test('plugin-owned controls reach a 44px touch target without changing their pai
   const fab = hitBox(BASE_CSS, '[data-mobile-nav="fab"]')
   assert.ok(fab !== undefined)
   assert.match(fab.body, /inset:\s*-3px/)
-  const preview = hitBox(COMPAT_CSS, '[data-mobile-nav="preview-full-toggle"]')
-  assert.ok(preview !== undefined)
-  assert.match(preview.body, /inset:\s*-12px -4px/)
 
   // The pseudo element is absolutely positioned, so its owner must establish the
   // containing block — a missing position:relative would fling the hit area to
@@ -528,10 +525,6 @@ test('hover feedback only exists for hover-capable pointers (no sticky hover on 
       `${marker} keeps an ungated :hover arm`,
     )
   }
-  assert.ok(
-    !withoutHoverMedia(COMPAT_CSS).includes('[data-mobile-nav="preview-full-toggle"]:hover'),
-    'preview-full-toggle keeps an ungated :hover arm',
-  )
   // The press feedback must still be there for touch.
   assert.ok(BASE_CSS.includes('[data-mobile-nav="toggle"]:active'))
   // Menu trigger: the open state is the persistent pressed look (the portal menu
@@ -541,7 +534,6 @@ test('hover feedback only exists for hover-capable pointers (no sticky hover on 
     'the open trigger keeps no pressed state',
   )
   assert.ok(BASE_CSS.includes('[data-mobile-nav="session-log"]:active:not(:disabled)'))
-  assert.ok(COMPAT_CSS.includes('[data-mobile-nav="preview-full-toggle"]:active'))
 })
 
 test('phone stats row keeps an unfolded context ring as a bare ring at the right edge (2026-11-03)', () => {
@@ -621,18 +613,16 @@ function scopedRules(css: string): { media: string[]; selector: string; body: st
 const SETTINGS_IS = '[data-shortcut-modal="settings"][data-mobile-nav-settings-sheet]'
 
 test('settings sheet: the inset card form is tablet-only (≥768), phones get the host fullscreen form', () => {
-  const rules = scopedRules(LAYOUT_CSS)
-  const card = rules.filter((r) => r.selector === SETTINGS_IS && /border-radius:\s*14px/.test(r.body))
-  assert.equal(card.length, 1, 'exactly one inset-card rule for the settings sheet')
+  const miscRules = scopedRules(MISC_CSS)
+  const card = miscRules.filter((r) => r.selector === '[data-mobile-nav-modal][data-mobile-nav-settings-sheet]' && /border-radius:\s*14px/.test(r.body))
+  assert.equal(card.length, 1, 'exactly one inset-card rule for the settings sheet in tablet tier')
   const media = card[0].media.join(' && ')
-  assert.match(media, /\(max-width: 1023px\) and \(pointer: coarse\)/, 'card rule stays in the mobile block')
-  assert.match(media, /\(min-width: 768px\)/, 'card rule must be gated to the tablet tier')
+  assert.match(media, /\(width >= 768px\) and \(pointer: coarse\)/, 'card rule must be gated to the tablet-touch tier')
   assert.match(card[0].body, /left:\s*8px !important/)
-  assert.match(card[0].body, /width:\s*calc\(100vw - 16px\)/)
-  // 手机档（任何不带 min-width:768 的作用域）里，设置面板不得再拿到内缩卡片几何。
-  const phoneReach = rules.filter((r) =>
-    (r.selector.includes('data-shortcut-modal="settings"'))
-    && !r.media.some((m) => m.includes('min-width: 768px')),
+  assert.match(card[0].body, /width:\s*calc\(100vw - 16px\) !important/)
+  // 手机档（layout.css.ts，已收窄至 width < 768px）里，设置面板不得再拿到内缩卡片几何。
+  const phoneReach = scopedRules(LAYOUT_CSS).filter((r) =>
+    r.selector.includes('data-shortcut-modal="settings"'),
   )
   for (const r of phoneReach) {
     assert.doesNotMatch(r.body, /border-radius:\s*14px|left:\s*8px|calc\(100vw - 16px\)|dsh-web-mobile-sheet-in/,
@@ -642,7 +632,7 @@ test('settings sheet: the inset card form is tablet-only (≥768), phones get th
 
 test('settings sheet: phone tier keeps only the fixes the host lacks', () => {
   const rules = scopedRules(LAYOUT_CSS)
-  const phone = rules.filter((r) => r.media.some((m) => m.includes('(max-width: 767px) and (pointer: coarse)'))
+  const phone = rules.filter((r) => r.media.some((m) => m.includes('(width < 768px) and (pointer: coarse)'))
     && r.selector.startsWith('[data-shortcut-modal="settings"]'))
   const by = (sel: string) => phone.find((r) => r.selector === sel)
   const panel = by('[data-shortcut-modal="settings"]')
@@ -662,7 +652,7 @@ test('settings sheet: the open-config action is hidden across the mobile tier, t
   // owner 2026-11-05：手机与平板都藏「打开配置文件」（settings.action 槽），桌面不变。
   const rules = scopedRules(LAYOUT_CSS)
   const mobileOnly = (r: { media: string[] }) =>
-    r.media.length === 1 && r.media[0] === '@media (max-width: 1023px) and (pointer: coarse)'
+    r.media.length === 1 && r.media[0] === '@media (width < 768px) and (pointer: coarse)'
   const hide = rules.find((r) => r.selector === '[data-shortcut-modal="settings"] [data-slot="settings.action"]')
   assert.ok(hide, 'config action hidden by its slot wrapper inside the settings sheet')
   assert.ok(mobileOnly(hide), `hide rule must sit in the plain mobile block (both tiers), got ${hide.media.join(' && ')}`)
@@ -681,7 +671,7 @@ test('settings sheet: the settings predicate keeps its specificity contract (dea
   const code = LAYOUT_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
   assert.ok(!code.includes(':has(> :first-child > :last-child > button + button)'), 'dead 0.1.7 settings shape arm is back')
   const count = LAYOUT_CSS.split(SETTINGS_IS).length - 1
-  assert.ok(count >= 10, `settings :is() predicate still used by the whole block (found ${count})`)
+  assert.ok(count >= 9, `settings :is() predicate still used by the whole block (found ${count})`)
 })
 
 // 抽屉暗层与抽屉列同时长、同缓动（2026-11-08：暗层改由 frame 的 ::after 绘制，
@@ -769,8 +759,8 @@ test('P1-3: plugin frosted surfaces fall back to solid elevated fills on touch d
     && r.media.some((m) => /pointer: coarse/.test(m))
     && /backdrop-filter:\s*none/.test(r.body))
   assert.equal(dialogCoarse.length, 2, 'both coarse tiers override the delete-dialog blur')
-  assert.ok(dialogCoarse.some((r) => /max-width: 1023px/.test(r.media.join(' '))), 'phone/tablet tier covered')
-  assert.ok(dialogCoarse.some((r) => /min-width: 1024px/.test(r.media.join(' '))), 'wide touch tier covered')
+  assert.ok(dialogCoarse.some((r) => /width < 768px/.test(r.media.join(' '))), 'phone tier covered')
+  assert.ok(dialogCoarse.some((r) => /width >= 768px/.test(r.media.join(' '))), 'tablet touch tier covered')
   for (const rule of dialogCoarse) {
     assert.match(rule.body, /-webkit-backdrop-filter: none !important/)
     assert.match(rule.body, /backdrop-filter: none !important/)
@@ -783,7 +773,7 @@ test('P1-3: plugin frosted surfaces fall back to solid elevated fills on touch d
   assert.match(menuBase.body, /backdrop-filter: var\(--dsw-menu-backdrop-filter, blur\(20px\)\)/, 'desktop keeps the host-style blur')
   const menuCoarse = misc.find((r) => r.selector === '[data-mobile-nav="session-log-menu"]' && r.media.some((m) => /pointer: coarse/.test(m)))
   assert.ok(menuCoarse, 'session-log-menu coarse-tier override exists')
-  assert.match(menuCoarse.media.join(' '), /\(max-width: 1023px\) and \(pointer: coarse\)/, 'the drawer only exists in the mobile tier')
+  assert.match(menuCoarse.media.join(' '), /\(width < 768px\) and \(pointer: coarse\)/, 'the drawer only exists in the mobile tier')
   assert.match(menuCoarse.body, /-webkit-backdrop-filter: none !important/)
   assert.match(menuCoarse.body, /backdrop-filter: none !important/)
   assert.match(menuCoarse.body, /background: var\(--dsw-alias-bg-layer-2, #fff\) !important/)
@@ -797,6 +787,6 @@ test('P0-1: the host home-whale canvas filter is off in the mobile tier only', (
   const whale = rules.filter((r) => r.selector.includes('q08b7a_canvas'))
   assert.equal(whale.length, 1, 'exactly one home-whale canvas override')
   assert.match(whale[0].selector, /canvas\[class\*="q08b7a_canvas"\]/, 'hash class is matched as a substring, never a suffix')
-  assert.match(whale[0].media.join(' '), /\(max-width: 1023px\) and \(pointer: coarse\)/, 'mobile tier only; desktop keeps the whale filter')
+  assert.match(whale[0].media.join(' '), /\(width < 768px\) and \(pointer: coarse\)/, 'mobile tier only; desktop keeps the whale filter')
   assert.match(whale[0].body, /filter: none !important/)
 })

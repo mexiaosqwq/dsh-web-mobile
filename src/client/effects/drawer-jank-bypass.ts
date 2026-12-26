@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { markDrawerTransition } from '../platform/drawer-open.ts'
 import { findFrame } from '../platform/frame.ts'
@@ -17,7 +17,7 @@ import { findFrame } from '../platform/frame.ts'
  *      so focus-gesture-guard let useModalLayer's synchronous `focus()` flush
  *      the frame (111.6ms).
  *
- * Trade-off: while armed on MOBILE_QUERY (<1024px & pointer: coarse), the 5
+ * Trade-off: while armed on MOBILE_QUERY (<768px & pointer: coarse), the 5
  * shell columns stay non-inert (touch is still blocked by [data-mobile-nav="hit"],
  * external keyboard Tab / screen reader focus isolation is relaxed).
  * Every mutation and descriptor is restored cleanly on dispose / breakpoint exit.

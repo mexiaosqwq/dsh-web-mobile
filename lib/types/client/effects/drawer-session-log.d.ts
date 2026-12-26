@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type { ReconcilerTask } from '../core/reconciler-core.ts';
 /**
  * The drawer's brand-row download menu (replaces the footer pill; issue #225).

@@ -4,7 +4,7 @@
 // these defect classes survive every existing gate (verify / test:core /
 // docs-consistency): indentation that lies about nesting, declarations that can
 // never apply, and blocks that escaped the mobile media query.
-// Sibling, not duplicate: src/client/core/css-rules.ts reads the same sheets for
+// Sibling, not duplicate: tests/lib/css-rules.ts reads the same sheets for
 // SOURCE-LEVEL cascade questions ("which font-size would reach this element") and
 // deliberately drops at-rule conditions. This script is the structural half —
 // nesting depth, indentation, dead declarations, allowed top-level blocks — which
@@ -20,11 +20,10 @@ const MODULES = ['base', 'layout', 'compat', 'misc']
 // Top-level at-rules that are legitimate in a module. Anything else must sit
 // inside the mobile query, or it applies to desktop too.
 const TOP_LEVEL_ALLOWED = [
-  '@media (max-width: 1023px) and (pointer: coarse)',
-  '@media (min-width: 1024px) and (pointer: coarse)',
-  '@media (min-width: 1024px), (pointer: fine), (pointer: none)',
+  '@media (width < 768px) and (pointer: coarse)',
+  '@media (width >= 768px) and (pointer: coarse)',
+  '@media (width >= 768px), (pointer: fine), (pointer: none)',
   '@media (pointer: fine), (pointer: none)',
-  '@media (min-width: 768px) and (max-width: 1023px) and (pointer: coarse)',
   '@media (prefers-reduced-motion: reduce)',
   // Capability query, not a width query: hover feedback must exist on desktop and
   // must NOT exist on touch (Chromium sticks :hover after a tap). It applies at

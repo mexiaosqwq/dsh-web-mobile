@@ -129,7 +129,7 @@ async function main() {
     const rule = rules.find((r) => r.sel === '[data-sidebar-right-panel="fullscreen"]')
     record(Boolean(rule), '1.rule-injected', JSON.stringify(rules.map((r) => r.sel)))
     record(Boolean(rule) && /padding-top:\s*env\(safe-area-inset-top/.test(rule.css), '1.rule-declaration', rule ? rule.css : 'absent')
-    record(Boolean(rule) && /max-width:\s*1023px/.test(rule.media) && /pointer:\s*coarse/.test(rule.media), '1.rule-in-mobile-branch', rule ? rule.media : 'absent')
+    record(Boolean(rule) && /width < 768px/.test(rule.media) && /pointer:\s*coarse/.test(rule.media), '1.rule-in-mobile-branch', rule ? rule.media : 'absent')
 
     // ---- 2. the host contract the fix rides on ----
     await evaluate(`(() => { const el = document.querySelector('[data-sidebar-right-expand]'); el.click(); return true })()`)
@@ -195,12 +195,11 @@ async function main() {
     record(body.bottom <= body.h && body.top >= INSET, '4.pane-body-stays-inside', JSON.stringify(body))
     await evaluate(`(() => { const p = document.querySelector('[data-sidebar-right-panel="fullscreen"]'); p.style.removeProperty('padding-top'); return true })()`)
 
-    // ---- 5. the docked form (tablet widths) is out of the rule's scope ----
+    // ---- 5. the docked form (tablet widths ≥768px) is out of the rule's scope ----
     await send('Emulation.setDeviceMetricsOverride', { width: 820, height: 1180, deviceScaleFactor: 2, mobile: true })
     await send('Page.navigate', { url: URL_ })
-    await waitFor(async () => await evaluate(`document.querySelector('[data-mobile-nav="frame"]') !== null`), 'tablet frame', 30000)
     await waitFor(async () => await evaluate(`document.querySelector('[data-sidebar-right-expand]') !== null`), 'tablet files opener', 15000)
-    record(await evaluate(`matchMedia('(max-width: 1023px) and (pointer: coarse)').matches`), '5.tablet-still-in-mobile-branch', '820px + coarse pointer')
+    record(await evaluate(`matchMedia('(width < 768px) and (pointer: coarse)').matches === false`), '5.tablet-outside-mobile-branch', '820px + coarse pointer')
     await evaluate(`(() => { document.querySelector('[data-sidebar-right-expand]').click(); return true })()`)
     await waitFor(async () => await evaluate(`document.querySelector('[data-sidebar-right-panel]') !== null`), 'tablet panel open', 15000)
     await sleep(1000)
@@ -208,20 +207,16 @@ async function main() {
       const p = document.querySelector('[data-sidebar-right-panel]')
       const frame = document.querySelector('[data-mobile-nav="frame"]')
       const cs = getComputedStyle(p)
-      const b = p.getBoundingClientRect()
-      const fb = frame.getBoundingClientRect()
       return JSON.stringify({
         form: p.getAttribute('data-sidebar-right-panel'), pos: cs.position, padTop: cs.paddingTop,
-        top: Math.round(b.top), frameTop: Math.round(fb.top), framePad: getComputedStyle(frame).paddingTop,
-        insideFrame: frame.contains(p), scopedMatch: p.matches('[data-sidebar-right-panel="fullscreen"]')
+        hasFrame: frame !== null, scopedMatch: p.matches('[data-sidebar-right-panel="fullscreen"]')
       })
     })()`)
     record(docked.form === 'push' && docked.pos === 'absolute', '5.host-form-is-docked',
       `data-sidebar-right-panel=${docked.form} position=${docked.pos}`)
     record(docked.scopedMatch === false, '5.docked-panel-outside-rule-scope', 'rule selector must not match the docked form')
     record(docked.padTop === '0px', '5.docked-panel-not-double-padded', `padding-top=${docked.padTop}`)
-    record(docked.insideFrame === true && docked.top >= docked.frameTop, '5.docked-panel-inside-frame',
-      `containing block = frame padding box (top ${docked.top} >= frame ${docked.frameTop}) -> already below the status bar`)
+    record(docked.hasFrame === false, '5.tablet-keeps-native-shell', `hasFrame=${docked.hasFrame}`)
   } finally {
     chrome.kill()
     await sleep(300)

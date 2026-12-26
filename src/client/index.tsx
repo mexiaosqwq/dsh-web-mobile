@@ -1,35 +1,35 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { ObservableSnapshot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import type { SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MobileNavToggle } from './components/MobileNavToggle.tsx'
 import { ComposerFileButton } from './components/ComposerFileButton.tsx'
 import { openFilesPanel } from './components/open-files-panel.ts'
 import { MOBILE_CSS } from './styles/index.ts'
 
 import { installFrameController, installPhoneChrome } from './effects/phone-chrome.ts'
-import { installReconciler, registerReconcileTasks } from './effects/reconciler-adapter.ts'
-import { installRightDrawerMarker } from './effects/right-drawer-marker.ts'
-import { installDrawerOpenMarker } from './effects/drawer-open-marker.ts'
+import { addReconcilerTask, installReconciler } from './effects/reconciler-adapter.ts'
+import { createStatsLineTask } from './effects/stats-line.ts'
+import { createDrawerLayerTask } from './effects/drawer-layer.ts'
+import { createDrawerSessionLogTask } from './effects/drawer-session-log.ts'
+import { createDrawerQuickSettingsTask } from './effects/drawer-quick-settings.ts'
+import { createGestureToggleTask } from './effects/gesture-toggle.ts'
+import { createHasGateMarkersTask } from './effects/has-gate-markers.ts'
+import { createImageLightboxZoomTask } from './effects/image-lightbox-zoom.ts'
+import { installDrawerOpenMarker, installRightDrawerMarker } from './effects/drawer-markers.ts'
 import { installSelectionChromeYield } from './effects/selection-chrome.ts'
 import { installOverlayInteractions, toggleDrawer } from './effects/drawer-close.ts'
 import { installSidebarSwipe } from './effects/sidebar-swipe.ts'
 import { installDrawerPrewarm } from './effects/drawer-prewarm.ts'
 import { installSessionMenuDelete } from './effects/session-menu.ts'
 import { installComposerKeyboardGuard } from './effects/composer-keyboard-guard.ts'
-import { installComposerKeyboardLift } from './effects/composer-keyboard-lift.ts'
 import { installComposerClearance } from './effects/composer-clearance.ts'
 import { installDocumentScrollLock } from './effects/document-scroll-lock.ts'
 import { installQuestionFullscreen } from './effects/question-fullscreen.ts'
 import { installChatJump } from './effects/chat-jump.ts'
 import { installComposerPlusToggle } from './effects/composer-plus-toggle.ts'
-import { installWorkspaceChipToggle } from './effects/workspace-chip-toggle.ts'
-import { installTeamChipToggle } from './effects/team-chip-toggle.ts'
-import { installModelMenuAnchor } from './effects/model-menu-anchor.ts'
-import { installShortcutModalKeyboardGuard } from './effects/shortcut-modal-keyboard-guard.ts'
-import { installModelMenuKeyboardGuard } from './effects/model-menu-keyboard-guard.ts'
 import { installPluginCardTap } from './effects/plugin-card-tap.ts'
 import { installPluginHeaderIntro } from './effects/plugin-header-intro.ts'
-import { installInstalledListRows } from './effects/installed-list.ts'
 import { installTabletQuickSettings } from './effects/tablet-quick-settings.ts'
-import { installAionuiCompat } from './effects/aionui-compat.ts'
 import { installComposerPasteGuard } from './effects/composer-paste-guard.ts'
 import { installComposerEnterNewline } from './effects/composer-enter-newline.ts'
 import { installFocusGestureGuard } from './effects/focus-gesture-guard.ts'
@@ -42,10 +42,26 @@ import { installDebugBadge } from './debug.ts'
 import { NS, en, zh } from './i18n/locales.ts'
 import type { MobileNavKey } from './i18n/locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    slots: SlotCore & {
+      inject<K extends keyof SlotMap & string>(key: K, register: () => () => void): () => void
+    }
+    sessions: {
+      list: ObservableSnapshot<{ byId: Record<string, unknown> }>
+      binding(id: string): { session: { getSnapshot(): { hasMore?: boolean; loadingOlder?: boolean }; loadOlder(): Promise<void> } } | undefined
+    }
+  }
+}
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Directory-drawer controls copy. */
     'dshWebMobileNav': MobileNavKey
+  }
+  interface SessionStandardProps {
+    sessionId: string
+    useSession: SnapshotSelectorHook<{ readonly subagent: unknown }>
   }
 }
 
@@ -174,10 +190,7 @@ export function apply(ctx: ClientContext): void {
     }
   }, 'dsh-web-mobile: styles')
 
-  // Market「installed」列表行的内联样式：实现与全部注释见 effects/installed-list.ts。
-  installInstalledListRows(ctx)
-
-  // 宽屏触屏（平板 ≥1024）：只补一颗一键设置齿轮，布局仍交给宿主原生。
+  // 宽屏触屏（平板 ≥768）：只补一颗一键设置齿轮，布局仍交给宿主原生。
   installTabletQuickSettings(ctx)
 
 
@@ -190,10 +203,18 @@ export function apply(ctx: ClientContext): void {
   // full-tree reconciler. Installed inside one effect so a plugin reload in
   // the same JS environment tears the whole reconciler down and rebuilds it.
   ctx.effect(() => {
+    const t = ctx.locale.bind(NS)
     const stops = [
       installFrameController(),
       installReconciler(ctx),
-      registerReconcileTasks(ctx, panelExit),
+      addReconcilerTask(createStatsLineTask()),
+      addReconcilerTask(createDrawerLayerTask(t, () => toggleDrawer(ctx), panelExit)),
+      addReconcilerTask(panelExit.task),
+      addReconcilerTask(createDrawerSessionLogTask(ctx)),
+      addReconcilerTask(createDrawerQuickSettingsTask(ctx)),
+      addReconcilerTask(createGestureToggleTask(t)),
+      addReconcilerTask(createHasGateMarkersTask()),
+      addReconcilerTask(createImageLightboxZoomTask()),
       // Last: stop the tasks before releasing the exit instance they drive.
       () => panelExit.dispose(),
     ]
@@ -204,14 +225,14 @@ export function apply(ctx: ClientContext): void {
 
   // Right drawer push: the phone poses used to key on whole-tree relational
   // selectors over the host's right panel. This mirrors the same signal onto a
-  // frame marker (see effects/right-drawer-marker.ts), so CSS matches a local
+  // frame marker (see effects/drawer-markers.ts), so CSS matches a local
   // attribute instead of walking the conversation tree on every flip.
   installRightDrawerMarker(ctx)
 
   // Left drawer open state: mirror the frame's collapsed flag onto a direct
   // body attribute so the four z-band gates match in constant time instead of
   // walking the whole conversation tree via `body:has(...)` on every flip
-  // (see effects/drawer-open-marker.ts).
+  // (see effects/drawer-markers.ts).
   installDrawerOpenMarker(ctx)
 
   // Selection handle drag: while a conversation selection is live the header drops
@@ -249,12 +270,6 @@ export function apply(ctx: ClientContext): void {
   // iOS: tapping the composer's send/stop/+ buttons must not re-raise the
   // dismissed keyboard (upstream keepFocus focuses the editor on mousedown).
   installComposerKeyboardGuard(ctx)
-  // iOS: the host Lexical scroll helper mis-scrolls the window on every
-  // keystroke (issue #149); pin the composer seat above the keyboard.
-  // 2026-10-31: 键盘抬升不武装。帧数据显示它和引擎自己的滚动纠正互相拉扯
-  // （seat 578→283→560，conv 8572↔8587 每帧来回），而引擎单独工作时座位是落在
-  // 可见带内的。实现原样保留在 effects/composer-keyboard-lift.ts，改回一行即可重开。
-  void installComposerKeyboardLift
   // Keyboard-shrunken landscape (issue #245): the sticky composer seat's editing
   // row lands inside the opaque, z-index-30 conversation header, so the input
   // box is covered until the page reloads. Measure the band and let the CSS
@@ -272,27 +287,6 @@ export function apply(ctx: ClientContext): void {
   // the live tail through the host's own control.
   installChatJump(ctx)
   installComposerPlusToggle(ctx)
-  // Hero workspace chip: the host's picker portaled its Menu with
-  // `anchor={null}`, so its own outside-pointerdown close eats the trigger's
-  // tap and the chip's toggle re-opens it. Swallow that one click.
-  installWorkspaceChipToggle(ctx)
-  // Agent Team chip: the host trigger only opens (its onClick focuses the panel
-  // when open, never toggles), so a second tap could not close it. Dispatch the
-  // outside pointerdown its own dismiss hook waits for, then swallow the click.
-  installTeamChipToggle(ctx)
-  // Model/reasoning menu portals to <body>; the CSS centering rule died with the
-  // portal move, so re-anchor it on the trigger here (owner report: opens far left).
-  installModelMenuAnchor(ctx)
-  // Shortcut modal (settings → 通用设置 → 快捷键): the host focuses its search
-  // field on open, which raises the soft keyboard over a page the user came to
-  // EDIT, and the keyboard shrinking the viewport resizes the sheet (owner
-  // report: 「打开的时候还是会闪，而且还会唤起键盘」).
-  installShortcutModalKeyboardGuard(ctx)
-  // Model / reasoning-level menu (owner report 2026-10-07): drilling into the
-  // model pane focuses the host's 「搜索模型…」 field from a passive effect, so the
-  // keyboard covers the list the user just opened. Same method-shadow cure,
-  // armed from the capture-phase tap that precedes the pane switch.
-  installModelMenuKeyboardGuard(ctx)
   installPluginCardTap(ctx)
   // 插件管理页滚动收起时，标题和简介要一起移动（见 plugin-header-intro.ts 的说明）。
   installPluginHeaderIntro(ctx)
@@ -324,8 +318,6 @@ export function apply(ctx: ClientContext): void {
   installAttachmentMention(ctx)
 
   installPhoneChrome(ctx)
-
-  installAionuiCompat(ctx)
 
   // Mobile file sharing: Files-tree row buttons + preview header button
   // (official 0.2.0 slots), share sheet with download fallback.

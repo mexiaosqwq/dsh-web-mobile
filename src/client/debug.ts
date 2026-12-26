@@ -1,10 +1,10 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { DESKTOP_QUERY, MOBILE_QUERY } from './platform/breakpoints.ts'
 /**
  * Debug badge — ?mobile-nav-debug=1
  * Renders a live state overlay (URL, viewport, media queries, shell chrome,
- * aionui columns, genui cards, captured errors) so a phone-side repro can be
- * diagnosed without guessing. No-op unless the query param is present.
+ * captured errors) so a phone-side repro can be diagnosed without guessing.
+ * No-op unless the query param is present.
  */
 
 /**
@@ -70,6 +70,10 @@ export function installDebugBadge(ctx: ClientContext): void {
       'padding:8px 10px', 'border-radius:8px', 'max-width:94vw', 'max-height:70vh',
       'overflow:auto', 'white-space:pre-wrap', 'pointer-events:none',
     ].join(';')
+    const content = document.createElement('span')
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);pointer-events:none;visibility:hidden'
+    badge.append(content, probe)
 
     const read = (): string => {
       const q = (sel: string) => !!document.querySelector(sel)
@@ -90,13 +94,11 @@ export function installDebugBadge(ctx: ClientContext): void {
         const b = el.getBoundingClientRect()
         return `${el.getAttribute('data-sidebar-right-panel')} pad ${getComputedStyle(el).paddingTop} rect ${Math.round(b.top)},${Math.round(b.left)} ${Math.round(b.width)}x${Math.round(b.height)}`
       }
-      /** 浏览器真正给到的 safe-area-inset-top（env() 读不到，只能量一个探针）。 */
+      /** 浏览器真正给到的 safe-area-inset-top（env() 读不到，只能量一个探针）。
+       *  探针常驻在 badge 内部（由 content 承载文本避免覆盖子节点），绝不在 body 上插删节点
+       *  触发下方 body MutationObserver 死循环。 */
       const envInset = (): string => {
-        const probe = document.createElement('div')
-        probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);pointer-events:none;visibility:hidden'
-        document.body.appendChild(probe)
-        const h = probe.getBoundingClientRect().height
-        probe.remove()
+        const h = probe.isConnected ? probe.getBoundingClientRect().height : 0
         return `${Math.round(h)}px`
       }
       const rev = readBundleRev()
@@ -104,19 +106,26 @@ export function installDebugBadge(ctx: ClientContext): void {
         `build rev ${rev ?? '?'} (diag chips)`,
         `URL ${location.pathname}${location.search}`,
         `W ${innerWidth} x ${innerHeight} dpr ${devicePixelRatio}`,
-        `mq≤1023 ${matchMedia(MOBILE_QUERY).matches}  mq≥1024 ${matchMedia(DESKTOP_QUERY).matches}`,
+        `mq<768 ${matchMedia(MOBILE_QUERY).matches}  mq≥768 ${matchMedia(DESKTOP_QUERY).matches}`,
         `safeTop ${frame === null ? 'n/a' : getComputedStyle(frame).getPropertyValue('--dsha-safe-area-inset-top').trim() || 'unset'}  framePad ${frame === null ? 'n/a' : getComputedStyle(frame).paddingTop}  rightPanel ${rightPanel()}`,
         `env(inset) ${envInset()}  vvOffsetTop ${Math.round(window.visualViewport?.offsetTop ?? -1)}  standalone ${matchMedia('(display-mode: standalone)').matches}  dsha ${typeof (window as { DSHA?: unknown }).DSHA !== 'undefined'}`,
         `css ${q('style[data-plugin-css*="mobile"]')}  frame ${!!frame}`,
-        `previewCol ${vis('[data-aionui-preview-col]')}  explorerCol ${vis('[data-aionui-explorer-col]')}`,
-        `previewOpen ${frame?.hasAttribute('data-aionui-preview-open') ?? '?'}  explorerOpen ${frame?.hasAttribute('data-aionui-explorer-open') ?? '?'}  previewFull ${frame?.hasAttribute('data-mobile-preview-full') ?? '?'}`,
         `header ${vis('[data-phase] header')}  composer ${q('textarea, [data-composer-input]')}`,
-        `genui cards ${document.querySelectorAll('[data-genui]').length}  panel ${q('[data-genui-panel]')}`,
         `phase ${document.querySelector('[data-phase]')?.getAttribute('data-phase') ?? '?'}`,
         `errs ${errors.slice(-5).join(' | ') || 'none'}`,
       ].join('\n')
     }
-    const paint = (): void => { badge.textContent = read() }
+    let painting = false
+    const paint = (): void => {
+      if (painting) return
+      painting = true
+      try {
+        content.textContent = read()
+      } finally {
+        painting = false
+      }
+    }
+    document.body.appendChild(badge)
     paint()
     // Never re-enter on the badge's own textContent mutations: paint() writes
     // into a body subtree, so a naive full-tree observer would feed its own
@@ -131,7 +140,6 @@ export function installDebugBadge(ctx: ClientContext): void {
     })
     observer.observe(document.body, { childList: true, subtree: true, attributes: true })
     const timer = setInterval(paint, 1500)
-    document.body.appendChild(badge)
 
     // Opt-in device beacon: the same readings are POSTed to a local listener
     // (default http://127.0.0.1:3199/diag, override with ?beacon=<url>) so a

@@ -4,7 +4,7 @@
 // NOT paint the dim — that lives on the frame's ::after, because a painted
 // full-screen element is what made the device flash bright on close
 // (2026-11-08, device-only; see base.css.ts). Task name: `drawer-layer`.
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { NS } from '../i18n/locales.ts'
 import type { PanelExit } from './panel-exit.ts'

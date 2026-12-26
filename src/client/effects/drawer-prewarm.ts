@@ -16,7 +16,7 @@
 // This is a pure optimization — behaviourally identical to not having it. Every
 // step is fail-open, and any user interaction abandons the rest and restores the
 // closed state.
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { PHONE_DRAWER_QUERY, installMobileEffect } from '../platform/breakpoints.ts'
 import { getFrame, getRightDrawer } from '../platform/frame.ts'
 

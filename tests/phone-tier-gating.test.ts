@@ -1,4 +1,4 @@
-// 手机档魔数必须锁在 `(max-width: 767px) and (pointer: coarse)` 里。
+// 手机档魔数必须锁在 `(width < 768px) and (pointer: coarse)` 里。
 //
 // 本插件的外层作用域是 MOBILE_QUERY = `(max-width: 1023px) and (pointer: coarse)`，
 // 里面有手机（≤767px）与平板（768–1023px）两个档。照某台真机（360×754）量出来的
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-const GATE = '@media (max-width: 767px) and (pointer: coarse)'
+const GATE = '@media (width < 768px) and (pointer: coarse)'
 
 /** 手机档专属声明：只允许出现在 ≤767px 门内。 */
 const PHONE_ONLY = [
@@ -74,10 +74,9 @@ test('phone-tuned header numbers stay behind the ≤767px coarse gate', () => {
   }
 })
 
-test('the phone gate is narrower than the mobile scope it lives in', () => {
+test('the phone gate is present inside the mobile scope', () => {
   const css = stripComments(layoutSource())
-  // MOBILE_QUERY 覆盖 ≤1023px；手机档必须比它窄，平板档才留得住上游排布。
-  assert.ok(css.includes('(max-width: 1023px) and (pointer: coarse)'))
+  assert.ok(css.includes('(width < 768px) and (pointer: coarse)'))
   assert.ok(css.includes(GATE))
-  assert.ok(!css.includes('@media (max-width: 1023px) and (pointer: coarse) {\n    @media (max-width: 1023px)'))
+  assert.ok(!css.includes('@media (max-width: 1023px) and (pointer: coarse)'))
 })

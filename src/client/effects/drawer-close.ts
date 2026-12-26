@@ -2,11 +2,11 @@
 // (architecture P1 split, 2026-10-12): Escape + navigation-tap closing and the
 // one shared drawer toggle every non-gesture closer routes through. The bodies
 // below are a pure move - do not reflow or reword them.
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect, PHONE_DRAWER_QUERY } from '../platform/breakpoints.ts'
 import { foreignModalOpen, getDrawer, getFrame, getRightDrawer } from '../platform/frame.ts'
 import { drawerOpening, openDrawerAfterKeyboard } from '../platform/drawer-open.ts'
-import { consumeIfGestured, isStrokeLocked } from './gesture-guard.ts'
+import { consumeIfGestured, isStrokeLocked } from '../platform/gesture-guard.ts'
 import { isTapWithinSlop } from './session-row-fiber.ts'
 import { closeDrawerAnimated } from './sidebar-swipe.ts'
 

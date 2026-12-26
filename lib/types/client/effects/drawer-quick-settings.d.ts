@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type { ReconcilerTask } from '../core/reconciler-core.ts';
 /**
  * 抽屉页脚账户行右端的一键设置齿轮。

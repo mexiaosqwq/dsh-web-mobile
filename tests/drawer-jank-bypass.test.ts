@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { installDrawerJankBypass, stripSettingsGeneralLastItemHas, stripWindowsCollapsedHas } from '../src/client/effects/drawer-jank-bypass.ts'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 
 type FakeEl = {
   parentElement: FakeEl | null

@@ -10,7 +10,7 @@ import { MISC_CSS } from '../src/client/styles/misc.css.ts'
 
 /** Rule blocks inside the phone-tier media block only. */
 function phoneTierRules(): { selectors: string[]; body: string }[] {
-  const start = MISC_CSS.indexOf('@media (max-width: 1023px) and (pointer: coarse) {')
+  const start = MISC_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {')
   assert.ok(start >= 0, 'phone-tier media block present')
   // Walk braces from the media block to its matching close.
   let depth = 0
@@ -99,6 +99,6 @@ test('the selection rules never touch layout (no geometry declarations)', () => 
 })
 
 test('desktop is untouched: user-select appears only inside the phone-tier block', () => {
-  const desktop = MISC_CSS.slice(MISC_CSS.indexOf('@media (min-width: 1024px), (pointer: fine), (pointer: none)'))
+  const desktop = MISC_CSS.slice(MISC_CSS.indexOf('@media (width >= 768px), (pointer: fine), (pointer: none)'))
   assert.doesNotMatch(desktop, /user-select/)
 })

@@ -1,6 +1,6 @@
 // issue #309：宽表格规则从手机档升到移动全档的双向锚。
 //
-// 改前：表格规则嵌在 compat.css.ts 的 `@media (max-width: 767px) and (pointer: coarse)`
+// 改前：表格规则嵌在 compat.css.ts 的 `@media (width < 768px) and (pointer: coarse)`
 // 内，834×1194 平板命中移动壳却拿不到规则 —— 宽表被压窄、表头竖排、带 hover 主指针的
 // 触屏设备失去手指横滑（CDP 实测 tablet-834: overflow-x=visible、min-width=0px）。
 // 改后：规则直接落在顶层 1023px 移动块内。这里钉两件事：
@@ -12,8 +12,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { COMPAT_CSS } from '../src/client/styles/compat.css.ts'
 
-const MOBILE_GATE = '@media (max-width: 1023px) and (pointer: coarse) {'
-const PHONE_GATE = '@media (max-width: 767px)'
+const MOBILE_GATE = '@media (width < 768px) and (pointer: coarse) {'
+const PHONE_GATE = '  @media (width < 768px)'
 
 const withoutComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, ' ')
 

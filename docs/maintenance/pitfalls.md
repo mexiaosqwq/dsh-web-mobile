@@ -96,7 +96,7 @@ compat.css 给 reparent 进卡片的分支胶囊锚点（绝对定位 top:12 lef
 
 ## `data-conversation-composer-overlay` 是宿主 conversation.view 的通用 overlay 属性，不是 file-viewer 专属（2026-09-06 两信号解耦，方案 F）
 
-源码查证（dsh-client-ui-trajectory client.js）该属性渲染在**每个**活跃 conversation.view tab 的根 div 上——官方「轨迹」tab 同款；conversation 包以 `renderSlot("conversation.view", …, { only: active.id })` 只渲染活跃 view，切 tab 即卸载。file-viewer marker task 曾用它判定「查看器打开」，轨迹 tab 打开时误置 `data-file-viewer-open`（fork 2ff7976 同款判定，缺陷为继承）。现行为（显式设计语义，`docs/specs/2026-09-06-conversation-overlay-takeover-design.md`）：marker 判定只认 `.dsfv-panel`（file-viewer 独有类，专服务 compat.css 布局）；手势让位 `takeoverActive()` 直查通用 overlay 属性——**任何** conversation overlay（轨迹/file-viewer/未来第三方 view）打开期间抽屉边缘滑让位（横滑内容赢左缘识别区），FAB 仍可开抽屉；taskboard/ssh 两臂不变。回归探针 `scripts/probes/file-viewer-probe.mjs` 场景 5 注入「纯属性、无 dsfv 类」形态断言 marker 不置位但滑动让位（diag-flow4 教训：注入形状必须含反断言形态）。
+源码查证（dsh-client-ui-trajectory client.js）该属性渲染在**每个**活跃 conversation.view tab 的根 div 上——官方「轨迹」tab 同款；conversation 包以 `renderSlot("conversation.view", …, { only: active.id })` 只渲染活跃 view，切 tab 即卸载。file-viewer marker task 曾用它判定「查看器打开」，轨迹 tab 打开时误置 `data-file-viewer-open`（fork 2ff7976 同款判定，缺陷为继承）。现行为（显式设计语义，原 2026-09-06 设计稿已随 v4 清理）：marker 判定只认 `.dsfv-panel`（file-viewer 独有类，专服务 compat.css 布局）；手势让位 `takeoverActive()` 直查通用 overlay 属性——**任何** conversation overlay（轨迹/file-viewer/未来第三方 view）打开期间抽屉边缘滑让位（横滑内容赢左缘识别区），FAB 仍可开抽屉；taskboard/ssh 两臂不变。回归探针 `scripts/probes/file-viewer-probe.mjs` 场景 5 注入「纯属性、无 dsfv 类」形态断言 marker 不置位但滑动让位（diag-flow4 教训：注入形状必须含反断言形态）。
 
 ---
 
@@ -556,7 +556,7 @@ hero 态存在一个**空的、宿主隐藏但仍在文档流**的 session heade
 
 ### overlay 两信号
 
-- **`data-conversation-composer-overlay` 是通用 overlay 属性，非 file-viewer 专属**：marker 判定只认 `.dsfv-panel`；手势让位 `takeoverActive()` 直查通用属性（轨迹 tab 也让位，FAB 仍可开抽屉）；注入形状必须含反断言形态（纯属性、无 dsfv 类 → marker 不置位但滑动让位）→ `docs/maintenance/pitfalls.md` §overlay 两信号；设计 `docs/specs/2026-09-06-conversation-overlay-takeover-design.md`；探针 `scripts/probes/file-viewer-probe.mjs`。
+- **`data-conversation-composer-overlay` 是通用 overlay 属性，非 file-viewer 专属**：marker 判定只认 `.dsfv-panel`；手势让位 `takeoverActive()` 直查通用属性（轨迹 tab 也让位，FAB 仍可开抽屉）；注入形状必须含反断言形态（纯属性、无 dsfv 类 → marker 不置位但滑动让位）→ `docs/maintenance/pitfalls.md` §overlay 两信号；探针 `scripts/probes/file-viewer-probe.mjs`。
 
 ### tab strip
 

@@ -21,7 +21,7 @@
 // 渲染 `button[data-phase]`，recovered 渲染 `div[role="status"]`），它 flex:none、
 // 中文约 136px、英文约 190px，会把 260px 的行挤满。两者的共存由 CSS 守卫决定
 // （连接条在场时齿轮让位，`styles/base.css.ts` 的 `drawer-quick-settings-chip-guard`）。
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { NS } from '../i18n/locales.ts'
 import { getFrame } from '../platform/frame.ts'

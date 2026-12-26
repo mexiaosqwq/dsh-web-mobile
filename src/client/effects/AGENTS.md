@@ -36,9 +36,7 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
 
 背景与根因见各文件自己的文档块；此处只记一句话定位与易踩点。
 
-- `phone-chrome.ts` — status bar/theme-color + 惰性 dismiss-shadow + frame-marker 任务。
-  五片拆分后只剩这三件事（viewport/iOS 高度→`viewport-meta.ts`，reconciler
-  实例与任务注册→`reconciler-adapter.ts`）。
+- `phone-chrome.ts` — status bar/theme-color + frame-marker 任务 + 首帧收起侧栏（viewport/iOS 高度→`viewport-meta.ts`，reconciler 实例与任务注册→`reconciler-adapter.ts` / `index.tsx`）。
 - `reconciler-adapter.ts` — **那一个全树 `MutationObserver`**（记录→脏键→`core.note()`）+
   任务注册面 `addReconcilerTask` + 本插件全部 reconciler 任务。改全树观察逻辑找这里，
   **不是** phone-chrome.ts。
@@ -66,29 +64,15 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   灯箱的铺满覆盖与 `touch-action:none` 在 `styles/layout.css.ts` 的 `image-lightbox-fullbleed` 补丁块。
 - `selection-chrome.ts` — 非折叠选区期间给 `<html>` 挂 `data-mobile-nav-selecting`，CSS 借此
   把顶栏移出命中测试。
-- `sidebar-swipe.ts` — 抽屉手势，**本目录最大的模块（1,516 行）**。开=8px 锁轴提前提交
-  （inline `-101%` 基线 + arm 帧 `content-visibility:hidden` 拆挂载）；关=晚提交（inline
-  280ms 滑到自身宽×110% px 槽位后翻 marker，防 React 中途换子树）；暗层由 `fadeDimOut`
-  提前渐隐（frame 的 `::after`，没有元素移除，遮罩只留命中层）。参数与状态机是
-  `docs/specs/2026-08-27-sidebar-swipe-gestures.md` 的契约，**不可破**。
+- `drawer-markers.ts` — 合并左侧 `data-mobile-nav-drawer-open` 与右侧 `data-mobile-nav-right-open` 标记（**保留两个独立 `MutationObserver`，左侧严禁 `childList`**）。
+- `sidebar-swipe.ts` — 抽屉手势（纯数学已拆至 `core/swipe-core.ts`，让位原语在 `platform/gesture-guard.ts`）。左开=8px 锁轴提前提交（80vw）；关=晚提交；右侧 Files 面板为 `80vw` 推卡右抽屉（`center` `-80vw` 推移 + `hit` 遮罩 `z:11` + `.28s easeOutCubic` 对称拖拽/动画）。参数与状态机契约见 `docs/specs/2026-08-27-sidebar-swipe-gestures.md`。
 - `drawer-motion.ts` — 手机档推移抽屉。逐帧样式只写实际移动的盒子。左栏晚提交用
   `data-mobile-drawer-closing` 保持退场位置，直到宿主折叠标记落地或超时清理。开合进度不得走 frame 级继承变量。
 - `drawer-prewarm.ts` — 首次空闲预热左右抽屉各一次（spec `docs/superpowers/specs/2026-11-28-drawer-prewarm-design.md`）：
   左走 `ctx.layout.toggleSidebar()`、右走注入的 `filesToggle`（与手势层同一个宿主入口），开→关一轮让宿主
   提前挂载子树；任意 `pointerdown/keydown/touchstart/wheel`（捕获期）或弹层/断点变化立刻放弃并复位。
   **不是功能**：任何一步失败静默跳过；不要为它加常驻监听或 `setInterval`。
-- `gesture-guard.ts` — 宿主让位 consume marks + 笔画锁轴。
-- `stats-line.ts` — 标记官方状态行；上下文环与 TPS 读数**留在 React 渲染的位置**，只叠在插件
-  自有的占位槽上（#104：宿主 React 节点禁搬）。`scopes: ['*','characterData']` 两个键都不能
-  删——槽随树重建、TPS 走 `nodeValue` 原地改写。
-- `session-menu.ts` — touch 门控注入「删除会话」菜单项（自 fork wzxmt-zhc v2.7.0 移植）。
-  守卫 = TOUCH_QUERY（每个宽度都算，横屏大平板也算）+ 行/菜单/标签选择器在场。删除当前会话后
-  `toggleDrawer` 只在 mobile query 下跑。
-- `composer-keyboard-guard.ts` / `composer-keyboard-lift.ts` /
-  `shortcut-modal-keyboard-guard.ts` — 键盘守卫，共享 `core/prototype-focus-shadow.ts`
-  （#84）的 focus 影子；最后一个守卫卸载时才还原真实方法，同装互不覆盖。（原第四个
-  `session-focus-guard.ts` 已于 2026-11-05 删除：宿主 0.2.2 的 InputBar 在移动设备上不再
-  挂载期聚焦编辑器，见 `dsh-client-ui-conversation/lib/client.js:21847-21851`；待真机验证。）
+- `composer-keyboard-guard.ts` — iOS composer 控件防重弹软键盘守卫（保持独立文件，与 `focus-gesture-guard.ts` 互补）。
 - `composer-clearance.ts` — 键盘压矮的横屏（issue #245）：量「可见带 / 顶栏底 / 座位高」，座位被
   插件的 top-z 顶栏盖住时给 frame 打 `data-mobile-nav-composer-tight`，CSS 让座位压过顶栏并收起
   dock 行。纯核 `core/composer-clearance.ts`；不是键盘抬升（座位本来就贴底，被盖的是它的上半截）。
@@ -104,20 +88,15 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   可用时由 CSS 补丁 park 掉那颗原生圆钮）。历史一页的「请求完成 ≠ 树已 prepend」由配套的
   `chat-jump-history.ts` 守住：等 MutationObserver 看到真的插入（或用 eventSource 证明首条提问已在树上）
   才让调用方滚视口。
-- `workspace-chip-toggle.ts` / `team-chip-toggle.ts` / `composer-plus-toggle.ts` — 三处
-  「再点关闭」同型修补：宿主把菜单开成 `<Menu anchor={null} portal>`，触发器在 Menu 子树外，
+- `composer-plus-toggle.ts` — 「再点关闭」修补：宿主把菜单开成 `<Menu anchor={null} portal>`，触发器在 Menu 子树外，
   于是「外部 pointerdown 关闭」把自己的第二击也吃掉。
-- `aionui-compat.ts` — dsh-web-ui explorer/preview markers + sheet rise 动画。
+- `stats-line.ts` — 标记官方状态行；上下文环与 TPS 读数留在 React 原位，只叠占位槽（#104）。`scopes: ['*','characterData']` 不可删。
+- `session-menu.ts` — `TOUCH_QUERY` 全宽度注入「删除会话」；保持观察 `document.body` 以捕获 portal `[role="menu"]`（含两步挂载）。
 - `plugin-header-intro.ts` — 插件管理页滚动页首：简介跟着标题一起上移后，摘掉宿主给已
   不可见简介设的 inert（否则那行里的 info 按钮点不到）。同一形状在 layout.css.ts 的
   `plugin-page-head-intro-follows-title` 里，带 tabs 的页首不碰。
-- `file-viewer-compat.ts` / `file-share.ts` / `attachment-mention.ts` /
-  `model-menu-anchor.ts` / `plugin-card-tap.ts` / `session-row-fiber.ts` /
-  `drawer-layer.ts`
+- `file-share.ts` / `attachment-mention.ts` / `plugin-card-tap.ts` / `session-row-fiber.ts` / `drawer-layer.ts`
   — 兼容与定位类，背景见各文件自己的文档块。
-- `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 45 个的
-  背景都在文件内 JSDoc 里）：前者是已安装列表的触摸/布局修补；后者是预览全屏切换按钮的
-  reconciler 任务（`preview-fullscreen-toggle`）。
 - `composer-paste-guard.ts` — 手机档多行粘贴只剩首行（2026-10 报障）：输入法上屏后的
   `beforeinput`/`insertText` 落进 Lexical 的 CONTROLLED_TEXT_INSERTION_COMMAND，只写第一段；真 `paste`
   事件走 PASTE_COMMAND 不吞段。本效果在捕获期把「可信 insertText + 多行 + 落在 composer 编辑面」改派成
@@ -129,27 +108,11 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
 - `composer-enter-newline.ts` — 触屏软键盘回车 = 换行（2026-11-05 owner）：宿主 KEY_ENTER_COMMAND 的
   CRITICAL 处理器把无修饰回车当发送，手机没有 Shift。本效果按 type 找回命令单例，以 addFront 优先级在宿主之前
   注册，普通回车改派 INSERT_LINE_BREAK_COMMAND；Ctrl/Cmd/Alt/Shift、组字中、候选菜单打开时放行给宿主。
-- `model-menu-keyboard-guard.ts` — 手机档：开「模型 / 推理等级」菜单不该弹软键盘（面板在 passive effect
-  里 `searchRef.current?.focus()`）。用共享 focus 影子在**捕获期 pointerdown** 就位——观察者路线赶不上
-  那个时机。
 
 ## 源码未覆盖的补充背景
 
-上面索引里说的「背景见文件内文档块」对**大多数**模块成立（除 `installed-list.ts` /
-`preview-fullscreen.ts` 外都有），但有几处细节源码里没有，只能放这里：
-
-- **`shortcut-modal-keyboard-guard.ts`** — 文件里只有一行 JSDoc（导出函数上方），机制与实测数据在此：宿主
-  `dsh-client-ui-shortcuts` 的弹层（`data-shortcut-modal="shortcuts"`）打开时把焦点抢到搜索框，
-  手机随即弹软键盘——用户是来编辑快捷键的，键盘却盖掉半屏；弹层按 `100dvh` 定高，键盘一压
-  整体缩一截（实测 844→520 时 600px→496px，就是「打开就闪」）。本效果用共享 focus 影子
-  （`core/prototype-focus-shadow.ts`，#84）给 `HTMLInputElement.prototype.focus` 注册「这个
-  搜索框不聚焦」的谓词，宿主的 `focusWithoutRing` 落到影子上。影子在 MutationObserver
-  （只盯 `document.body` 的 childList）里安装——微任务早于 React 被动 effect，第一帧抢焦也拦得住。
-- **`composer-keyboard-lift.ts`** — 抬升量语义：`translateY(−overlap)`，`overlap` = seat 的
-  `getBoundingClientRect().bottom` 减**可见带底** `visualViewport.offsetTop + height`（同一套
-  布局坐标；只减 height 等于假定 offsetTop=0，页面一被 iOS 平移就会把座位留在键盘后面，
-  2026-10-30 店主报障）。缩放（`scale ≠ 1`）仍 fail-open。
 - **`composer-keyboard-guard.ts`** — 上游 PR **#48**（`keepFocus` 在 `mousedown` 聚焦编辑器）。
+- **`focus-gesture-guard.ts`** — v4 已直接并入原快捷键模态框首次自动聚焦拦截 + `dialog.focus({ preventScroll: true })` + 双 `WeakSet` 逻辑（保留手动搜索）。
 
 ## 新增模块时
 

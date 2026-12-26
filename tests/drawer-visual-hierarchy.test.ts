@@ -13,11 +13,11 @@ import { readFile } from 'node:fs/promises'
 // repaints the whole tree, which is exactly the dropped-frame root cause the
 // spec's performance section forbids reintroducing.
 const layout = await readFile(new URL('../src/client/styles/layout.css.ts', import.meta.url), 'utf8')
-const rightMarker = await readFile(new URL('../src/client/effects/right-drawer-marker.ts', import.meta.url), 'utf8')
+const rightMarker = await readFile(new URL('../src/client/effects/drawer-markers.ts', import.meta.url), 'utf8')
 
-/** The phone tier block, extracted by its own media query. */
+/** The push-card drawer block inside the phone tier, extracted by its nested 2-space query. */
 const phone = (): string => {
-  const start = layout.indexOf('@media (width < 768px) and (pointer: coarse) {')
+  const start = layout.indexOf('  @media (width < 768px) and (pointer: coarse) {\n    [data-mobile-nav="frame"] {')
   assert.notEqual(start, -1, 'phone tier block exists')
   // Brace-match so a nested @media (prefers-reduced-motion) inside the block
   // cannot truncate the slice.
@@ -113,7 +113,7 @@ test('performance red line: no opacity, filter, radius, clip, or shadow on the c
     '抽屉热路径不得用 [class*="_centerCol/_sidebarCol"] 触发 Blink 全树 class 样式失效')
 })
 
-test('push-card illusion rides the full-width hit overlay in lockstep with centerCol and right drawer stays flat translate3d', () => {
+test('push-card illusion rides the full-width hit overlay for the left drawer and right panel stays native fullscreen', () => {
   const block = phone()
   assert.match(block, /--mobile-drawer-ease: cubic-bezier\(0\.22, 0\.61, 0\.36, 1\);/, '使用平滑 easeOutCubic 曲线')
   // Left drawer: flat sheet; the full-width zero-child hit layer carries the
@@ -134,7 +134,7 @@ test('push-card illusion rides the full-width hit overlay in lockstep with cente
   assert.match(block,
     /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="right"\] > \[data-mobile-nav="hit"\]::after \{[^}]*visibility: visible;/,
     '右侧拖拽显隐绑定 drag="right"，随手指进度渐浓/渐浅')
-  // Right files sheet: clean flat sheet (no bezel mirror), pure translate3d + compositing hints.
+  // Right files sheet: 80vw flat sheet, pure translate3d + compositing hints.
   assert.doesNotMatch(block, /\[data-mobile-nav="frame"\]::before/, '右栏不再画对称卡片遮罩')
   assert.match(block,
     /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform: translate3d\(/,
@@ -197,20 +197,15 @@ test('reduced motion drops the tween, not the state', () => {
     '减少动效下时长归零（状态仍到位）')
 })
 
-test('right push pose is driven by a local frame marker, not a whole-tree :has', () => {
+test('the derived right-drawer poses avoid the whole-tree :has selector', () => {
   const block = phone()
-  // The three derived poses used to key on
-  // frame:has([data-sidebar-right-panel][data-sidebar-right-open]:not([hidden],[hidden]*)).
-  // On a 10k+ node conversation that relational search dominated the frame cost.
-  // A mutation-synced local marker carries the same signal, so the pose rules
-  // become constant-time attribute matches.
   assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="center"\] \{[^}]*transform: translate3d\(/,
-    'center push must key on the local right-open marker')
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="center"\]/,
+    'center push must read the frame marker')
   assert.match(block,
-    /\[data-mobile-nav="frame"\][^{]*\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="hit"\] \{[^}]*pointer-events: auto/,
-    'hit activation must key on the local right-open marker')
-  // Nothing in the phone push block may still carry the relational form.
+    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="hit"\]/,
+    'hit layer must read the frame marker')
+  // Nothing in the phone tier may carry the relational form.
   assert.doesNotMatch(block,
     /\[data-mobile-nav="frame"\][^{]*:has\(\[data-sidebar-right-panel="fullscreen"\]\[data-sidebar-right-open\]/,
     'the derived poses must not fall back to a whole-tree :has')
