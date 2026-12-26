@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { shadowFocus } from '../core/prototype-focus-shadow.ts'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 

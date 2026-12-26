@@ -27,7 +27,7 @@
 // reconciler task re-appends the wrapper whenever React rebuilds the row, and
 // one `ctx.sessions.list` subscription keeps the menu's export row in step with
 // the current session.
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { currentSessionIdOf } from '../core/sessions-compat.ts'
 import { NS } from '../i18n/locales.ts'

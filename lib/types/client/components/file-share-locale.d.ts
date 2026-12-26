@@ -20,7 +20,7 @@ export declare const fileShareZh: {
 export type FileShareKey = keyof typeof fileShareZh;
 /** English dictionary, key-identical to the Chinese source of truth. */
 export declare const fileShareEn: Record<FileShareKey, string>;
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         /** File-share controls copy (files tree rows + preview header). */
         'dshWebMobileNavFileShare': FileShareKey;

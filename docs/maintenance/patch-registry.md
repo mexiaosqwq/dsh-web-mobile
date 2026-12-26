@@ -61,7 +61,6 @@
 | `src/client/styles/base.css.ts` | 27 | 8 | 8 |
 | `src/client/effects/installed-list.ts` | 3 | 5 | 0 |
 | `src/client/effects/phone-chrome.ts` | 2 | 4 | 0 |
-| `src/client/core/css-rules.ts` | 1 | 2 | 3 |
 | `src/client/effects/stats-line.ts` | 1 | 8 | 0 |
 | `src/client/debug.ts` | 0 | 5 | 0 |
 | `src/client/effects/aionui-compat.ts` | 0 | 8 | 0 |
@@ -93,6 +92,6 @@
 | `src/client/effects/workspace-chip-toggle.ts` | 0 | 1 | 0 |
 | `src/client/platform/composer-anchor.ts` | 0 | 1 | 0 |
 | `src/client/platform/frame.ts` | 0 | 1 | 0 |
-| **合计** | **1048** | **583** | **74** |
+| **合计** | **1047** | **581** | **71** |
 
 <!-- END:inventory -->

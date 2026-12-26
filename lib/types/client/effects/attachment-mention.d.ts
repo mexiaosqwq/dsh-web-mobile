@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type { DraftAttachment } from '../core/attachment-mention-core.ts';
 /**
  * 「本次附件」 @ source: while the composer rail above the input holds draft
@@ -45,7 +45,7 @@ declare const ATTACHMENT_ZH: {
     readonly mention: "附件";
 };
 export type AttachmentMentionKey = keyof typeof ATTACHMENT_ZH;
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         /** 「本次附件」 @ source copy. */
         'dshWebMobileNav.attachments': AttachmentMentionKey;

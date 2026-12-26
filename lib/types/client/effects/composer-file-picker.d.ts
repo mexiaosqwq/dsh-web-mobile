@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /** 两个选项：图片走 image 通配，附件优先走桥（见文件头「三路并存」）。 */
 export type FilePickerKind = 'image' | 'file';
 /**

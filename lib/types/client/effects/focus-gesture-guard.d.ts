@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * 这个元素是不是「文本输入面」——即聚焦它就会弹出软键盘。
  * @param element - 待判定元素。

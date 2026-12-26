@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * Revision from a plugin bundle URL, or null when it carries none.
  * The host mints it per build (`dsh-client-modules` HASH_REVISION_LENGTH = 12)

@@ -14,7 +14,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installDrawerOpenMarker } from '../src/client/effects/drawer-open-marker.ts'
 import { getFrame } from '../src/client/platform/frame.ts'
 

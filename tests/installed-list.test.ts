@@ -11,7 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { COMPAT_CSS } from '../src/client/styles/compat.css.ts'
 import { installInstalledListRows } from '../src/client/effects/installed-list.ts'
 

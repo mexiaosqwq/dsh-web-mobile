@@ -40,7 +40,7 @@
 // 换代、header-metrics 还没跑）⇒ 纯核返回 band 0 ⇒ 不武装标记，卡片保持宿主自己的
 // `min(60vh, 520px)`。测量值只在变化时写回 DOM：`style` / `class` 都在全树 reconciler
 // 的 attributeFilter 里，无条件写就是自激（同 header-metrics 的 publish）。
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import {
   answerFieldScrollTop,
   hostCardHeightPx,

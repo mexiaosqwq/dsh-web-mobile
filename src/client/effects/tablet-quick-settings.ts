@@ -11,7 +11,7 @@
 //
 // 只观察 childList（行/菜单被 React 重建时重新挂载）；不观察 attributes，避免宿主
 // 每帧的属性写入唤醒自己。ensure() 幂等且只做挂载/属性判定，不读几何。
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect, TABLET_TOUCH_QUERY } from '../platform/breakpoints.ts'
 import { createDrawerQuickSettingsTask } from './drawer-quick-settings.ts'
 

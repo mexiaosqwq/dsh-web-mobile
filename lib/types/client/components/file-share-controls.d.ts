@@ -1,15 +1,14 @@
 import type { ReactElement } from 'react';
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { ReadBytesResult } from './file-share-core.ts';
 import { FILE_SHARE_NS } from './file-share-locale.ts';
 /**
  * Host 0.2.0 slot contracts this feature contributes to (declared by
- * ui-sidebar-files and ui-sidebar-documentpreview; the repo's locked
- * dsh-client-ui-slots 0.1.0-rc.6 typings predate them). Both are session
+ * ui-sidebar-files and ui-sidebar-documentpreview). Both are session
  * list slots whose owner passes `{ absolutePath }` (files: the tree root;
  * document: the previewed file's Host path, rendered only once it is known).
  */
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface SlotMap {
         'sidebar.right.tab.files.actions': {
             kind: 'list';

@@ -1,4 +1,4 @@
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import { NS } from '../i18n/locales.ts';
 /** Full props for the composer file entry. */
 export interface ComposerFileButtonProps extends PropsRuntime<'conversation.input.left'>, PropsLocale<typeof NS> {

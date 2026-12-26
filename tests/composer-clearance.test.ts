@@ -28,7 +28,7 @@ import {
   composerOccludedPx,
   nextComposerTight,
 } from '../src/client/core/composer-clearance.ts'
-import { findRuleBlocks } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks } from './lib/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')

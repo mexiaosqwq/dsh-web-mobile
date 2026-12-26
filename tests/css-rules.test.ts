@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findRuleBlocks, matchesSelectorText } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks, matchesSelectorText } from './lib/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 import { BASE_CSS } from '../src/client/styles/base.css.ts'
 import { COMPAT_CSS } from '../src/client/styles/compat.css.ts'

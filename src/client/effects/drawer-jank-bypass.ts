@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { markDrawerTransition } from '../platform/drawer-open.ts'
 import { findFrame } from '../platform/frame.ts'

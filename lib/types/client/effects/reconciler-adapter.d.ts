@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import type { ReconcilerTask } from '../core/reconciler-core.ts';
 import type { PanelExit } from './panel-exit.ts';
 /**

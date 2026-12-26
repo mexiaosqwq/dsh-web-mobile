@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * Issue #149 mitigation: keep the iOS keyboard's composer above the system
  * form-assistant bar.

@@ -4,7 +4,7 @@
 // these defect classes survive every existing gate (verify / test:core /
 // docs-consistency): indentation that lies about nesting, declarations that can
 // never apply, and blocks that escaped the mobile media query.
-// Sibling, not duplicate: src/client/core/css-rules.ts reads the same sheets for
+// Sibling, not duplicate: tests/lib/css-rules.ts reads the same sheets for
 // SOURCE-LEVEL cascade questions ("which font-size would reach this element") and
 // deliberately drops at-rule conditions. This script is the structural half —
 // nesting depth, indentation, dead declarations, allowed top-level blocks — which

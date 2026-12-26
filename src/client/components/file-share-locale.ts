@@ -34,7 +34,7 @@ export const fileShareEn: Record<FileShareKey, string> = {
   'errorGeneric': 'Share failed: {message}',
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** File-share controls copy (files tree rows + preview header). */
     'dshWebMobileNavFileShare': FileShareKey

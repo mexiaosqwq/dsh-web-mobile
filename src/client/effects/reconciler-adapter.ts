@@ -2,7 +2,7 @@
 // face every effect registers through, and the task set this plugin installs.
 //
 // 2026-10-12 P1 拆分第四片：由 effects/phone-chrome.ts 逐字搬出（纯搬运，不改行为）。
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { createReconcilerCore, mutationDirtyKey } from '../core/reconciler-core.ts'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'

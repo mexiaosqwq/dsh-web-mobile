@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /** Above this many DOM elements the idle prewarm is skipped. The hidden
  * open→close is a pure optimization; on full-history pages (20k+ elements) its
  * two mounts cost more than the first open it saves (measured 0.6–1.7s

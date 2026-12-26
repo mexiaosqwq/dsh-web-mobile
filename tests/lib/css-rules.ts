@@ -20,9 +20,6 @@
 //    ([ class*="…" ] is the wrapped spelling this repo uses for long arms).
 //    Combinators (>, +, ~) are dropped, so child and descendant are one
 //    relation here;
-//  - only a `font-size` longhand declaration is read: a px size hidden in a
-//    `font:` shorthand is invisible to this reader, and so is `font-size`
-//    written with whitespace before the colon (`font-size : 15px`);
 //  - a `{` inside a declaration value (custom property, odd string) makes that
 //    one rule unreadable — a bogus prelude is reported instead of its selector
 //    — while the rest of the sheet still parses.
@@ -147,34 +144,4 @@ export function matchesSelectorText(selector: string, el: CssElementDescriptor):
     if (matchesChain(tokens, 0, path, 0)) return true
   }
   return false
-}
-
-/** Keywords that resolve against another rule instead of pinning a size. */
-const SIZE_KEYWORD = /^(?:inherit|unset|revert|revert-layer)$/i
-
-/**
- * The `font-size` a stylesheet declares for the family `el` stands for, with
- * the selector that declared it, or null when no matching rule declares one.
- * Throws when matching rules disagree — an ambiguous family is a guard bug,
- * not something to report as a pass.
- */
-export function fontSizeFor(
-  css: string,
-  el: CssElementDescriptor,
-): { value: string; selector: string } | null {
-  const hits: Array<{ value: string; selector: string }> = []
-  for (const block of findRuleBlocks(css)) {
-    if (!matchesSelectorText(block.selector, el)) continue
-    const declared = block.body.match(/font-size:\s*([^;]+)/)
-    if (declared === null) continue
-    const value = (declared[1] ?? '').trim()
-    if (SIZE_KEYWORD.test(value.replace(/\s*!important\s*$/, ''))) continue
-    hits.push({ value, selector: block.selector })
-  }
-  if (hits.length === 0) return null
-  const values = new Set(hits.map((hit) => hit.value))
-  if (values.size > 1) {
-    throw new Error(`conflicting font-size for fixture: ${[...values].join(' | ')}`)
-  }
-  return hits[0] ?? null
 }

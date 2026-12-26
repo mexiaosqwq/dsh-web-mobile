@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { MOBILE_QUERY } from '../platform/breakpoints.ts'
 import { createRafScheduler } from '../core/raf-scheduler.ts'
 

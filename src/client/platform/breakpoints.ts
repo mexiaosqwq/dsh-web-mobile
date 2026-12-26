@@ -5,7 +5,7 @@
 // whole effects layer and the only runtime import cycle in src/client.
 // Dependency direction is index.tsx → effects → platform → core, and
 // effects/ must never reach into another effect for infrastructure.
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 
 /** Same width bound as the shell's SIDEBAR_AUTO_COLLAPSE (viewport < 1024),
  *  ANDed with a touch-primary pointer guard. Width alone cannot tell a phone

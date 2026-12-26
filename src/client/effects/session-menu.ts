@@ -22,7 +22,7 @@
  * names (`dsh-web-mobile-*`; the fork's originals referenced the pre-rename
  * `dsh-mobile-nav-*` names, which silently no-op).
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { MOBILE_QUERY, TOUCH_QUERY, installMobileEffect } from '../platform/breakpoints.ts'
 import { getFrame } from '../platform/frame.ts'
 import { toggleDrawer } from './drawer-close.ts'

@@ -25,7 +25,7 @@
 // panel's attributes BEFORE inserting it, so an attribute-only observer misses
 // the first-ever mount of an already-open panel. Only records whose added or
 // removed subtree contains a `[data-sidebar-right-panel]` re-sync.
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { getFrame } from '../platform/frame.ts'
 import { markDrawerTransition } from '../platform/drawer-open.ts'

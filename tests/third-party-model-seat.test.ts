@@ -26,7 +26,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { findRuleBlocks } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks } from './lib/css-rules.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const LAYOUT = readFileSync(join(ROOT, 'src/client/styles/layout.css.ts'), 'utf8')

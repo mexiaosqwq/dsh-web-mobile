@@ -11,7 +11,7 @@
 // The preference lives in localStorage and is read on EVERY pointerdown by
 // beginStroke(), so switching takes effect without a reload. Default is ON:
 // an absent or unreadable value must never change existing behaviour.
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { NS } from '../i18n/locales.ts'
 import { getFrame } from '../platform/frame.ts'

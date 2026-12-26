@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { findRuleBlocks } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks } from './lib/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 
 const ROOT = new URL('..', import.meta.url).pathname

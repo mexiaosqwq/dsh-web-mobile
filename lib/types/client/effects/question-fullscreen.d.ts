@@ -1,4 +1,4 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * Fullscreen answer for the ask-question card: the injected expand/collapse
  * toggle, the measured band marker, and the answer field's way back into the

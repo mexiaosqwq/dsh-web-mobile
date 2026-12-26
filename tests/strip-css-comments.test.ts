@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 // @ts-expect-error plain .mjs helper without type declarations
 import { stripCssComments, stripEmittedCssModule } from '../scripts/lib/strip-css-comments.mjs'
-import { findRuleBlocks } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks } from './lib/css-rules.ts'
 import { MOBILE_CSS } from '../src/client/styles/index.ts'
 
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim()

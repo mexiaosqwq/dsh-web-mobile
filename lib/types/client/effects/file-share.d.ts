@@ -21,7 +21,7 @@
  * desktop / mouse-driven window never mounts either control, and a
  * wide→narrow transition registers them.
  */
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
 /**
  * Install the mobile file-share entries.
  * @param ctx - client root context.

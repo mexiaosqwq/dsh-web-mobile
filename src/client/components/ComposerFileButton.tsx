@@ -1,5 +1,5 @@
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconPaperclip } from '../core/icon-compat.ts'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { IconPaperclipOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { NS } from '../i18n/locales.ts'
 
 /** Full props for the composer file entry. */
@@ -45,7 +45,7 @@ export function ComposerFileButton({ useInput, useSession, t }: ComposerFileButt
       title={t('fileUpload')}
       disabled={disabled}
     >
-      <IconPaperclip size={16} />
+      <IconPaperclipOutlineRegular size={16} />
     </button>
   )
 }

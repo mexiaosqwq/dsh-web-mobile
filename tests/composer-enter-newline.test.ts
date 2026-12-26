@@ -14,7 +14,7 @@ const SRC = readFileSync(join(ROOT, 'src/client/effects/composer-enter-newline.t
 const ENTRY = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 
 // The five needles in the host-contract test below were audited against the
-// bundle of 0.2.2-rc.1 — the generation whose composer ships the
+// bundle of 0.3.0-rc.4 — the generation whose composer ships the
 // KEY_ENTER_COMMAND handler the effect hooks into. The path used to be a
 // hard-coded /usr/local prefix, which exists on neither this Termux box nor a
 // CI clone, so the contract skipped everywhere, forever.
@@ -25,7 +25,7 @@ const ENTRY = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 // the reason spelled out: minified names (Pe$2, l/n/s/o) are per-build, so
 // asserting them against an unaudited generation is a false red, not a signal —
 // the composer handler itself does not even exist in 0.1.0-rc.6.
-const HOST_CONTRACT_VERSION = '0.2.2-rc.1'
+const HOST_CONTRACT_VERSION = '0.3.0-rc.4'
 const HOST_CANDIDATES = [
   join(dirname(process.execPath), '..', 'lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js'),
   join(ROOT, 'node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js'),
@@ -69,7 +69,7 @@ test('the hook registers ahead of the host CRITICAL handler and is armed from th
   assert.match(ENTRY, /installComposerEnterNewline\(ctx\)/)
 })
 
-// Host contract this effect leans on (0.2.2-rc.1). Skipped when no host bundle
+// Host contract this effect leans on (0.3.0-rc.4). Skipped when no host bundle
 // resolves, or when the one that resolves is another generation than the needles
 // below were audited against.
 test('host contract: Lexical addFront on flagged priority, and the composer sends on bare Enter', { skip: hostSkipReason(HOST) }, (t) => {
@@ -81,11 +81,11 @@ test('host contract: Lexical addFront on flagged priority, and the composer send
       : ''),
   )
   const host = readFileSync(HOST.file, 'utf8')
-  assert.match(host, /return s !== o \? l\.addFront\(n\) : l\.addBack\(n\)/)
-  assert.match(host, /if \(event\?\.shiftKey === true\) return false;/)
-  assert.match(host, /handlers\.submit\(event\?\.ctrlKey === true \|\| event\?\.metaKey === true\)/)
-  assert.match(host, /Pe\$2\("KEY_ENTER_COMMAND"\)/)
-  assert.match(host, /Pe\$2\("INSERT_LINE_BREAK_COMMAND"\)/)
+  assert.match(host, /return s\s*!==\s*o\s*\?\s*l\.addFront\(n\)\s*:\s*l\.addBack\(n\)/)
+  assert.match(host, /if\s*\(event\?\.shiftKey\s*===\s*true\)\s*return false;/)
+  assert.match(host, /handlers\.submit\(event\?\.ctrlKey\s*===\s*true\s*\|\|\s*event\?\.metaKey\s*===\s*true\)/)
+  assert.match(host, /Pe\$2\(["'`]KEY_ENTER_COMMAND["'`]\)/)
+  assert.match(host, /Pe\$2\(["'`]INSERT_LINE_BREAK_COMMAND["'`]\)/)
 })
 
 interface HostBundle {

@@ -31,7 +31,7 @@ import {
   questionBandPx,
 } from '../src/client/core/question-fullscreen.ts'
 import type { AnswerFieldView, QuestionBandInput } from '../src/client/core/question-fullscreen.ts'
-import { findRuleBlocks } from '../src/client/core/css-rules.ts'
+import { findRuleBlocks } from './lib/css-rules.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 import { MISC_CSS } from '../src/client/styles/misc.css.ts'
 import { BASE_CSS } from '../src/client/styles/base.css.ts'

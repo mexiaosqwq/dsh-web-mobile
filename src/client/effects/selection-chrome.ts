@@ -3,7 +3,7 @@
 // local instead of teleporting the viewport to the flow's first item.
 //
 // 2026-10-12 P1 拆分第三片：由 effects/phone-chrome.ts 逐字搬出（纯搬运，不改行为）。
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 
 /**

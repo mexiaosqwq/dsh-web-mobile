@@ -114,7 +114,7 @@ test('the inject list actually covers what the entry reaches for', () => {
 // `@deepseek-ai/*` 包都必须是「必需 peer」**；声明成 optional 却值导入 = 自相矛盾。
 const PEER_DEBT = new Map<string, string>([
   // 待决（见 续航计划 §5）：改成必需 peer，或把导入改为受守护的懒加载 / 去掉该依赖。
-  ['@deepseek-ai/dsh-client-ui-primitives', 'optional 却值导入，2 处（core/icon-compat.ts、components/file-share-controls.tsx）'],
+  ['@deepseek-ai/dsh-client-ui-primitives', 'optional 却值导入，3 处（components/ComposerFileButton.tsx、components/MobileNavToggle.tsx、components/file-share-controls.tsx）'],
 ])
 
 test('值导入的 @deepseek-ai/* 必须是必需 peer（optional peer 不得值导入）', () => {

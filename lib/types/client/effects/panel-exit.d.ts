@@ -1,13 +1,9 @@
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client';
+import type { Context as ClientContext } from '@deepseek-ai/cordis';
+import type { ILayout } from '@deepseek-ai/dsh-client-ui-layout/client';
 import type { ReconcilerTask } from '../core/reconciler-core.ts';
 /**
- * `ctx.layout.selectPanel` exists on 0.1.6-alpha.2 but NOT on rc.6, whose
- * layout face carries only toggleSidebar/openDetails/closeDetails (the same
- * generation drift `core/sessions-compat.ts` documents). The sidebar panel list
- * is an alpha.2-era surface, so on rc.6 nothing ever arms this feature — but the
- * call is capability-checked rather than assumed, so the plugin stays
- * compile-green against rc.6 typings and goes inert there instead of throwing.
- * The probe itself lives in core/layout-compat.ts so it stays unit-testable.
+ * `ctx.layout.selectPanel` is part of the `ILayout` contract in
+ * `@deepseek-ai/dsh-client-ui-layout` (>=0.3.0-rc.1).
  */
 /** The three exit routes plus the capability gate they all share. */
 export interface PanelExit {
@@ -56,11 +52,11 @@ export interface PanelExit {
  * conversation remount — no added gap, and the direction matches the drawer the
  * owner asked to copy.
  *
- * @param layout - `ctx.layout`; probed, never assumed.
+ * @param layout - `ctx.layout` (must expose `selectPanel`).
  * @returns the exit action (idempotent while an exit is in flight, so a double
  *   tap cannot queue two swaps) and the system-back reconciler task.
  */
-export declare function createPanelExit(layout: unknown): PanelExit;
+export declare function createPanelExit(layout: Pick<ILayout, 'selectPanel'>): PanelExit;
 /**
  * The system back key / back gesture exits the top layer.
  *
