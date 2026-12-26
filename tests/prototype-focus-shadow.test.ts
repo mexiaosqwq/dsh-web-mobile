@@ -35,7 +35,6 @@ const REAL = function realFocus(this: FakeInput): void {
 const { shadowFocus } = await import('../src/client/core/prototype-focus-shadow.ts')
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
-const MODEL_GUARD = readFileSync(join(ROOT, 'src/client/effects/model-menu-keyboard-guard.ts'), 'utf8')
 const SHORTCUT_GUARD = readFileSync(join(ROOT, 'src/client/effects/shortcut-modal-keyboard-guard.ts'), 'utf8')
 
 const focusOf = (id: string): void => {
@@ -77,16 +76,11 @@ test('the stale-wrapper interleaving leaves the real method installed', () => {
   assert.equal((FakeInput.prototype as unknown as { focus: unknown }).focus, REAL, 'the stale wrapper never survives')
 })
 
-test('the two keyboard guards both delegate to the shared manager', () => {
-  for (const source of [MODEL_GUARD, SHORTCUT_GUARD]) {
-    assert.match(source, /import \{ shadowFocus \} from '\.\.\/core\/prototype-focus-shadow\.ts'/)
-    assert.match(source, /release = shadowFocus\(/)
-    // Neither guard writes the prototype itself any more (comments may still
-    // name it — check the assignments).
-    assert.doesNotMatch(source, /HTMLInputElement\.prototype\.focus\s*=/)
-    assert.doesNotMatch(source, /proto\.focus =/)
-  }
-  // Each keeps its own field predicate — the manager must not merge them.
-  assert.match(MODEL_GUARD, /element\.matches\(MODEL_SEARCHBOX\)/)
+test('the keyboard guard delegates to the shared manager', () => {
+  assert.match(SHORTCUT_GUARD, /import \{ shadowFocus \} from '\.\.\/core\/prototype-focus-shadow\.ts'/)
+  assert.match(SHORTCUT_GUARD, /release = shadowFocus\(/)
+  // Comments may still name it — check the assignments.
+  assert.doesNotMatch(SHORTCUT_GUARD, /HTMLInputElement\.prototype\.focus\s*=/)
+  assert.doesNotMatch(SHORTCUT_GUARD, /proto\.focus =/)
   assert.match(SHORTCUT_GUARD, /element\.matches\(AUTOFOCUS_FIELD\)/)
 })

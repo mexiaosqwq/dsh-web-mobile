@@ -84,8 +84,7 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
 - `session-menu.ts` — touch 门控注入「删除会话」菜单项（自 fork wzxmt-zhc v2.7.0 移植）。
   守卫 = TOUCH_QUERY（每个宽度都算，横屏大平板也算）+ 行/菜单/标签选择器在场。删除当前会话后
   `toggleDrawer` 只在 mobile query 下跑。
-- `composer-keyboard-guard.ts` / `composer-keyboard-lift.ts` /
-  `shortcut-modal-keyboard-guard.ts` — 键盘守卫，共享 `core/prototype-focus-shadow.ts`
+- `composer-keyboard-guard.ts` / `shortcut-modal-keyboard-guard.ts` — 键盘守卫，共享 `core/prototype-focus-shadow.ts`
   （#84）的 focus 影子；最后一个守卫卸载时才还原真实方法，同装互不覆盖。（原第四个
   `session-focus-guard.ts` 已于 2026-11-05 删除：宿主 0.2.2 的 InputBar 在移动设备上不再
   挂载期聚焦编辑器，见 `dsh-client-ui-conversation/lib/client.js:21847-21851`；待真机验证。）
@@ -104,15 +103,14 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   可用时由 CSS 补丁 park 掉那颗原生圆钮）。历史一页的「请求完成 ≠ 树已 prepend」由配套的
   `chat-jump-history.ts` 守住：等 MutationObserver 看到真的插入（或用 eventSource 证明首条提问已在树上）
   才让调用方滚视口。
-- `workspace-chip-toggle.ts` / `team-chip-toggle.ts` / `composer-plus-toggle.ts` — 三处
-  「再点关闭」同型修补：宿主把菜单开成 `<Menu anchor={null} portal>`，触发器在 Menu 子树外，
+- `composer-plus-toggle.ts` — 「再点关闭」修补：宿主把菜单开成 `<Menu anchor={null} portal>`，触发器在 Menu 子树外，
   于是「外部 pointerdown 关闭」把自己的第二击也吃掉。
 - `aionui-compat.ts` — dsh-web-ui explorer/preview markers + sheet rise 动画。
 - `plugin-header-intro.ts` — 插件管理页滚动页首：简介跟着标题一起上移后，摘掉宿主给已
   不可见简介设的 inert（否则那行里的 info 按钮点不到）。同一形状在 layout.css.ts 的
   `plugin-page-head-intro-follows-title` 里，带 tabs 的页首不碰。
 - `file-viewer-compat.ts` / `file-share.ts` / `attachment-mention.ts` /
-  `model-menu-anchor.ts` / `plugin-card-tap.ts` / `session-row-fiber.ts` /
+  `plugin-card-tap.ts` / `session-row-fiber.ts` /
   `drawer-layer.ts`
   — 兼容与定位类，背景见各文件自己的文档块。
 - `installed-list.ts` / `preview-fullscreen.ts` — **本目录唯二没有文档块的文件**（其余 45 个的
@@ -129,9 +127,6 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
 - `composer-enter-newline.ts` — 触屏软键盘回车 = 换行（2026-11-05 owner）：宿主 KEY_ENTER_COMMAND 的
   CRITICAL 处理器把无修饰回车当发送，手机没有 Shift。本效果按 type 找回命令单例，以 addFront 优先级在宿主之前
   注册，普通回车改派 INSERT_LINE_BREAK_COMMAND；Ctrl/Cmd/Alt/Shift、组字中、候选菜单打开时放行给宿主。
-- `model-menu-keyboard-guard.ts` — 手机档：开「模型 / 推理等级」菜单不该弹软键盘（面板在 passive effect
-  里 `searchRef.current?.focus()`）。用共享 focus 影子在**捕获期 pointerdown** 就位——观察者路线赶不上
-  那个时机。
 
 ## 源码未覆盖的补充背景
 
@@ -145,10 +140,6 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
   （`core/prototype-focus-shadow.ts`，#84）给 `HTMLInputElement.prototype.focus` 注册「这个
   搜索框不聚焦」的谓词，宿主的 `focusWithoutRing` 落到影子上。影子在 MutationObserver
   （只盯 `document.body` 的 childList）里安装——微任务早于 React 被动 effect，第一帧抢焦也拦得住。
-- **`composer-keyboard-lift.ts`** — 抬升量语义：`translateY(−overlap)`，`overlap` = seat 的
-  `getBoundingClientRect().bottom` 减**可见带底** `visualViewport.offsetTop + height`（同一套
-  布局坐标；只减 height 等于假定 offsetTop=0，页面一被 iOS 平移就会把座位留在键盘后面，
-  2026-10-30 店主报障）。缩放（`scale ≠ 1`）仍 fail-open。
 - **`composer-keyboard-guard.ts`** — 上游 PR **#48**（`keepFocus` 在 `mousedown` 聚焦编辑器）。
 
 ## 新增模块时

@@ -66,7 +66,6 @@
 | `src/client/effects/aionui-compat.ts` | 0 | 8 | 0 |
 | `src/client/effects/chat-jump.ts` | 0 | 1 | 0 |
 | `src/client/effects/composer-clearance.ts` | 0 | 3 | 1 |
-| `src/client/effects/composer-keyboard-lift.ts` | 0 | 2 | 0 |
 | `src/client/effects/composer-plus-toggle.ts` | 0 | 1 | 0 |
 | `src/client/effects/drawer-close.ts` | 0 | 10 | 0 |
 | `src/client/effects/drawer-jank-bypass.ts` | 0 | 5 | 5 |
@@ -80,8 +79,6 @@
 | `src/client/effects/gesture-toggle.ts` | 0 | 3 | 0 |
 | `src/client/effects/has-gate-markers.ts` | 0 | 19 | 4 |
 | `src/client/effects/header-metrics.ts` | 0 | 0 | 1 |
-| `src/client/effects/model-menu-anchor.ts` | 0 | 3 | 0 |
-| `src/client/effects/model-menu-keyboard-guard.ts` | 0 | 1 | 0 |
 | `src/client/effects/panel-exit.ts` | 0 | 11 | 1 |
 | `src/client/effects/plugin-card-tap.ts` | 0 | 2 | 0 |
 | `src/client/effects/plugin-header-intro.ts` | 0 | 0 | 1 |
@@ -89,9 +86,8 @@
 | `src/client/effects/right-drawer-marker.ts` | 0 | 0 | 2 |
 | `src/client/effects/session-menu.ts` | 0 | 7 | 0 |
 | `src/client/effects/sidebar-swipe.ts` | 0 | 1 | 0 |
-| `src/client/effects/workspace-chip-toggle.ts` | 0 | 1 | 0 |
 | `src/client/platform/composer-anchor.ts` | 0 | 1 | 0 |
 | `src/client/platform/frame.ts` | 0 | 1 | 0 |
-| **合计** | **1047** | **581** | **71** |
+| **合计** | **1047** | **574** | **71** |
 
 <!-- END:inventory -->

@@ -1,8 +1,7 @@
 /** How far the page scroll offset and the visual viewport's offsetTop may drift before the
- *  screen-space model counts as unverified. Same value and reasoning as
- *  composer-keyboard-lift.ts's CHANNEL_TOLERANCE_PX, restated here because
- *  core/ may not import effects/ (layer direction) and the tolerance is part
- *  of this module's fail-open contract, not of that effect. */
+ *  screen-space model counts as unverified: covers rounding and event-order jitter,
+ *  still small enough to catch a real visual-viewport pan (part of this module's
+ *  fail-open contract). */
 export declare const SCROLL_CHANNEL_TOLERANCE_PX = 24;
 /** Occlusion is only real from 1px on: sub-pixel overlap is rect rounding, not
  *  a hidden editing row. Entering at 0 would also flip the marker on every

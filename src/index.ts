@@ -1,12 +1,9 @@
 /**
  * dsh-web-mobile, node half. Mostly a client UI plugin: apply() exists so the
- * plugin appears in the host Loader. It installs transparent gzip/brotli
- * compression for large JSON responses (long-session history is megabytes on
- * a phone; patches http.ServerResponse.prototype, disposer restores it), and
- * — ported from community-fork wzxmt-zhc v2.7.0 — the ONE host capability the
- * mobile drawer needs that the harness does not provide: deleting a session
- * (the host session menu only knows rename / fork / archive; archive only
- * hides a row).
+ * plugin appears in the host Loader. It registers — ported from community-fork
+ * wzxmt-zhc v2.7.0 — the ONE host capability the mobile drawer needs that the
+ * harness does not provide: deleting a session (the host session menu only
+ * knows rename / fork / archive; archive only hides a row).
  *
  * `POST /api/mobile-nav.session.delete` receives `{ sessionId }` and hands
  * the work to `deleteSession()` (see `delete-session.ts`). Services are read
@@ -19,7 +16,6 @@
  * @deepseek-ai packages, so all host faces are declared structurally below.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { installResponseCompression } from './compress.js'
 import { deleteSession, type DeleteSessionDeps, type DeleteSessionResult } from './delete-session.js'
 
 /** Minimal structural slice of the host cordis Context that apply() needs. */
@@ -117,11 +113,6 @@ function respond(res: ServerResponse, status: number, body: unknown): void {
 export const name = 'dsh-web-mobile'
 
 export function apply(ctx: HostContext): void {
-  // Transparent gzip/brotli for large JSON responses (long-session history
-  // is megabytes on a phone). Patches http.ServerResponse.prototype; the
-  // disposer restores it on plugin unload/reload.
-  ctx.effect(() => installResponseCompression(), 'dsh-web-mobile: response compression')
-
   // Session-delete route (port of fork wzxmt-zhc v2.7.0). Registers once the
   // web route registry exists; the persistence / session / agent / workspace
   // services are read per request so host shapes without them degrade to a

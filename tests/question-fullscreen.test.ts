@@ -575,8 +575,6 @@ test('the fullscreen effect adds no scroll listener and no per-frame work', () =
   // 本效果也不许自己挂滚动监听（量只在视口事件/聚焦/点击这几个 episode 上跑）。
   assert.ok(!/addEventListener\('scroll'/.test(EFFECT), 'the effect must not listen to scroll')
   assert.ok(!/visualViewport\?\.addEventListener\('scroll'/.test(EFFECT))
-  // 唯一允许在滚动路径上的插件代码是 model-menu-anchor 的 document 捕获监听，
-  // 且它在菜单关着时零查询（见该文件头「成本」两轮优化）。
   assert.ok(!/addEventListener\('touchmove'/.test(EFFECT))
 })
 
