@@ -451,7 +451,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
    click chain cannot swallow its buttons) and carried the base z 55/56, so the
    drawer covered its left 272px (measured: elementFromPoint inside that band hit
    the drawer's own button, and the confirm card is 358px wide starting at x=8). */
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   body[data-mobile-nav-drawer-open] [role="menu"] {
     z-index: 1400 !important;
   }
@@ -570,7 +570,7 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
    aria-selected / aria-pressed / own :active states keep their look — and
    :focus-visible outlines are untouched. Desktop and narrow mouse windows
    never enter this block (MOBILE_QUERY + hover: none). */
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   @media (hover: none) {
     html,
     body {
@@ -789,7 +789,7 @@ html[data-mobile-nav-selecting] [data-mobile-nav="chat-jump"] > button,
   outline-offset: -2px;
 }
 
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   /* @patch
      id: chat-jump-native-tail-parking
      for: dsh-client-ui-chat 的独立回底圆钮 button[class*="_toBottom"]
@@ -817,10 +817,10 @@ html[data-mobile-nav-selecting] [data-mobile-nav="chat-jump"] > button,
   }
 }
 
-/* 宽屏触屏（≥1024，壳不生效）同样拿到删除三件套（TOUCH_QUERY 每一档都武装），
+/* 宽屏触屏（≥768，壳不生效）同样拿到删除三件套（TOUCH_QUERY 每一档都武装），
    毛玻璃降级按同一口径覆盖这一档；鼠标/无指针窗口由 misc.css 的
    @media (pointer: fine), (pointer: none) 隐藏，本来就不会显示。 */
-@media (min-width: 1024px) and (pointer: coarse) {
+@media (width >= 768px) and (pointer: coarse) {
   [data-mobile-nav="delete-dialog"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;

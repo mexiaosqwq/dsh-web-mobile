@@ -41,10 +41,10 @@ test('phone-chrome maintains the keyboard-less viewport height', () => {
   assert.match(VIEWPORT, /stableValue = ''/)
 })
 
-test('the two keyboard-facing cards size themselves off that variable', () => {
-  assert.notEqual(
+test('the keyboard-facing shortcut card sizes itself off that variable (settings sheet is fullscreen on phones)', () => {
+  assert.equal(
     LAYOUT.indexOf('max-height: min(800px, calc(' + VAR + ' - 24px - env(safe-area-inset-top, 0px)));'),
-    -1, 'settings sheet must cap on the stable viewport height')
+    -1, 'dead min-width:768 settings card block removed after narrowing mobile query to <768px')
   assert.notEqual(
     LAYOUT.indexOf('max-height: min(760px, calc(' + VAR + ' - 24px - env(safe-area-inset-top, 0px))) !important;'),
     -1, 'shortcut card must cap on the stable viewport height')

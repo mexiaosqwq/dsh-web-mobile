@@ -62,7 +62,7 @@ const COOKIE = process.env.DSH_PROBE_COOKIE || ''
 const CHROME = process.env.DSH_PROBE_CHROME || 'chromium'
 const SESSION_ID = process.env.DSH_PROBE_SESSION_ID || ''
 const PORT = 9362
-const MOBILE_QUERY = '(max-width: 1023px) and (pointer: coarse)'
+const MOBILE_QUERY = '(width < 768px) and (pointer: coarse)'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const failures = []

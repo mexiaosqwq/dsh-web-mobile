@@ -48,7 +48,7 @@ test('model-seat rules live inside the mobile composer row section', () => {
   // hover:none). Find the MOBILE query opening before the section and prove
   // its block is still open at the section by counting braces (comments
   // stripped - they may quote braces).
-  const MOBILE_MEDIA = '@media (max-width: 1023px) and (pointer: coarse)'
+  const MOBILE_MEDIA = '@media (width < 768px) and (pointer: coarse)'
   const mediaAt = LAYOUT.indexOf(MOBILE_MEDIA)
   assert.notEqual(mediaAt, -1, 'mobile media query not found')
   assert.ok(mediaAt < sectionStart, 'mobile block must open before the section')

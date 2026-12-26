@@ -227,7 +227,7 @@ async function main() {
     // so no mobile rule (including the closed slot) can match at any width. The
     // pane's own width is the host's business and is NOT a valid proxy here -
     // the desktop column happens to be 280px too.
-    const mobileQuery = await evaluate(`matchMedia('(max-width: 1023px) and (pointer: coarse)').matches`)
+    const mobileQuery = await evaluate(`matchMedia('(width < 768px) and (pointer: coarse)').matches`)
     record(desktop.frame === false && desktop.transform === 'none' && mobileQuery === false,
       '5.desktop-zero-impact',
       `frame=${desktop.frame} transform=${desktop.transform} mobileQuery=${mobileQuery} width=${desktop.width}`)

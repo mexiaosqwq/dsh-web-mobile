@@ -31,7 +31,7 @@ export interface ComposerFileButtonProps extends PropsRuntime<'conversation.inpu
  * `locked` / `addFiles === undefined` arms are package-private, so a missing
  * session seat also disables the control. Hidden on mouse-driven windows at
  * every width (the shared desktop hide block in misc.css.ts); wide touch
- * (tablet ≥1024 + coarse pointer) puts it back in that file's tablet block (#259).
+ * (tablet ≥768 + coarse pointer) puts it back in that file's tablet block (#259).
  */
 export function ComposerFileButton({ useInput, useSession, t }: ComposerFileButtonProps) {
   const busy = useInput((state) => state.phase !== 'plain')

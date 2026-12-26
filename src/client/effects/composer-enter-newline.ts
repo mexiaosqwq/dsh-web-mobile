@@ -27,7 +27,7 @@ import { installMobileEffect } from '../platform/breakpoints.ts'
  * 对象即可注册；找不到（宿主换编辑器 / 未来改名）就什么都不做，回车保持宿主原样。
  * 编辑器实例取自 contenteditable 根上的 `__lexicalEditor`（Lexical 自己写的反向引用）。
  *
- * 作用域：MOBILE_QUERY（<1024 且粗指针）。平板 768–1023 同样生效（软键盘一样没有 Shift）。
+ * 作用域：MOBILE_QUERY（<768 且粗指针）。平板 ≥768 保持宿主原生行为。
  * 每次编辑器根获得焦点时幂等挂钩（会话切换 / 子代理视图会换新编辑器）。
  */
 

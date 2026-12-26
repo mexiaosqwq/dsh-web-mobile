@@ -75,7 +75,7 @@ const MEASURE = `(() => {
   const sb = box(scroll), ib = box(input)
   return JSON.stringify({
     card: true,
-    mobileQuery: matchMedia('(max-width: 1023px) and (pointer: coarse)').matches,
+    mobileQuery: matchMedia('(width < 768px) and (pointer: coarse)').matches,
     scroll: { ...sb, clientH: scroll.clientHeight, scrollH: scroll.scrollHeight, scrollTop: scroll.scrollTop, overflowY: getComputedStyle(scroll).overflowY },
     input: { ...ib, minH: getComputedStyle(input).minHeight, inlineH: input.style.height || null },
     placeholder: ph === null ? null : box(ph),

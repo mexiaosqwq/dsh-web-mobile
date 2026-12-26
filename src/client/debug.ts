@@ -106,7 +106,7 @@ export function installDebugBadge(ctx: ClientContext): void {
         `build rev ${rev ?? '?'} (diag chips)`,
         `URL ${location.pathname}${location.search}`,
         `W ${innerWidth} x ${innerHeight} dpr ${devicePixelRatio}`,
-        `mq≤1023 ${matchMedia(MOBILE_QUERY).matches}  mq≥1024 ${matchMedia(DESKTOP_QUERY).matches}`,
+        `mq<768 ${matchMedia(MOBILE_QUERY).matches}  mq≥768 ${matchMedia(DESKTOP_QUERY).matches}`,
         `safeTop ${frame === null ? 'n/a' : getComputedStyle(frame).getPropertyValue('--dsha-safe-area-inset-top').trim() || 'unset'}  framePad ${frame === null ? 'n/a' : getComputedStyle(frame).paddingTop}  rightPanel ${rightPanel()}`,
         `env(inset) ${envInset()}  vvOffsetTop ${Math.round(window.visualViewport?.offsetTop ?? -1)}  standalone ${matchMedia('(display-mode: standalone)').matches}  dsha ${typeof (window as { DSHA?: unknown }).DSHA !== 'undefined'}`,
         `css ${q('style[data-plugin-css*="mobile"]')}  frame ${!!frame}`,

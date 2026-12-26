@@ -170,7 +170,7 @@ async function main() {
     const rule = rules.find((r) => /position:\s*absolute/.test(r.css))
     record(Boolean(rule), '1.pin-rule-injected', JSON.stringify(rules.map((r) => r.css.slice(0, 48))))
     record(Boolean(rule) && /right:\s*8px/.test(rule.css), '1.pin-rule-declaration', rule ? rule.css : 'absent')
-    record(Boolean(rule) && /max-width:\s*1023px/.test(rule.media) && /pointer:\s*coarse/.test(rule.media), '1.rule-in-mobile-branch', rule ? rule.media : 'absent')
+    record(Boolean(rule) && /width < 768px/.test(rule.media) && /pointer:\s*coarse/.test(rule.media), '1.rule-in-mobile-branch', rule ? rule.media : 'absent')
 
     // ---- 2. pinned to the right corner, level with the toggle ----
     const measure = `(() => {

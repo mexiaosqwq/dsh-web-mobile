@@ -3,7 +3,7 @@
 // and closes in this file. Concatenation order still matters for the
 // cascade (compat intentionally overrides layout), just not for syntax.
 
-export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
+export const COMPAT_CSS = `@media (width < 768px) and (pointer: coarse) {
   /* dsh-web-ui sidebar entries (task board / ssh) sit flush against each
      other — give the injected rows breathing room. */
   button[data-dsh-taskboard-entry],
@@ -333,7 +333,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      right gap mirrors the left; cap at the card's original border-box size
      (360px content + 24px padding + 2px border) so tablets keep the
      intended card width instead of stretching. Desktop is untouched: the
-     frame marker only exists below 1024px. */
+     frame marker only exists below 768px. */
   [data-mobile-nav="frame"] .meme-picker {
     left: 0 !important;
     right: 0 !important;
@@ -382,7 +382,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      drag-handle affordance, breathing room, and softer top radius; the
      inner viewport keeps scrolling. Scoped to the agent-preset item class
      (_5cW4aa_* on 0.3.0-rc.4) so other role=menu dropdowns (model/access
-     mode) are untouched. Desktop ≥1024px is outside the media query, so it keeps the
+     mode) are untouched. Viewports ≥768px are outside the media query, so they keep the
      official large dropdown. */
   /* agent-preset 菜单依赖 @deepseek-ai/dsh-client-ui-agent-preset 的 CSS Module 哈希：0.3.0-rc.4 的菜单项是 _5cW4aa_item（PresetPicker.module.css）；升级该包时对账（compat-contracts 的 agent-preset-menu）。 */
   [role="menu"][data-mobile-nav-preset-menu] {
@@ -500,7 +500,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
     pointer-events: none;
   }
 
-  /* ---------- Markdown 表格：移动全档（≤1023px）不再被压成「一字一行」 ----------
+  /* ---------- Markdown 表格：手机档（width < 768px）不再被压成「一字一行」 ----------
      2026-10-06 真机报障：6 列宽表在 390px 上被 table-layout:auto 压到每列
      1~2 字宽，表头竖排成一列单字，完全不可读。宿主 chat 包（ui-chat）只给
      表格外面套了 .md-table-wide —— 用容器查询单位做「出血加宽」
@@ -510,9 +510,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      这里补齐两件事：给单元格一个最小宽度下限 + 让包裹层横向滚动。
      th 允许 nowrap（表头本来就短、竖排最难看），td 只设下限、长句仍可换行，
      不会把表格撑到无法阅读的宽度。
-     覆盖移动全档（≤1023px + pointer: coarse）：issue #309 实测 834×1194 平板档
-     命中移动壳却拿不到原来卡在 ≤767px 门内的表格规则 —— 宽表被压窄、表头竖排、
-     带 hover 主指针的触屏设备失去手指横滑。桌面（≥1024 / pointer: fine）不命中。 */
+     覆盖移动全档（width < 768px + pointer: coarse）；桌面与平板（≥768 / pointer: fine）不命中。 */
   [data-mobile-nav="frame"] .md-table-wide {
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
@@ -543,7 +541,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
    C 面板顶部「原始数据 ▾」—— 原生 select 的 UA 箭头，同样 11px。
    行高 30px 是宿主虚拟化的常量（client.js 里 size/estimateSize 与 sticky 偏移
    多处写死 30，且没有 measureElement），所以只放大控件本身，绝不改行高。 */
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   /* @patch
      id: session-inspector-disclosure-size
      for: @deepseek-ai/dsh-experimental-session-inspector 0.2.1-rc.2（CSS 模块哈希前缀 GTtnTq）
@@ -596,7 +594,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   }
 }
 
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   /* @patch
      id: statistics-table-mobile-width
      for: @deepseek-ai/dsh-experimental-client-ui-stats 0.2.2-rc.1（OiOZ0a_table，11 列固定百分比）
@@ -618,7 +616,7 @@ export const COMPAT_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
    until: 上游给该画布提供无滤镜的移动端形态，或不再对 canvas 应用 filter —— 届时删本块
    test: tests/css-rules.test.ts
 */
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   /* 【2026-12-18 清单 P0-1】home-whale 画布在 0.3.0-rc.4 的类名是
      q08b7a_canvas（模块哈希）。按仓库规矩用哈希子串匹配、绝不写属性后缀：
      宿主换代换哈希时这条自然失配（inert），不会误伤别的 canvas。只关滤镜，

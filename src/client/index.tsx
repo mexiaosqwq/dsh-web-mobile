@@ -183,7 +183,7 @@ export function apply(ctx: ClientContext): void {
     }
   }, 'dsh-web-mobile: styles')
 
-  // 宽屏触屏（平板 ≥1024）：只补一颗一键设置齿轮，布局仍交给宿主原生。
+  // 宽屏触屏（平板 ≥768）：只补一颗一键设置齿轮，布局仍交给宿主原生。
   installTabletQuickSettings(ctx)
 
 

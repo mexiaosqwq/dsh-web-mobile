@@ -12,7 +12,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { COMPAT_CSS } from '../src/client/styles/compat.css.ts'
 
-const MOBILE_GATE = '@media (max-width: 1023px) and (pointer: coarse) {'
+const MOBILE_GATE = '@media (width < 768px) and (pointer: coarse) {'
 const PHONE_GATE = '@media (max-width: 767px)'
 
 const withoutComments = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, ' ')

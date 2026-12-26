@@ -532,7 +532,7 @@ test('the injected control is hidden outside the mobile branch', () => {
   // pitfalls §断点与设备: every data-mobile-nav control must be in the desktop
   // hide block, as the last line of defence for a dispose race.
   assert.ok(MISC_CSS.includes('[data-mobile-nav="question-expand"]'))
-  const hide = /@media \(min-width: 1024px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(MISC_CSS)
+  const hide = /@media \(width >= 768px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(MISC_CSS)
   assert.ok(hide !== null)
   assert.match(hide[1] ?? '', /\[data-mobile-nav="question-expand"\]/)
 })

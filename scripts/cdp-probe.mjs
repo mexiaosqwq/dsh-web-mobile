@@ -214,7 +214,7 @@ async function setViewport(client, width, height, mobile) {
     deviceScaleFactor: mobile ? 2 : 1,
     mobile: !!mobile,
   });
-  // MOBILE_QUERY is "(max-width: 1023px) and (pointer: coarse)"; headless has
+  // MOBILE_QUERY is "(width < 768px) and (pointer: coarse)"; headless has
   // no pointer at all, so the mobile branch arms only with touch emulation.
   // Desktop viewports must disable it or the coarse guard never releases.
   await client.send('Emulation.setTouchEmulationEnabled', {
@@ -519,9 +519,9 @@ async function runCoreScenario(client, config, signal, pageErrors) {
   });
   pass('desktop.no-op', 'frame=absent controls=hidden');
 
-  // Exact 1024px boundary: still desktop (mobile query is max-width: 1023px).
-  await setViewport(client, 1024, 800, false);
-  await waitFor('desktop boundary 1024 no-op', config.timeoutMs, signal, async () => {
+  // Exact 768px boundary: still non-mobile (mobile query is width < 768px).
+  await setViewport(client, 768, 800, false);
+  await waitFor('desktop boundary 768 no-op', config.timeoutMs, signal, async () => {
     const state = await client.evaluate(`(() => {
       const visible = (selector) => {
         const element = document.querySelector(selector);
@@ -538,7 +538,7 @@ async function runCoreScenario(client, config, signal, pageErrors) {
     })()`);
     return !state.frame && !state.toggleVisible && !state.fabVisible ? state : null;
   });
-  pass('desktop.boundary-1024', 'frame=absent controls=hidden');
+  pass('desktop.boundary-768', 'frame=absent controls=hidden');
 
   // Narrow viewport, mouse pointer: the width condition matches and the pointer
   // condition does not, which is the one state no other scene covers. Both
@@ -560,7 +560,7 @@ async function runCoreScenario(client, config, signal, pageErrors) {
       };
       const pointer = (feature) => window.matchMedia('(' + feature + ')').matches;
       return {
-        widthMatches: window.matchMedia('(max-width: 1023px)').matches,
+        widthMatches: window.matchMedia('(width < 768px)').matches,
         coarse: pointer('pointer: coarse'),
         fine: pointer('pointer: fine'),
         none: pointer('pointer: none'),
@@ -578,10 +578,10 @@ async function runCoreScenario(client, config, signal, pageErrors) {
     );
   });
 
-  // Exact 1023px boundary: still mobile, so the frame and an open control must
+  // Exact 767px boundary: still mobile, so the frame and an open control must
   // come back.
-  await setViewport(client, 1023, 800, true);
-  await waitFor('mobile boundary 1023 re-arm', config.timeoutMs, signal, async () => {
+  await setViewport(client, 767, 800, true);
+  await waitFor('mobile boundary 767 re-arm', config.timeoutMs, signal, async () => {
     const state = await client.evaluate(`(() => {
       const visible = (selector) => {
         const element = document.querySelector(selector);
@@ -600,7 +600,7 @@ async function runCoreScenario(client, config, signal, pageErrors) {
     })()`);
     return state.frame && state.collapsed === true && (state.toggleVisible || state.fabVisible) ? state : null;
   });
-  pass('mobile.boundary-1023', 'frame=present control=visible collapsed=true');
+  pass('mobile.boundary-767', 'frame=present control=visible collapsed=true');
 
   // Narrow breakpoint re-arm: frame back, an open control visible, and the
   // drawer closed again so the next scenario starts from a stable state.

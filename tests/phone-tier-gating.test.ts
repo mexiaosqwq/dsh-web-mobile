@@ -74,10 +74,9 @@ test('phone-tuned header numbers stay behind the ≤767px coarse gate', () => {
   }
 })
 
-test('the phone gate is narrower than the mobile scope it lives in', () => {
+test('the phone gate is present inside the mobile scope', () => {
   const css = stripComments(layoutSource())
-  // MOBILE_QUERY 覆盖 ≤1023px；手机档必须比它窄，平板档才留得住上游排布。
-  assert.ok(css.includes('(max-width: 1023px) and (pointer: coarse)'))
+  assert.ok(css.includes('(width < 768px) and (pointer: coarse)'))
   assert.ok(css.includes(GATE))
-  assert.ok(!css.includes('@media (max-width: 1023px) and (pointer: coarse) {\n    @media (max-width: 1023px)'))
+  assert.ok(!css.includes('@media (max-width: 1023px) and (pointer: coarse)'))
 })

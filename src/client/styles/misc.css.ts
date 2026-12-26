@@ -2,7 +2,7 @@
 // Self-contained: each section (composer / tablet / desktop) carries its own
 // media query.
 
-export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
+export const MISC_CSS = `@media (width < 768px) and (pointer: coarse) {
   /* ---------- hero composer on mobile ----------
      The official hero card carries a 2-line textarea plus a tall tool row,
      which reads oversized on a phone. Tighten the empty-state rhythm: keep
@@ -76,7 +76,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      its order 0 — raising it past the input card's order 0 would drop it
      below the composer entirely (2026-08-16 regression, fixed). The queue
      strip (order 20) keeps hugging the input card. Desktop untouched (this
-     block lives inside the max-width: 1023px media query). */
+     block lives inside the width < 768px media query). */
   [data-slot="conversation.input.dock"] [data-gitgraph-chip-anchor] {
     order: -1 !important;
   }
@@ -118,7 +118,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
       segment, and keep a horizontal scroll as the fallback for the narrowest
       phones so the tail can still be swiped into view. The scrollbar stays
       hidden, so the pill still reads as one pill. Desktop untouched: this
-      block lives inside the max-width: 1023px media query. */
+      block lives inside the width < 768px media query. */
   [data-slot="conversation.input.dock"] .dsws-capsule {
     gap: 1px 3px !important;
     padding: 3px 4px !important;
@@ -290,59 +290,14 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   }
 }
 
-/* ---------- tablet / wide mobile: keep sheets from becoming full-width ----------
-   Below 768px the near-full-width sheets are the right call for a phone.
-   On wider but still sub-desktop viewports (foldables, tablet portrait,
-   desktop-mode tall windows) the same full-bleed sheet leaves content
-   clustered at the left edge with a large dead zone on the right. Cap and
-   center the modal sheets and the aionui bottom sheets instead. */
-@media (min-width: 768px) and (max-width: 1023px) and (pointer: coarse) {
-  /* Centered, never edge-to-edge — for the modal shapes below, not for every
-     modal dialog. Covered: modals that are not sheet-shaped, plus sheet-shaped
-     ones with neither a navigation element nor a directory picker. A modal
-     that is sheet-shaped AND carries the directory picker is left out on
-     purpose — layout.css.ts holds the dedicated rule for it. The settings
-     sheet has a higher-specificity full-width rule above, so repeat its
-     selector here to win; the generic export/other-modal rule is covered by
-     the second selector. */
-  [aria-modal="true"][data-mobile-nav-settings-sheet],
-  [aria-modal="true"][data-mobile-nav-plain-modal] {
-    left: 0 !important;
-    right: 0 !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-    width: min(calc(100vw - 32px), 720px) !important;
-    max-width: min(calc(100vw - 32px), 720px) !important;
-  }
-
-  /* The dsh-web-ui explorer / preview bottom sheets: same treatment — keep
-     the mobile bottom-sheet behavior, but stop them spanning the full width. */
-  [data-aionui-explorer-col],
-  [data-aionui-preview-col] {
-    left: 0 !important;
-    right: 0 !important;
-    width: min(calc(100vw - 32px), 720px) !important;
-    margin-left: auto !important;
-    margin-right: auto !important;
-  }
-
-  /* Settings sections (e.g. Agent presets) often carry a desktop max-width
-     (720px) that leaves a dead strip on the right once the sheet is capped to
-     the same width; let them fill the sheet body instead. */
-  [data-mobile-nav-modal] [class*="_section"] {
-    width: 100% !important;
-    max-width: none !important;
-  }
-}
-
 /* ---------- desktop / non-touch: the mobile controls must never appear ----------
-   Exact complement of the mobile query "(max-width: 1023px) and (pointer:
-   coarse)" as a comma list (NOT A or NOT B): any viewport ≥1024px, plus any
+   Exact complement of the mobile query "(width < 768px) and (pointer:
+   coarse)" as a comma list (NOT A or NOT B): any viewport ≥768px, plus any
    narrow viewport whose primary pointer is a mouse (fine) or absent (none).
    The pointer terms are what keep the header Files button off narrow desktop
    windows — the slot renders the buttons at every width, so before this the
    only guard was the width term (2026-08-30 PC leak: split windows and OS
-   display scaling dropped the CSS viewport below 1024px and armed the whole
+   display scaling dropped the CSS viewport below 768px and armed the whole
    mobile shell on desktop).
 
    The session-delete trio (menu item + confirm/error dialog) is the ONE
@@ -350,7 +305,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
    every width — large tablets in landscape), so it lives in the pointer-only
    block below instead of this width arm. */
 
-@media (min-width: 1024px), (pointer: fine), (pointer: none) {
+@media (width >= 768px), (pointer: fine), (pointer: none) {
   [data-mobile-nav="toggle"],
   [data-mobile-nav="files"],
   [data-mobile-nav="file-upload"],
@@ -380,13 +335,13 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
   }
 }
 
-/* 宽屏触屏（≥1024，壳不生效）同样没有 hover：会话行的 ⋯ 必须常显。
+/* 宽屏触屏（≥768，壳不生效）同样没有 hover：会话行的 ⋯ 必须常显。
    宿主只在 :hover / menuOpen 时显示 _rowActions（dsh-client-ui-workspace），
    而这一档没有移动壳的帧内规则兜底（手机档那条在 layout.css 的 frame 作用域里），
    于是触屏平板点不到重命名 / 分叉 / 归档 / 删除 —— 只按指针门挂上同一条可见性
    规则，不动行内布局（标题仍是 flex:1 + min-width:0 自己让位）。
    与 session-delete 三件套同一门控口径：粗指针在任何宽度都成立。 */
-@media (min-width: 1024px) and (pointer: coarse) {
+@media (width >= 768px) and (pointer: coarse) {
   [class*="sessionRow"] [class*="_rowActions"] {
     display: inline-flex !important;
   }
@@ -498,7 +453,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
      这里把「预设」用 order 提到最前（留在标题旁），其余状态入口用一对对称的
      margin:auto 居中 —— 对称 margin 的好处是：后台任务 chip 出现/消失时，
      整组的**中心点不动**，只有两翼伸缩，不会像左对齐那样把标题区推来推去。
-     只作用于 ≥1024 + 粗指针（平板原生布局档），≤1023 的壳与桌面都不命中。 */
+     只作用于 ≥768 + 粗指针（平板原生布局档），<768 的壳与桌面都不命中。 */
   [class*="titleCluster"] [class*="headerActions"] {
     flex: 1 1 auto !important;
   }
@@ -569,7 +524,7 @@ export const MISC_CSS = `@media (max-width: 1023px) and (pointer: coarse) {
 /* 抽屉打开时，「更多」菜单（宿主 PanelMoreMenu，align=start、宽 288）从锚点
    左缘起算会越过 min(88vw,280px) 的抽屉右缘。把菜单钉在抽屉内：左缘 8px、
    宽度跟着抽屉算，右侧留 8px。 */
-@media (max-width: 1023px) and (pointer: coarse) {
+@media (width < 768px) and (pointer: coarse) {
   body[data-mobile-nav-drawer-open] > [role="menu"][class*="moreMenu"] {
     left: 8px !important;
     right: auto !important;

@@ -15,9 +15,9 @@ import { readFile } from 'node:fs/promises'
 const layout = await readFile(new URL('../src/client/styles/layout.css.ts', import.meta.url), 'utf8')
 const rightMarker = await readFile(new URL('../src/client/effects/drawer-markers.ts', import.meta.url), 'utf8')
 
-/** The phone tier block, extracted by its own media query. */
+/** The push-card drawer block inside the phone tier, extracted by its nested 2-space query. */
 const phone = (): string => {
-  const start = layout.indexOf('@media (width < 768px) and (pointer: coarse) {')
+  const start = layout.indexOf('  @media (width < 768px) and (pointer: coarse) {')
   assert.notEqual(start, -1, 'phone tier block exists')
   // Brace-match so a nested @media (prefers-reduced-motion) inside the block
   // cannot truncate the slice.
@@ -57,19 +57,19 @@ test('opening or closing does not change frame-wide inherited progress', () => {
     'drawer state must not propagate through inherited custom properties')
 })
 
-test('the veil follows both the left drawer and the right files sheet', () => {
+test('the left drawer veil uses hit ::after while the right files panel uses native fullscreen', () => {
   const block = phone()
   // `[^{]*` because the zero-opacity rule carries a selector list.
   assert.match(block, /\[data-mobile-nav-dim="1"\]::after[^{]*\{[^}]*opacity: 0;/)
   assert.match(block,
     /\[data-mobile-nav="frame"\] > \[data-mobile-nav="hit"\]::after \{[^}]*background: var\(--mobile-drawer-veil\);/,
-    '手机档由零子节点 hit ::after 统一绘制轻纱，拖拽时实时跟手渐浓/渐浅')
-  assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="hit"\] \{[^}]*z-index: 11;[^}]*opacity: 1;/,
-    '右侧文件栏打开时由 hit 承接轻纱遮罩并压在顶栏(10)上、右栏(12)下')
+    '手机档由零子节点 hit ::after 绘制左抽屉轻纱，拖拽时实时跟手渐浓/渐浅')
+  assert.doesNotMatch(block,
+    /\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="hit"\]/,
+    '右侧全屏面板不得再点亮 hit 遮罩或吞掉点击')
   assert.match(block,
     /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\] > \[data-mobile-nav="hit"\] \{\s*z-index: 11;/,
-    '左栏闭合态 hit 保持 z-index 11，右侧关闭淡出不跳层')
+    '左栏闭合态 hit 保持 z-index 11')
 })
 
 test('the closing pre-fade never falls back to the black scrim', () => {
@@ -113,7 +113,7 @@ test('performance red line: no opacity, filter, radius, clip, or shadow on the c
     '抽屉热路径不得用 [class*="_centerCol/_sidebarCol"] 触发 Blink 全树 class 样式失效')
 })
 
-test('push-card illusion rides the full-width hit overlay in lockstep with centerCol and right drawer stays flat translate3d', () => {
+test('push-card illusion rides the full-width hit overlay for the left drawer and right panel stays native fullscreen', () => {
   const block = phone()
   assert.match(block, /--mobile-drawer-ease: cubic-bezier\(0\.22, 0\.61, 0\.36, 1\);/, '使用平滑 easeOutCubic 曲线')
   // Left drawer: flat sheet; the full-width zero-child hit layer carries the
@@ -131,24 +131,26 @@ test('push-card illusion rides the full-width hit overlay in lockstep with cente
   assert.match(block,
     /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="left"\] > \[data-mobile-nav="hit"\]::before,/,
     '左侧拖拽显隐仅绑定 drag="left"，避免右滑手势点亮左侧卡片遮罩')
-  assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-mobile-drawer-drag="right"\] > \[data-mobile-nav="hit"\]::after \{[^}]*visibility: visible;/,
-    '右侧拖拽显隐绑定 drag="right"，随手指进度渐浓/渐浅')
-  // Right files sheet: clean flat sheet (no bezel mirror), pure translate3d + compositing hints.
+  assert.doesNotMatch(block,
+    /\[data-mobile-drawer-drag="right"\]/,
+    '右侧全屏面板不再绑定 hit 拖拽遮罩')
+  // Right files panel: handed back to host 0.3.0-rc.4 native 100vw fullscreen.
   assert.doesNotMatch(block, /\[data-mobile-nav="frame"\]::before/, '右栏不再画对称卡片遮罩')
+  assert.doesNotMatch(block,
+    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] \{[^}]*width: var\(--mobile-drawer-width\)/,
+    '右栏不得再被截为 80vw（避免左侧 78px 残影）')
+  assert.doesNotMatch(block,
+    /^\s*\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform:/m,
+    '右栏 dockkit 不再覆盖为 80vw 偏移，交还宿主原生全屏滑入/收起')
   assert.match(block,
-    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform: translate3d\(/,
-    '右栏走 translate3d')
+    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\]\) \{[^}]*touch-action:\s*pan-y pinch-zoom;/,
+    '右栏保留 pan-y pinch-zoom 以保证右滑关闭手势不被浏览器抢占')
   assert.match(block,
-    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*will-change: transform;/,
-    '右栏声明合成提示')
-  assert.match(block,
-    /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*backface-visibility: hidden;/,
-    '右栏固定合成层')
-  // Moving center column keeps compositing hints without radius/clip/shadow churn.
+    /html\[data-mobile-drawer-prewarm\] \[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform:\s*translate3d\(calc\(\(100vw \+ 1px\) \* var\(--mobile-drawer-side\)\), 0, 0\) !important;/,
+    '预热期右栏停靠在屏外 100vw+1px，避免露出左侧残影')
+  // Moving center column (left drawer only) keeps compositing hints without radius/clip/shadow churn.
   for (const selector of [
     '[data-mobile-nav="frame"]:not([data-sidebar-collapsed], [data-mobile-drawer-closing]) > [data-mobile-nav="center"]',
-    '[data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="center"]',
     '[data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="center"]',
   ]) {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -197,20 +199,15 @@ test('reduced motion drops the tween, not the state', () => {
     '减少动效下时长归零（状态仍到位）')
 })
 
-test('right push pose is driven by a local frame marker, not a whole-tree :has', () => {
+test('right panel never pushes center or activates hit, and phone rules avoid whole-tree :has', () => {
   const block = phone()
-  // The three derived poses used to key on
-  // frame:has([data-sidebar-right-panel][data-sidebar-right-open]:not([hidden],[hidden]*)).
-  // On a 10k+ node conversation that relational search dominated the frame cost.
-  // A mutation-synced local marker carries the same signal, so the pose rules
-  // become constant-time attribute matches.
-  assert.match(block,
-    /\[data-mobile-nav="frame"\]\[data-sidebar-collapsed\]\[data-mobile-nav-right-open\]:not\(\[data-mobile-drawer-closing\]\) > \[data-mobile-nav="center"\] \{[^}]*transform: translate3d\(/,
-    'center push must key on the local right-open marker')
-  assert.match(block,
-    /\[data-mobile-nav="frame"\][^{]*\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="hit"\] \{[^}]*pointer-events: auto/,
-    'hit activation must key on the local right-open marker')
-  // Nothing in the phone push block may still carry the relational form.
+  assert.doesNotMatch(block,
+    /\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="center"\]/,
+    '右侧全屏面板不得再推动主列（避免左侧 78px 残影）')
+  assert.doesNotMatch(block,
+    /\[data-mobile-nav-right-open\][^{]*> \[data-mobile-nav="hit"\]/,
+    '右侧全屏面板不得再启用 hit 遮罩层')
+  // Nothing in the phone tier may carry the relational form.
   assert.doesNotMatch(block,
     /\[data-mobile-nav="frame"\][^{]*:has\(\[data-sidebar-right-panel="fullscreen"\]\[data-sidebar-right-open\]/,
     'the derived poses must not fall back to a whole-tree :has')

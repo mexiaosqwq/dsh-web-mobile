@@ -72,6 +72,16 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     originalRemove(key)
   }
   const center = { style, dataset: {} as Record<string, string> }
+  const rightPaneStyle = {
+    values: new Map<string, string>(),
+    setProperty(key: string, value: string) { this.values.set(key, value) },
+    removeProperty(key: string) { this.values.delete(key) },
+    getPropertyValue(key: string) { return this.values.get(key) ?? '' },
+  }
+  const rightPane = { style: rightPaneStyle }
+  const rightDrawer = {
+    querySelectorAll: () => [rightPane],
+  }
   const frame = {
     isConnected: false,
     style,
@@ -82,7 +92,9 @@ test('phone drawer follow writes transform but never an inline border-radius', (
   }
   g.document = {
     querySelector: (selector: string) =>
-      selector.includes('data-mobile-nav="frame"') ? frame : null,
+      selector.includes('data-mobile-nav="frame"') ? frame
+        : selector.includes('data-sidebar-right-panel') ? rightDrawer
+        : null,
   }
   try {
     const follow = beginPhoneDrawerFollow(frame as never, 1, false)
@@ -91,14 +103,19 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     // cannot be a "function never reached here" false green.
     assert.match(style.transform, /translate3d\(/)
     assert.match(style.transform, /scale\(0\.975\)/, 'left drawer follow matches the 0.95 card inset scale')
+    assert.equal(frame.dataset.mobileDrawerDrag, 'left', 'left drawer tags drag="left"')
     follow.release()
     assert.equal(radiusWrites, 0, 'no per-frame inline radius; CSS snap owns it')
     assert.equal(radiusRemovals, 0, 'release must not remove an inline radius it never wrote')
     const rightFollow = beginPhoneDrawerFollow(frame as never, -1, false)
     rightFollow.move(-0.5)
-    assert.match(style.transform, /translate3d\(/)
-    assert.doesNotMatch(style.transform, /scale\(|scaleY/, 'right drawer stays pure 1:1 translate3d')
+    assert.equal(style.transform, '', 'right fullscreen follow must not push center')
+    assert.equal(frame.dataset.mobileDrawerDrag, undefined, 'right fullscreen follow must not tag frame drag')
+    assert.equal(rightPaneStyle.getPropertyValue('transform'), 'translate3d(50vw, 0, 0)', 'right panel follows across full 100vw')
+    assert.equal(rightPaneStyle.getPropertyValue('visibility'), 'visible', 'right panel stays visible while dragged from closed state')
     rightFollow.release()
+    assert.equal(rightPaneStyle.getPropertyValue('transform'), '', 'release clears pane transform')
+    assert.equal(rightPaneStyle.getPropertyValue('visibility'), '', 'release clears pane visibility')
   } finally {
     g.document = prevDoc
     g.HTMLElement = prevEl

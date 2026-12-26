@@ -22,7 +22,7 @@ import { getFrame } from '../platform/frame.ts'
  * `autoFocus`（见 docs 里的清点），插件不可能逐一改写；原型层是唯一能把
  * 「有没有真实手势」统一判定的位置。
  *
- * 作用域：MOBILE_QUERY（<1024 且粗指针）。桌面保留宿主原有的自动聚焦。
+ * 作用域：MOBILE_QUERY（<768 且粗指针）。桌面保留宿主原有的自动聚焦。
  * 与 composer-keyboard-guard（iOS 的 keepFocus 影子）互不影响：两者都只是
  * 「让某次 focus 不生效」，叠加时先命中者返回即可。
  * 同时兼管快捷键弹窗（`[data-shortcut-modal="shortcuts"]`）的首次自动聚焦拦截：

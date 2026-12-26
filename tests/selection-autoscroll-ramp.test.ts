@@ -32,7 +32,7 @@ const SELECTION = readFileSync(join(ROOT, 'src/client/effects/selection-chrome.t
 
 /** Body of the phone-tier media block (brace-walked, so nested at-rules are kept). */
 function phoneBlock(css: string): string {
-  const start = css.indexOf('@media (max-width: 1023px) and (pointer: coarse) {')
+  const start = css.indexOf('@media (width < 768px) and (pointer: coarse) {')
   assert.ok(start >= 0, 'phone-tier media block present')
   let depth = 0
   for (let i = css.indexOf('{', start); i < css.length; i++) {

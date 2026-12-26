@@ -48,15 +48,15 @@ test('the four style modules keep zero structural fatals', () => {
 test('the desktop hide block stays the complement of MOBILE_QUERY', () => {
   const BREAKPOINTS = readFileSync(new URL('../src/client/platform/breakpoints.ts', import.meta.url), 'utf8')
   const query = /MOBILE_QUERY\s*=\s*'([^']+)'/.exec(BREAKPOINTS)?.[1]
-  assert.equal(query, '(max-width: 1023px) and (pointer: coarse)', 'MOBILE_QUERY moved: the hide block below must move with it')
+  assert.equal(query, '(width < 768px) and (pointer: coarse)', 'MOBILE_QUERY moved: the hide block below must move with it')
 
-  const width = /max-width:\s*(\d+)px/.exec(query)?.[1]
+  const width = /width\s*<\s*(\d+)px/.exec(query)?.[1]
   assert.ok(width !== undefined)
   const MISC = readFileSync(new URL('../src/client/styles/misc.css.ts', import.meta.url), 'utf8')
   const hide = /@media\s+([^{]*\(pointer:\s*none\)[^{]*)\{/.exec(MISC)
   assert.ok(hide !== null, 'no desktop hide block in misc.css.ts')
 
-  assert.match(hide[1], new RegExp(`\\(min-width:\\s*${Number(width) + 1}px\\)`), 'hide block must be the width complement (1023 -> 1024)')
+  assert.match(hide[1], new RegExp(`\\(width\\s*>=\\s*${Number(width)}px\\)`), 'hide block must be the exact Level 4 width complement (< 768px -> >= 768px)')
   assert.match(hide[1], /\(pointer:\s*fine\)/, 'hide block must hide for a mouse pointer at any width')
   assert.match(hide[1], /\(pointer:\s*none\)/, 'hide block must hide when there is no pointer at all')
 })

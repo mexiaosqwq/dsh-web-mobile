@@ -12,7 +12,7 @@ function layoutSource(): string {
 
 type ScopedRule = { scopes: string[]; sel: string; body: string }
 
-const MOBILE_SCOPE = '@media (max-width: 1023px) and (pointer: coarse)'
+const MOBILE_SCOPE = '@media (width < 768px) and (pointer: coarse)'
 const PHONE_SCOPE = '@media (max-width: 767px) and (pointer: coarse)'
 
 // 2026-10-13：本批顶栏改动被收进「手机档作用域」之后，光断言「源码里出现过某个值」就不
@@ -444,12 +444,12 @@ test('the phone tab row keeps the host "more views" launcher reachable', () => {
   const hidesMore = (r: ScopedRule) =>
     (r.sel.includes('viewsMore') || r.sel.includes('viewsMoreAnchor')) && r.body.includes('display: none !important')
   assert.deepEqual(
-    misc.filter((r) => hidesMore(r) && r.scopes.some((s) => s.includes('1023px'))).map((r) => r.sel),
+    misc.filter((r) => hidesMore(r) && r.scopes.some((s) => s.includes('width < 768px'))).map((r) => r.sel),
     [],
     'the mobile tier must not hide the ⋯ launcher (third-party views have no other entry)',
   )
   assert.ok(
-    misc.some((r) => hidesMore(r) && r.scopes.every((s) => s.includes('pointer: coarse') && s.includes('min-width: 1024px'))),
+    misc.some((r) => hidesMore(r) && r.scopes.every((s) => s.includes('pointer: coarse') && s.includes('width >= 768px'))),
     'the wide-touch tier keeps hiding the launcher (all tabs fit there)',
   )
 })

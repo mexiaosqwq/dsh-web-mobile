@@ -149,7 +149,7 @@ test('native tail parking is keyed on availability, not transient visibility', (
 
 test('desktop CSS hides the cluster before the mobile effect disposes it', () => {
   const css = read('src/client/styles/misc.css.ts')
-  const desktop = /@media \(min-width: 1024px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(css)
+  const desktop = /@media \(width >= 768px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(css)
   assert.match(desktop?.[1] ?? '', /\[data-mobile-nav="chat-jump"\][\s\S]*?display: none !important/)
 })
 

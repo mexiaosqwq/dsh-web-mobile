@@ -25,7 +25,7 @@ const { start: bandStart, end: bandEnd, text: band } = sliceBand(
 test('overlayLayer band raise lives in the mobile popover band section', () => {
   assert.notEqual(bandStart, -1, 'popover band marker not found in base.css.ts')
   assert.ok(bandEnd > bandStart, 'popover band end marker not found')
-  assert.match(band, /@media \(max-width: 1023px\) and \(pointer: coarse\)/)
+  assert.match(band, /@media \(width < 768px\) and \(pointer: coarse\)/)
 })
 
 test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {

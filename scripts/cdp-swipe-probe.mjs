@@ -17,7 +17,7 @@
 //      [data-active] follows the drawer state (the element itself is persistent);
 //   5. post-gesture zero side effects (no FAB/backdrop second click, no
 //      session switch);
-//   6. desktop ≥1024px: no mobile DOM, no listener side effects;
+//   6. desktop ≥768px: no mobile DOM, no listener side effects;
 //   7. vertical pan does not trigger a gesture (touch-action: pan-y).
 //
 // Reuses the CDP infrastructure pattern from scripts/cdp-probe.mjs (spawn
@@ -871,7 +871,7 @@ async function main() {
       else throw error
     }
 
-    // --- Checklist 6: desktop ≥1024px zero regression ---
+    // --- Checklist 6: desktop ≥768px zero regression ---
     await setViewport(client, 1280, 800, false, false)
     await sleep(600, signal) // allow the mobile effect to re-arm
     const desktop = await drawerState(client)

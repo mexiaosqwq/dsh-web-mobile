@@ -143,7 +143,7 @@ test('unmounting and re-opening close the sheet through its own teardown (issue 
 })
 
 test('#259: the wide-touch tier shows the paperclip and fits the settings sheet content column', () => {
-  const start = MISC_CSS.indexOf('@media (min-width: 1024px) and (pointer: coarse) {')
+  const start = MISC_CSS.indexOf('@media (width >= 768px) and (pointer: coarse) {')
   assert.ok(start >= 0, '平板档媒体块在位')
   const end = MISC_CSS.indexOf('\n}\n', start)
   const tablet = MISC_CSS.slice(start, end)
