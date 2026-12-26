@@ -8,8 +8,7 @@ import { MOBILE_CSS } from './styles/index.ts'
 
 import { installFrameController, installPhoneChrome } from './effects/phone-chrome.ts'
 import { installReconciler, registerReconcileTasks } from './effects/reconciler-adapter.ts'
-import { installRightDrawerMarker } from './effects/right-drawer-marker.ts'
-import { installDrawerOpenMarker } from './effects/drawer-open-marker.ts'
+import { installDrawerOpenMarker, installRightDrawerMarker } from './effects/drawer-markers.ts'
 import { installSelectionChromeYield } from './effects/selection-chrome.ts'
 import { installOverlayInteractions, toggleDrawer } from './effects/drawer-close.ts'
 import { installSidebarSwipe } from './effects/sidebar-swipe.ts'
@@ -21,12 +20,9 @@ import { installDocumentScrollLock } from './effects/document-scroll-lock.ts'
 import { installQuestionFullscreen } from './effects/question-fullscreen.ts'
 import { installChatJump } from './effects/chat-jump.ts'
 import { installComposerPlusToggle } from './effects/composer-plus-toggle.ts'
-import { installShortcutModalKeyboardGuard } from './effects/shortcut-modal-keyboard-guard.ts'
 import { installPluginCardTap } from './effects/plugin-card-tap.ts'
 import { installPluginHeaderIntro } from './effects/plugin-header-intro.ts'
-import { installInstalledListRows } from './effects/installed-list.ts'
 import { installTabletQuickSettings } from './effects/tablet-quick-settings.ts'
-import { installAionuiCompat } from './effects/aionui-compat.ts'
 import { installComposerPasteGuard } from './effects/composer-paste-guard.ts'
 import { installComposerEnterNewline } from './effects/composer-enter-newline.ts'
 import { installFocusGestureGuard } from './effects/focus-gesture-guard.ts'
@@ -187,9 +183,6 @@ export function apply(ctx: ClientContext): void {
     }
   }, 'dsh-web-mobile: styles')
 
-  // Market「installed」列表行的内联样式：实现与全部注释见 effects/installed-list.ts。
-  installInstalledListRows(ctx)
-
   // 宽屏触屏（平板 ≥1024）：只补一颗一键设置齿轮，布局仍交给宿主原生。
   installTabletQuickSettings(ctx)
 
@@ -217,14 +210,14 @@ export function apply(ctx: ClientContext): void {
 
   // Right drawer push: the phone poses used to key on whole-tree relational
   // selectors over the host's right panel. This mirrors the same signal onto a
-  // frame marker (see effects/right-drawer-marker.ts), so CSS matches a local
+  // frame marker (see effects/drawer-markers.ts), so CSS matches a local
   // attribute instead of walking the conversation tree on every flip.
   installRightDrawerMarker(ctx)
 
   // Left drawer open state: mirror the frame's collapsed flag onto a direct
   // body attribute so the four z-band gates match in constant time instead of
   // walking the whole conversation tree via `body:has(...)` on every flip
-  // (see effects/drawer-open-marker.ts).
+  // (see effects/drawer-markers.ts).
   installDrawerOpenMarker(ctx)
 
   // Selection handle drag: while a conversation selection is live the header drops
@@ -279,11 +272,6 @@ export function apply(ctx: ClientContext): void {
   // the live tail through the host's own control.
   installChatJump(ctx)
   installComposerPlusToggle(ctx)
-  // Shortcut modal (settings → 通用设置 → 快捷键): the host focuses its search
-  // field on open, which raises the soft keyboard over a page the user came to
-  // EDIT, and the keyboard shrinking the viewport resizes the sheet (owner
-  // report: 「打开的时候还是会闪，而且还会唤起键盘」).
-  installShortcutModalKeyboardGuard(ctx)
   installPluginCardTap(ctx)
   // 插件管理页滚动收起时，标题和简介要一起移动（见 plugin-header-intro.ts 的说明）。
   installPluginHeaderIntro(ctx)
@@ -315,8 +303,6 @@ export function apply(ctx: ClientContext): void {
   installAttachmentMention(ctx)
 
   installPhoneChrome(ctx)
-
-  installAionuiCompat(ctx)
 
   // Mobile file sharing: Files-tree row buttons + preview header button
   // (official 0.2.0 slots), share sheet with download fallback.

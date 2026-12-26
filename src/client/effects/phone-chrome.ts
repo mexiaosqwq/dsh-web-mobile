@@ -6,46 +6,6 @@ import { createHeaderMetricsTask } from './header-metrics.ts'
 import { addReconcilerTask } from './reconciler-adapter.ts'
 import { applyIosMarker, preserveViewportMeta, syncStableViewportHeight } from './viewport-meta.ts'
 
-/** The third-party mobile compat shim shipped inside `@linxin666/dsh-web-all`
- *  collapses the drawer on ANY click inside `[role="treeitem"]` at ≤768px by
- *  clicking the host's logo-row toggle — with no `_rowActions` exemption, so a
- *  tap on a row's ⋯ closed the drawer instead of opening its menu (2026-09-14;
- *  its sibling implementation inside `@linxin666/dsh-remote-web-ui` does exempt
- *  the row actions). It resolves that toggle with
- *  `frame.querySelector('[data-dsh-responsive-part="sidebar-toggle"]')`, so an
- *  inert element carrying the same stamp EARLIER in tree order turns every one
- *  of its dismiss calls into a no-op and leaves dismiss ownership to us (row
- *  taps close through the navigation observer, backdrop taps through the
- *  capture click path). Gated on the shim's own stamp: hosts without it stay
- *  untouched. */
-const HOST_TOGGLE_SELECTOR = '[data-dsh-responsive-part="sidebar-toggle"]:not([data-mobile-nav])'
-const DISMISS_SHADOW_SELECTOR = '[data-mobile-nav="dismiss-shadow"]'
-
-function ensureDismissShadow(): void {
-  if (typeof document === 'undefined') return
-  const shadow = document.querySelector<HTMLElement>(DISMISS_SHADOW_SELECTOR)
-  const real = document.querySelector<HTMLElement>(HOST_TOGGLE_SELECTOR)
-  const pane = real?.closest<HTMLElement>('[data-pane="sidebar"]') ?? null
-  if (real === null || pane === null) {
-    shadow?.remove()
-    return
-  }
-  // Must stay a no-op once in place: the reconciler observes the whole tree and
-  // a task that mutates on every flush would re-trigger itself forever.
-  if (shadow !== null && shadow.parentElement === pane && pane.firstElementChild === shadow) return
-  const element = shadow ?? document.createElement('span')
-  if (shadow === null) {
-    element.setAttribute('data-mobile-nav', 'dismiss-shadow')
-    element.setAttribute('data-dsh-responsive-part', 'sidebar-toggle')
-    element.setAttribute('aria-hidden', 'true')
-    // The shim's collapsed-rail rule forces `display: inline-flex !important`
-    // on anything carrying the stamp; only an inline !important outranks it.
-    element.style.setProperty('display', 'none', 'important')
-  }
-  pane.insertBefore(element, pane.firstElementChild)
-}
-
-
 /**
  * Frame marker controller: owns `data-mobile-nav="frame"` and every plugin
  * marker that can survive on the shell-owned frame. Installed once at apply
@@ -83,19 +43,12 @@ export function installFrameController(): () => void {
           sidebar.setAttribute('data-mobile-nav', 'sidebar')
         }
       }
-      ensureDismissShadow()
     },
     dispose: () => {
       if (frame !== null) {
         frame.querySelector(':scope > [data-mobile-nav="center"]')?.removeAttribute('data-mobile-nav')
         frame.querySelector(':scope > [data-mobile-nav="sidebar"]')?.removeAttribute('data-mobile-nav')
         frame.removeAttribute('data-mobile-nav')
-        frame.removeAttribute('data-mobile-preview-full')
-        frame.removeAttribute('data-aionui-explorer-open')
-        frame.removeAttribute('data-aionui-preview-open')
-      }
-      if (typeof document !== 'undefined') {
-        document.querySelector(DISMISS_SHADOW_SELECTOR)?.remove()
       }
       frame = null
     },
@@ -146,9 +99,9 @@ let frameControllerInstalled = false
  * 只做一次：本次页面生命周期里第一次武装之后，如果侧栏不是收起态，就点一次宿主的
  * 折叠开关。用户之后自己拉开/收起都尊重现状，不会被反复纠正。
  */
-function collapseSidebarOnStartup(ctx: ClientContext): void {
+function collapseSidebarOnStartup(ctx: ClientContext): () => void {
   let done = false
-  addReconcilerTask({
+  return addReconcilerTask({
     name: 'collapse-sidebar-on-startup',
     scopes: ['*', 'data-sidebar-collapsed'],
     ensure: () => {
@@ -164,7 +117,7 @@ function collapseSidebarOnStartup(ctx: ClientContext): void {
 }
 
 export function installPhoneChrome(ctx: ClientContext): void {
-  collapseSidebarOnStartup(ctx)
+  ctx.effect(() => collapseSidebarOnStartup(ctx), 'dsh-web-mobile: collapse sidebar on startup')
   installMobileEffect(ctx, 'dsh-web-mobile: status bar theme + viewport + zoom guard', () => {
     const themeMeta = document.createElement('meta')
     themeMeta.name = 'theme-color'

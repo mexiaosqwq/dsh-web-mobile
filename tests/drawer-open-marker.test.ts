@@ -15,11 +15,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { installDrawerOpenMarker } from '../src/client/effects/drawer-open-marker.ts'
+import { installDrawerOpenMarker } from '../src/client/effects/drawer-markers.ts'
 import { getFrame } from '../src/client/platform/frame.ts'
 
 const ROOT = new URL('../', import.meta.url)
-const SOURCE = await readFile(new URL('src/client/effects/drawer-open-marker.ts', ROOT), 'utf8')
+const SOURCE = await readFile(new URL('src/client/effects/drawer-markers.ts', ROOT), 'utf8')
 const ENTRY = await readFile(new URL('src/client/index.tsx', ROOT), 'utf8')
 const BASE = await readFile(new URL('src/client/styles/base.css.ts', ROOT), 'utf8')
 const MISC = await readFile(new URL('src/client/styles/misc.css.ts', ROOT), 'utf8')
@@ -35,7 +35,7 @@ test('the four drawer-open gates no longer use the whole-tree :has selector', ()
   }
   // All four consumers keep their own target and declaration; only the gate
   // prefix changed. Counts pin that none of them was dropped in the swap.
-  for (const target of ['[role="menu"]', '[data-usage-stats-panel]', '[data-shell-overlay]']) {
+  for (const target of ['[role="menu"]', '[data-shell-overlay]']) {
     assert.ok(BASE.includes(`${NEW_GATE} ${target}`) || BASE.includes(`${NEW_GATE}\n    ${target}`),
       `base.css.ts lost the marker-gated ${target} rule`)
   }
@@ -47,9 +47,10 @@ test('marker has a producer (module) and a consumer (CSS), visible to static che
   // structure scanner counts as the producer side (a query selector would be
   // blanked as a consumer instead).
   assert.ok(SOURCE.includes(`'${MARKER}'`), 'the new module must name the marker by literal')
-  assert.ok(SOURCE.includes('setAttribute(MARKER'), 'the module must set the marker')
-  assert.ok(SOURCE.includes('removeAttribute(MARKER'), 'the module must remove the marker')
+  assert.ok(SOURCE.includes('setAttribute(LEFT_MARKER'), 'the module must set the marker')
+  assert.ok(SOURCE.includes('removeAttribute(LEFT_MARKER'), 'the module must remove the marker')
   assert.match(ENTRY, /^\s*installDrawerOpenMarker\(ctx\)$/m, 'entry must install the marker effect')
+  assert.match(ENTRY, /^\s*installRightDrawerMarker\(ctx\)$/m, 'entry must install the right marker effect')
   // At least one selector string in a stylesheet consumes it, so the scanner's
   // "CSS consumes but nobody produces" check can see both halves.
   assert.ok((BASE.match(/body\[data-mobile-nav-drawer-open\]/g) ?? []).length >= 3)

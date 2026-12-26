@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 import { createStatsLineTask } from '../src/client/effects/stats-line.ts'
+import { installFocusGestureGuard } from '../src/client/effects/focus-gesture-guard.ts'
 
 // Execute the actual task. Geometry is controlled; these are call counts, not FPS.
 function statsFixture(initialTps = false, initialRing = true) {
@@ -167,30 +168,86 @@ test('TPS appearing after an absent state forces a new fold', () => {
 })
 
 test('DSHA shortcut guard only suppresses first automatic focus and releases on disposal', async () => {
-  const source = readFileSync(new URL('../src/client/effects/shortcut-modal-keyboard-guard.ts', import.meta.url), 'utf8')
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  let predicate, dispose, released = false, dialogFocus = 0
-  const module = { exports: {} }
-  const context = {
-    exports: module.exports, module, document: { querySelectorAll: () => [], activeElement: null },
-    require: id => id.includes('platform/breakpoints')
-      ? { installMobileEffect: (_ctx, _label, install) => { dispose = install() } }
-      : { shadowFocus: handler => { predicate = handler; return () => { released = true } } },
+  const keys = ['document', 'window', 'Element', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement'] as const
+  const prev = new Map<string, unknown>(keys.map((k) => [k, (globalThis as Record<string, unknown>)[k]]))
+  const listeners = new Map<string, (e: Event) => void>()
+  let realFocusCalls = 0
+  let dialogFocus = 0
+  class FakeElement {
+    tagName = 'DIV'
+    isConnected = true
+    contains() { return false }
+    getAttribute() { return null }
+    closest() { return null }
   }
-  vm.runInNewContext(compiled, context)
-  module.exports.installShortcutModalKeyboardGuard({})
-  const dialog = { contains: () => false, focus: () => { dialogFocus++ } }
-  const automatic = { matches: () => true, hasAttribute: () => true, closest: () => dialog }
-  assert.equal(predicate(automatic), true)
-  assert.equal(predicate(automatic), true)
-  assert.equal(dialogFocus, 1)
-  await Promise.resolve()
-  assert.equal(predicate(automatic), false)
-  assert.equal(predicate({ matches: () => true, hasAttribute: () => false }), false)
-  dispose()
-  assert.equal(released, true)
+  class FakeInput extends FakeElement {
+    tagName = 'INPUT'
+    type = 'search'
+    private auto: boolean
+    private dialog: unknown
+    constructor(auto: boolean, dialog: unknown) {
+      super()
+      this.auto = auto
+      this.dialog = dialog
+    }
+    matches(sel: string) { return sel.includes('data-modal-autofocus') }
+    hasAttribute(name: string) { return name === 'data-dsh-automatic-focus' && this.auto }
+    closest(sel: string) { return sel.includes('role="dialog"') ? this.dialog : null }
+  }
+  const realFocus = function (this: unknown) { realFocusCalls += 1 }
+  ;(FakeInput.prototype as unknown as { focus: () => void }).focus = realFocus
+  ;(FakeElement.prototype as unknown as { scrollIntoView: () => void }).scrollIntoView = () => {}
+
+  let dispose: (() => void) | undefined
+  Object.assign(globalThis, {
+    Element: FakeElement,
+    HTMLElement: undefined,
+    HTMLInputElement: FakeInput,
+    HTMLTextAreaElement: undefined,
+    window: {
+      matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+    },
+    document: {
+      activeElement: null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener: (type: string, fn: (e: Event) => void) => listeners.set(type, fn),
+      removeEventListener: (type: string) => listeners.delete(type),
+    },
+  })
+
+  try {
+    const ctx = { effect: (fn: () => (() => void) | undefined) => { dispose = fn() } }
+    installFocusGestureGuard(ctx as never)
+    const dialog = { contains: () => false, focus: () => { dialogFocus += 1 } }
+    const automatic = new FakeInput(true, dialog) as unknown as HTMLInputElement
+    automatic.focus()
+    automatic.focus()
+    assert.equal(realFocusCalls, 0)
+    assert.equal(dialogFocus, 1)
+
+    await Promise.resolve()
+    listeners.get('pointerdown')?.({ target: automatic } as unknown as Event)
+    automatic.focus()
+    assert.equal(realFocusCalls, 1)
+
+    const manual = new FakeInput(false, dialog) as unknown as HTMLInputElement
+    listeners.get('pointerdown')?.({ target: manual } as unknown as Event)
+    manual.focus()
+    assert.equal(realFocusCalls, 2)
+
+    dispose?.()
+    assert.equal((FakeInput.prototype as unknown as { focus: unknown }).focus, realFocus)
+  } finally {
+    const g = globalThis as Record<string, unknown>
+    for (const k of keys) {
+      const v = prev.get(k)
+      if (v === undefined) delete g[k]
+      else g[k] = v
+    }
+  }
 })
 
 function scrollFixture() {

@@ -110,7 +110,6 @@ const DEBT = {
     'src/client/effects/drawer-close.ts': 1, // P1 拆分第一块（2026-10-12）：touchDownAt 随 installOverlayInteractions 从 phone-chrome 平移（平移，不是新增债务）
     'src/client/platform/frame.ts': 1, // P1：同上——getFrame 的记忆化缓存，P4 状态对象化时再谈
     'src/client/effects/panel-exit.ts': 2,
-    'src/client/core/prototype-focus-shadow.ts': 1,
     'src/client/effects/composer-file-picker.ts': 1,
     'src/client/effects/gesture-guard.ts': 1,
     'src/client/effects/drawer-layer.ts': 1,

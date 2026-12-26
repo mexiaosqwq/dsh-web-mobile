@@ -906,17 +906,13 @@ test('filesPanelOpen: the open marker is the only true signal', () => {
   })
 })
 
-// #249-1: the pet lives INSIDE our frame subtree (slot shell.overlay) and its
-// hit box is 173x206 at the default 462px stage — over the 200px shape cap — so
-// both the frame exclusion and the size filter missed it, and a stroke started
-// on the pet dragged it AND pulled the drawer.
-test('findFloatingWidget: a named pet root wins before the frame exclusion', () => {
-  const pet = { id: 'pet' }
+test('findFloatingWidget: a named floating root wins before the frame exclusion', () => {
+  const widget = { id: 'float' }
   const target = {
     closest: (selector: string) =>
-      selector === '.dsh-pet-root' ? pet : selector === '[data-mobile-nav="frame"]' ? { id: 'frame' } : null,
+      selector === '[data-dockkit-host="float"]' ? widget : selector === '[data-mobile-nav="frame"]' ? { id: 'frame' } : null,
   } as unknown as Element
-  assert.equal(findFloatingWidget(target), pet)
+  assert.equal(findFloatingWidget(target), widget)
 })
 
 test('findFloatingWidget: a plain frame descendant still yields nothing', () => {

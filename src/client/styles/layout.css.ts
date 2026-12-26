@@ -1175,13 +1175,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     flex: 0 0 auto;
   }
 
-  /* Model switcher menu: was centered here with left:50% + translateX(-50%), but the
-     host now PORTALS the menu to <body> (measured 2026-09-23: _7KE1Ra_menu, role=menu,
-     position:fixed, parent=BODY, inline left/top), so this child-chain selector stopped
-     matching and the rule had been dead. The re-anchor lives in JS instead —
-     effects/model-menu-anchor.ts centers the panel on the trigger and clamps it to the
-     viewport. Do not re-add a CSS rule here without checking the portal parent. */
-
   /* Phone reasoning-effort list is compact; the model catalog and the tablet stay
      host-sized. Measured on the real host bundle (dsh-client-ui-model-selection
      0.2.0-rc.2, 393x844, phone emulation): the effort pane renders 248px wide

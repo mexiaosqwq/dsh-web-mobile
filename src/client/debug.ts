@@ -70,6 +70,10 @@ export function installDebugBadge(ctx: ClientContext): void {
       'padding:8px 10px', 'border-radius:8px', 'max-width:94vw', 'max-height:70vh',
       'overflow:auto', 'white-space:pre-wrap', 'pointer-events:none',
     ].join(';')
+    const content = document.createElement('span')
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);pointer-events:none;visibility:hidden'
+    badge.append(content, probe)
 
     const read = (): string => {
       const q = (sel: string) => !!document.querySelector(sel)
@@ -90,13 +94,11 @@ export function installDebugBadge(ctx: ClientContext): void {
         const b = el.getBoundingClientRect()
         return `${el.getAttribute('data-sidebar-right-panel')} pad ${getComputedStyle(el).paddingTop} rect ${Math.round(b.top)},${Math.round(b.left)} ${Math.round(b.width)}x${Math.round(b.height)}`
       }
-      /** 浏览器真正给到的 safe-area-inset-top（env() 读不到，只能量一个探针）。 */
+      /** 浏览器真正给到的 safe-area-inset-top（env() 读不到，只能量一个探针）。
+       *  探针常驻在 badge 内部（由 content 承载文本避免覆盖子节点），绝不在 body 上插删节点
+       *  触发下方 body MutationObserver 死循环。 */
       const envInset = (): string => {
-        const probe = document.createElement('div')
-        probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);pointer-events:none;visibility:hidden'
-        document.body.appendChild(probe)
-        const h = probe.getBoundingClientRect().height
-        probe.remove()
+        const h = probe.isConnected ? probe.getBoundingClientRect().height : 0
         return `${Math.round(h)}px`
       }
       const rev = readBundleRev()
@@ -116,7 +118,17 @@ export function installDebugBadge(ctx: ClientContext): void {
         `errs ${errors.slice(-5).join(' | ') || 'none'}`,
       ].join('\n')
     }
-    const paint = (): void => { badge.textContent = read() }
+    let painting = false
+    const paint = (): void => {
+      if (painting) return
+      painting = true
+      try {
+        content.textContent = read()
+      } finally {
+        painting = false
+      }
+    }
+    document.body.appendChild(badge)
     paint()
     // Never re-enter on the badge's own textContent mutations: paint() writes
     // into a body subtree, so a naive full-tree observer would feed its own
@@ -131,7 +143,6 @@ export function installDebugBadge(ctx: ClientContext): void {
     })
     observer.observe(document.body, { childList: true, subtree: true, attributes: true })
     const timer = setInterval(paint, 1500)
-    document.body.appendChild(badge)
 
     // Opt-in device beacon: the same readings are POSTed to a local listener
     // (default http://127.0.0.1:3199/diag, override with ?beacon=<url>) so a

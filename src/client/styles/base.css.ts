@@ -515,20 +515,6 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
   [data-mobile-nav="delete-dialog"] {
     z-index: 1401 !important;
   }
-  /* dsh-usage-stats portals its panel to <body> as position: fixed with
-     z-index 100 (desktop-designed; the drawer does not exist there). With our
-     drawer open (column z 1300) the「用量/余额」panel sat under it: measured
-     2026-09-20 at 390px — panel rect [12,91,366,625] z100 vs drawer 280px wide
-     z1300, and elementFromPoint at the panel's centre AND its left corners
-     returned drawer elements, so only a ~98px strip on the right stayed
-     reachable. The plugin also unmounts the panel when the drawer closes
-     (Escape-linked dismissal) and the badge only renders in the open drawer,
-     so the open-drawer gate covers the panel's only reachable state; the
-     closed-drawer and desktop stacks keep the plugin's own ordering. */
-  body[data-mobile-nav-drawer-open]
-    [data-usage-stats-panel] {
-    z-index: 1400 !important;
-  }
   /* AppFrame overlayLayer band — the class self-fix of our own layering
      contract (NOT a per-plugin adaptation): plugin and host sheets portal
      INTO the AppFrame overlay layer (position: absolute; z-index 20 — its
@@ -897,17 +883,6 @@ html [data-mobile-nav="frame"][data-mobile-nav-dim="1"]::after {
     transform: translateY(14px) scale(.98);
   }
   to {
-    transform: none;
-  }
-}
-/* Preview sheet rise: the aionui preview column opens as a bottom sheet. */
-@keyframes dsh-web-mobile-sheet-up {
-  from {
-    opacity: 0;
-    transform: translateY(28px);
-  }
-  to {
-    opacity: 1;
     transform: none;
   }
 }

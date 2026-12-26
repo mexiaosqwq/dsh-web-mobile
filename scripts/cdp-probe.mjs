@@ -511,14 +511,13 @@ async function runCoreScenario(client, config, signal, pageErrors) {
       };
       return {
         frame: document.querySelector(${JSON.stringify(MOBILE_FRAME_SELECTOR)}) !== null,
-        preview: document.querySelector('[data-mobile-preview-full]') !== null,
         toggleVisible: visible(${JSON.stringify(MOBILE_TOGGLE_SELECTOR)}),
         fabVisible: visible(${JSON.stringify(MOBILE_FAB_SELECTOR)}),
       };
     })()`);
-    return !state.frame && !state.preview && !state.toggleVisible && !state.fabVisible ? state : null;
+    return !state.frame && !state.toggleVisible && !state.fabVisible ? state : null;
   });
-  pass('desktop.no-op', 'frame=absent preview=absent controls=hidden');
+  pass('desktop.no-op', 'frame=absent controls=hidden');
 
   // Exact 1024px boundary: still desktop (mobile query is max-width: 1023px).
   await setViewport(client, 1024, 800, false);
@@ -533,14 +532,13 @@ async function runCoreScenario(client, config, signal, pageErrors) {
       };
       return {
         frame: document.querySelector(${JSON.stringify(MOBILE_FRAME_SELECTOR)}) !== null,
-        preview: document.querySelector('[data-mobile-preview-full]') !== null,
         toggleVisible: visible(${JSON.stringify(MOBILE_TOGGLE_SELECTOR)}),
         fabVisible: visible(${JSON.stringify(MOBILE_FAB_SELECTOR)}),
       };
     })()`);
-    return !state.frame && !state.preview && !state.toggleVisible && !state.fabVisible ? state : null;
+    return !state.frame && !state.toggleVisible && !state.fabVisible ? state : null;
   });
-  pass('desktop.boundary-1024', 'frame=absent preview=absent controls=hidden');
+  pass('desktop.boundary-1024', 'frame=absent controls=hidden');
 
   // Narrow viewport, mouse pointer: the width condition matches and the pointer
   // condition does not, which is the one state no other scene covers. Both
@@ -567,17 +565,16 @@ async function runCoreScenario(client, config, signal, pageErrors) {
         fine: pointer('pointer: fine'),
         none: pointer('pointer: none'),
         frame: document.querySelector(${JSON.stringify(MOBILE_FRAME_SELECTOR)}) !== null,
-        preview: document.querySelector('[data-mobile-preview-full]') !== null,
         toggleVisible: visible(${JSON.stringify(MOBILE_TOGGLE_SELECTOR)}),
         fabVisible: visible(${JSON.stringify(MOBILE_FAB_SELECTOR)}),
       };
     })()`);
-    const quiet = !state.frame && !state.preview && !state.toggleVisible && !state.fabVisible;
+    const quiet = !state.frame && !state.toggleVisible && !state.fabVisible;
     return state.widthMatches && !state.coarse && quiet ? state : null;
   }).then((state) => {
     pass(
       'desktop.narrow-mouse-no-op',
-      `390x844 mouse=pointer:${state.fine ? 'fine' : state.none ? 'none' : '?'} frame=absent preview=absent controls=hidden`,
+      `390x844 mouse=pointer:${state.fine ? 'fine' : state.none ? 'none' : '?'} frame=absent controls=hidden`,
     );
   });
 

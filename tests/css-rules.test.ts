@@ -504,9 +504,6 @@ test('plugin-owned controls reach a 44px touch target without changing their pai
   const fab = hitBox(BASE_CSS, '[data-mobile-nav="fab"]')
   assert.ok(fab !== undefined)
   assert.match(fab.body, /inset:\s*-3px/)
-  const preview = hitBox(COMPAT_CSS, '[data-mobile-nav="preview-full-toggle"]')
-  assert.ok(preview !== undefined)
-  assert.match(preview.body, /inset:\s*-12px -4px/)
 
   // The pseudo element is absolutely positioned, so its owner must establish the
   // containing block — a missing position:relative would fling the hit area to
@@ -528,10 +525,6 @@ test('hover feedback only exists for hover-capable pointers (no sticky hover on 
       `${marker} keeps an ungated :hover arm`,
     )
   }
-  assert.ok(
-    !withoutHoverMedia(COMPAT_CSS).includes('[data-mobile-nav="preview-full-toggle"]:hover'),
-    'preview-full-toggle keeps an ungated :hover arm',
-  )
   // The press feedback must still be there for touch.
   assert.ok(BASE_CSS.includes('[data-mobile-nav="toggle"]:active'))
   // Menu trigger: the open state is the persistent pressed look (the portal menu
@@ -541,7 +534,6 @@ test('hover feedback only exists for hover-capable pointers (no sticky hover on 
     'the open trigger keeps no pressed state',
   )
   assert.ok(BASE_CSS.includes('[data-mobile-nav="session-log"]:active:not(:disabled)'))
-  assert.ok(COMPAT_CSS.includes('[data-mobile-nav="preview-full-toggle"]:active'))
 })
 
 test('phone stats row keeps an unfolded context ring as a bare ring at the right edge (2026-11-03)', () => {

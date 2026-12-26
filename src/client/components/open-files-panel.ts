@@ -1,4 +1,4 @@
-import { getFrame, getRightDrawer } from '../platform/frame.ts'
+import { getRightDrawer } from '../platform/frame.ts'
 
 /** The host's own right-sidebar opener (ui-sidebar-right: ExpandButton). */
 export const HOST_FILES_OPENER = '[data-sidebar-right-expand]'
@@ -10,34 +10,18 @@ interface FilesPanelDocument {
   querySelector: (selector: string) => unknown
 }
 
-/** Minimal frame surface the explorer fallback touches (injectable for tests). */
-interface FilesPanelFrame {
-  removeAttribute: (name: string) => void
-  setAttribute: (name: string, value: string) => void
-}
-
 /**
- * Open the file browser from a mobile control, preferring the surface the user
- * actually has.
+ * Toggle the host's right sidebar (`data-sidebar-right-expand` /
+ * `data-sidebar-right-toggle`), which holds the workspace file tree. The host
+ * renders its opener inside `headerCorner`, which the desktop layout hides
+ * with `display: none`, so acting on it programmatically is the supported
+ * path.
  *
- * 1. The host's own right sidebar (`data-sidebar-right-expand`) is the current
- *    file browser: on 0.1.5 it holds the workspace tree (Files tab). The host
- *    renders its opener inside `headerCorner`, which the desktop layout hides
- *    with `display: none`, so the control exists and its click handler runs
- *    while it has no painted size — acting on it programmatically is the
- *    supported path, and forcing the corner visible would fight the very
- *    layout that hides it.
- * 2. Only when that surface is absent (hosts without ui-sidebar-right) do we
- *    fall back to the third-party explorer column, which needs its
- *    `data-aionui-explorer-open` marker; the preview sheet is yielded first
- *    because compat.css gives preview precedence over explorer.
- *
- * Returns true when the official sidebar took the action, so callers can skip
- * their own layout work (the host panel covers the frame on its own).
+ * Returns true when the official sidebar took the action, or false when no
+ * usable host control is present.
  */
 export function openFilesPanel(
   doc: FilesPanelDocument = document,
-  frame: FilesPanelFrame | null = getFrame(),
 ): boolean {
   // Toggle semantics, because the host swaps controls with the panel state
   // (measured on 0.1.5): while the panel is CLOSED the only opener is
@@ -68,8 +52,5 @@ export function openFilesPanel(
     hostControl.click()
     return true
   }
-  if (frame === null) return false
-  frame.removeAttribute('data-aionui-preview-open')
-  frame.setAttribute('data-aionui-explorer-open', '')
   return false
 }

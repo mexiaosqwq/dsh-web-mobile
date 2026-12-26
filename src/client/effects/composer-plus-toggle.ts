@@ -111,13 +111,6 @@ export function installComposerPlusToggle(ctx: ClientContext): void {
   installMobileEffect(ctx, 'dsh-web-mobile: composer plus toggle', () => {
     /** 这一击落下之前菜单开着吗（捕获阶段读，早于宿主 onClick）。 */
     let openBeforeClick = false
-    /** 菜单开着期间的兜底收键盘计时器；用户一点编辑面就全部取消。 */
-    let collapseTimers: number[] = []
-
-    const cancelCollapse = (): void => {
-      for (const id of collapseTimers) window.clearTimeout(id)
-      collapseTimers = []
-    }
 
     const onClickCapture = (event: Event): void => {
       const target = event.target
@@ -141,34 +134,13 @@ export function installComposerPlusToggle(ctx: ClientContext): void {
       // 宿主那套 focus → track(clearLauncher) → toggle 此刻已经跑完：
       // 菜单还开着 = 它的关闭分支又被吃了，由我们关；已经关掉就什么都不做。
       if (wasOpen && openMenu() !== null) escapeEditor()
-      // 兜底：宿主可能在"菜单打开后的 effect"里再聚焦一次，把键盘重新顶起来。
-      // 只在菜单开着时按，用户一碰编辑面就全撤（见 onEditorPointerDown）。
-      cancelCollapse()
-      for (const delay of [120, 320, 640]) {
-        collapseTimers.push(
-          window.setTimeout(() => {
-            if (openMenu() !== null) dropEditorFocus()
-          }, delay),
-        )
-      }
-    }
-
-    /** 用户点了编辑面 = 要打字，任何兜底收键盘立刻作废（别和手指抢）。 */
-    const onEditorPointerDown = (event: Event): void => {
-      const target = event.target
-      if (!(target instanceof Element)) return
-      if (target.closest(EDITOR_SELECTOR) === null) return
-      cancelCollapse()
     }
 
     document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('pointerdown', onEditorPointerDown, true)
     document.addEventListener('click', onClickCapture, true)
     document.addEventListener('click', onClickBubble, false)
     return () => {
-      cancelCollapse()
       document.removeEventListener('pointerdown', onPointerDown, true)
-      document.removeEventListener('pointerdown', onEditorPointerDown, true)
       document.removeEventListener('click', onClickCapture, true)
       document.removeEventListener('click', onClickBubble, false)
     }

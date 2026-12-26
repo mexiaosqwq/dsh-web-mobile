@@ -7,11 +7,8 @@ import { installMobileEffect } from '../platform/breakpoints.ts'
 import { createReconcilerCore, mutationDirtyKey } from '../core/reconciler-core.ts'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { NS } from '../i18n/locales.ts'
-import { createPreviewCloseTask, createSheetRiseTask } from './aionui-compat.ts'
 import { createStatsLineTask } from './stats-line.ts'
-import { createPreviewFullscreenTask } from './preview-fullscreen.ts'
 import { createDrawerLayerTask } from './drawer-layer.ts'
-import { createFileViewerMarkerTask } from './file-viewer-compat.ts'
 import { createDrawerSessionLogTask } from './drawer-session-log.ts'
 import { createDrawerQuickSettingsTask } from './drawer-quick-settings.ts'
 import { createGestureToggleTask } from './gesture-toggle.ts'
@@ -88,13 +85,9 @@ export function installReconciler(ctx: ClientContext): () => void {
       // the tasks that declare that key (stats-line reads the TPS text).
       characterData: true,
       attributeFilter: [
-        'style',
         'class',
         'data-phase',
         'data-sidebar-collapsed',
-        'data-aionui-explorer-open',
-        'data-aionui-preview-open',
-        'data-mobile-preview-full',
       ],
     })
     core.activate()
@@ -126,13 +119,9 @@ export function registerReconcileTasks(ctx: ClientContext, panelExit: PanelExit)
   reconcileTasksRegistered = true
   const t = ctx.locale.bind(NS)
   const removeTasks = [
-    addReconcilerTask(createPreviewFullscreenTask(t)),
-    addReconcilerTask(createPreviewCloseTask()),
-    addReconcilerTask(createSheetRiseTask()),
     addReconcilerTask(createStatsLineTask()),
     addReconcilerTask(createDrawerLayerTask(t, () => toggleDrawer(ctx), panelExit)),
     addReconcilerTask(panelExit.task),
-    addReconcilerTask(createFileViewerMarkerTask()),
     addReconcilerTask(createDrawerSessionLogTask(ctx)),
     addReconcilerTask(createDrawerQuickSettingsTask(ctx)),
     addReconcilerTask(createGestureToggleTask(t)),

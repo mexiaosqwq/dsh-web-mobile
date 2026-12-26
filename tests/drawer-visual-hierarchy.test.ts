@@ -13,7 +13,7 @@ import { readFile } from 'node:fs/promises'
 // repaints the whole tree, which is exactly the dropped-frame root cause the
 // spec's performance section forbids reintroducing.
 const layout = await readFile(new URL('../src/client/styles/layout.css.ts', import.meta.url), 'utf8')
-const rightMarker = await readFile(new URL('../src/client/effects/right-drawer-marker.ts', import.meta.url), 'utf8')
+const rightMarker = await readFile(new URL('../src/client/effects/drawer-markers.ts', import.meta.url), 'utf8')
 
 /** The phone tier block, extracted by its own media query. */
 const phone = (): string => {

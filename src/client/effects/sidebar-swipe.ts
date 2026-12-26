@@ -669,7 +669,7 @@ const FLOATING_WIDGET_MAX_PX = 200
  * data-mobile-nav-dragging mark, a named branch like the pet one, or the cap.
  */
 export function findFloatingWidget(target: Element): Element | null {
-  const widget = target.closest('.dsh-pet-root') ?? target.closest('[data-dockkit-host="float"]')
+  const widget = target.closest('[data-dockkit-host="float"]')
   if (widget !== null) return widget
   if (target.closest('[data-mobile-nav="frame"]') !== null) return null
   let el: Element | null = target

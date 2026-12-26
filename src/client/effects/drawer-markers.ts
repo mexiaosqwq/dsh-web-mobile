@@ -1,34 +1,62 @@
-// Right drawer local marker: `data-mobile-nav-right-open` on the frame.
-//
-// The phone push poses keyed on whole-tree relational selectors —
-// `frame:has([data-sidebar-right-panel="fullscreen"][data-sidebar-right-open]…)`
-// for the centre/sidebar/hit poses, and `body:has(…)` over the same panel for
-// the z band. Measured on a real long session (~11.8k nodes in the centre
-// column): disabling just those groups took a marker flip from ~200-350ms to
-// ~7-23ms. They also implement real behaviour (the centre really does push
-// aside), so the fix is not to drop them — it is to carry the SAME signal on a
-// local marker the CSS can match in constant time.
-//
-// Why a microtask observer and not the shared reconciler: the shared reconciler
-// coalesces into a rAF, and the host commits the fullscreen panel then reads
-// getAnimations({subtree:true}) in a layout effect to decide when to sync its
-// own presentation (dsh-client-ui-sidebar-right SidebarRight.tsx). Deferring the
-// marker to a rAF would let the dock pose — which still keys on the host's own
-// attribute, see layout.css.ts — and the derived centre/sidebar poses land on
-// different frames. A MutationObserver callback is a microtask: it runs after
-// the commit and before the next style/layout/paint.
-//
-// Scope: attributes plus panel-shaped childList records. No bare childList —
-// the right column hosts live conversations, so an unfiltered subtree observer
-// would wake on every streamed token for a signal that only flips when a panel
-// opens or closes. The childList half is not optional though: React sets a new
-// panel's attributes BEFORE inserting it, so an attribute-only observer misses
-// the first-ever mount of an already-open panel. Only records whose added or
-// removed subtree contains a `[data-sidebar-right-panel]` re-sync.
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
-import { getFrame } from '../platform/frame.ts'
 import { markDrawerTransition } from '../platform/drawer-open.ts'
+import { getFrame } from '../platform/frame.ts'
+
+// Drawer markers: microtask MutationObservers mirroring left/right drawer
+// visibility onto constant-time local attributes instead of whole-tree `:has`
+// walks (~11.8k nodes).
+//
+// Why two independent MutationObservers:
+// - Left (`installDrawerOpenMarker`, `data-mobile-nav-drawer-open` on `body`):
+//   strictly `attributes` on `data-sidebar-collapsed` (NO `childList: true` so
+//   streaming tokens in the conversation never wake it).
+// - Right (`installRightDrawerMarker`, `data-mobile-nav-right-open` on frame):
+//   needs `childList: true` in addition to `attributes` because React sets a new
+//   panel's attributes BEFORE inserting it, filtered to `[data-sidebar-right-panel]`
+//   subtrees so live conversation text does not wake it either.
+
+const LEFT_MARKER = 'data-mobile-nav-drawer-open'
+const COLLAPSED = 'data-sidebar-collapsed'
+
+export function installDrawerOpenMarker(ctx: ClientContext): void {
+  installMobileEffect(ctx, 'dsh-web-mobile: drawer open marker', () => {
+    const sync = (): void => {
+      const frame = getFrame()
+      if (frame === null) return
+      const body = document.body
+      if (body === undefined || body === null) return
+      const open = !frame.hasAttribute(COLLAPSED)
+      // Conditional writes: a same-value setAttribute still queues an attribute
+      // record, which would re-enter this observer on every unrelated flip.
+      if (open) {
+        if (!body.hasAttribute(LEFT_MARKER)) body.setAttribute(LEFT_MARKER, '')
+      } else if (body.hasAttribute(LEFT_MARKER)) body.removeAttribute(LEFT_MARKER)
+    }
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        // Only the current frame's collapsed flip matters. This also handles a
+        // host frame replacement: stale records target the old node, and a
+        // flip on the new node is a record against the re-resolved getFrame().
+        if (record.target === getFrame()) {
+          sync()
+          return
+        }
+      }
+    })
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: [COLLAPSED],
+      subtree: true,
+    })
+    // Re-arm with an already-open drawer must not wait for the next flip.
+    sync()
+    return () => {
+      observer.disconnect()
+      document.body?.removeAttribute(LEFT_MARKER)
+    }
+  })
+}
 
 /** The exact predicate the frame-level pose rules used before the marker
  *  existed. `[hidden] *` covers an ancestor-hidden panel too, so the marker
@@ -42,7 +70,7 @@ const PANEL = '[data-sidebar-right-panel]'
  *  hidden session wrappers live inside it, so scoping the lookup here keeps the
  *  per-flip search off the conversation subtree. */
 const RIGHT_COLUMN = '[data-rightbar-col]'
-const MARKER = 'data-mobile-nav-right-open'
+const RIGHT_MARKER = 'data-mobile-nav-right-open'
 /** Attributes that can change the answer. `data-sidebar-right-opening` is
  *  deliberately absent: it marks the entry transition, not the state. */
 const STATE_ATTRIBUTES = ['data-sidebar-right-open', 'data-sidebar-right-panel', 'hidden']
@@ -63,13 +91,13 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
       // Conditional writes: ensure() runs on unrelated mutation bursts too, and
       // a same-value setAttribute would still queue an attribute record.
       if (open) {
-        if (!frame.hasAttribute(MARKER)) {
+        if (!frame.hasAttribute(RIGHT_MARKER)) {
           if (!isPrewarming()) markDrawerTransition()
-          frame.setAttribute(MARKER, '')
+          frame.setAttribute(RIGHT_MARKER, '')
         }
-      } else if (frame.hasAttribute(MARKER)) {
+      } else if (frame.hasAttribute(RIGHT_MARKER)) {
         if (!isPrewarming()) markDrawerTransition()
-        frame.removeAttribute(MARKER)
+        frame.removeAttribute(RIGHT_MARKER)
       }
     }
     // Optimistically flip the frame marker and arm the transition quiet window
@@ -86,12 +114,12 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
       if (control === null) return
       const frame = getFrame()
       if (frame === null) return
-      const willOpen = control.hasAttribute('data-sidebar-right-expand') || !frame.hasAttribute(MARKER)
+      const willOpen = control.hasAttribute('data-sidebar-right-expand') || !frame.hasAttribute(RIGHT_MARKER)
       markDrawerTransition()
       if (willOpen) {
-        if (!frame.hasAttribute(MARKER)) frame.setAttribute(MARKER, '')
-      } else if (frame.hasAttribute(MARKER)) {
-        frame.removeAttribute(MARKER)
+        if (!frame.hasAttribute(RIGHT_MARKER)) frame.setAttribute(RIGHT_MARKER, '')
+      } else if (frame.hasAttribute(RIGHT_MARKER)) {
+        frame.removeAttribute(RIGHT_MARKER)
       }
       if (confirmTimer !== null) window.clearTimeout(confirmTimer)
       confirmTimer = window.setTimeout(() => {
@@ -139,7 +167,7 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
         confirmTimer = null
       }
       observer.disconnect()
-      getFrame()?.removeAttribute(MARKER)
+      getFrame()?.removeAttribute(RIGHT_MARKER)
     }
   })
 }

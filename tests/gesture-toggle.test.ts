@@ -122,6 +122,7 @@ class FakeElement {
   innerHTML = ''
   title = ''
   type = ''
+  setAttributeCalls = 0
   private listeners: Record<string, Array<() => void>> = {}
 
   constructor(tagName: string) {
@@ -137,6 +138,7 @@ class FakeElement {
   }
 
   setAttribute(key: string, value: string): void {
+    this.setAttributeCalls += 1
     this.attrs[key] = value
   }
 
@@ -215,10 +217,12 @@ test('ensure mounts one wrapped switch in the brand row, repaints state, dispose
       assert.equal(button.dataset.state, 'on')
       assert.match(button.innerHTML, /<svg /)
 
-      // ensure 幂等（宿主每次重渲染抽屉都会重建 logo 行）。
+      // ensure 幂等（宿主每次重渲染抽屉都会重建 logo 行），且状态未变时不重复写属性。
+      const writesAfterMount = button.setAttributeCalls
       task.ensure()
       task.ensure()
       assert.equal(row.children.filter((child) => child.dataset.mobileNav === 'gesture-toggle-wrap').length, 1)
+      assert.equal(button.setAttributeCalls, writesAfterMount, 'unchanged state must not trigger redundant setAttribute')
 
       // 点一下：写偏好并立刻把状态发布到按钮上（不重载页面）。
       button.fire('click')

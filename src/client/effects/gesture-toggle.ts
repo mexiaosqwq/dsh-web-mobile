@@ -70,11 +70,13 @@ export function createGestureToggleTask(t: TranslateNS<typeof NS>): ReconcilerTa
   const sync = (): void => {
     if (button === null) return
     const on = gesturesEnabled()
-    button.setAttribute('aria-pressed', String(on))
-    button.dataset.state = on ? 'on' : 'off'
+    const pressed = String(on)
+    if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed)
+    const state = on ? 'on' : 'off'
+    if (button.dataset.state !== state) button.dataset.state = state
     const label = on ? t('gestureToggleOn') : t('gestureToggleOff')
-    button.setAttribute('aria-label', label)
-    button.title = label
+    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label)
+    if (button.title !== label) button.title = label
   }
 
   return {

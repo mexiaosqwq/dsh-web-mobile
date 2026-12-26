@@ -25,10 +25,14 @@ import { getFrame } from '../platform/frame.ts'
  * 作用域：MOBILE_QUERY（<1024 且粗指针）。桌面保留宿主原有的自动聚焦。
  * 与 composer-keyboard-guard（iOS 的 keepFocus 影子）互不影响：两者都只是
  * 「让某次 focus 不生效」，叠加时先命中者返回即可。
+ * 同时兼管快捷键弹窗（`[data-shortcut-modal="shortcuts"]`）的首次自动聚焦拦截：
+ * 首次自动聚焦把焦点移到对话框壳上（`dialog.focus({ preventScroll: true })`），
+ * 随后通过双 WeakSet 放行用户的手动搜索。
  */
 
 /** 输入卡根：卡内的按下不在这里收键盘（见 blurUnfocusedTap）。 */
 const COMPOSER_CARD_SELECTOR = '[data-composer-card]'
+const SHORTCUT_AUTOFOCUS_FIELD = '[data-shortcut-modal="shortcuts"] [data-modal-autofocus]'
 
 /** 用户手指在输入面上的记录有效时长：轻点后 React 的回调链通常 <100ms。 */
 const GESTURE_WINDOW_MS = 1200
@@ -187,6 +191,27 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
       }, Math.ceil(waitMs) + 16)
     }
 
+    const shortcutInitialized = new WeakSet(document.querySelectorAll(SHORTCUT_AUTOFOCUS_FIELD))
+    const shortcutPending = new WeakSet<Element>()
+
+    /** DSHA: suppress only the first automatic focus in the shortcuts modal, retaining user search access. */
+    const shouldSuppressShortcutAutofocus = (element: Element): boolean => {
+      if (typeof element.matches !== 'function' || !element.matches(SHORTCUT_AUTOFOCUS_FIELD)) return false
+      if (!shortcutInitialized.has(element) && element.hasAttribute('data-dsh-automatic-focus')) {
+        if (!shortcutPending.has(element)) {
+          shortcutPending.add(element)
+          Promise.resolve().then(() => shortcutInitialized.add(element))
+          const dialog = element.closest<HTMLElement>('[role="dialog"][aria-modal="true"]')
+          if (dialog !== null && !dialog.contains(document.activeElement)) {
+            dialog.focus({ preventScroll: true })
+          }
+        }
+        return true
+      }
+      shortcutInitialized.add(element)
+      return false
+    }
+
     /** 包一层 focus：只拦文本输入面的「非手势」聚焦；抽屉开合动画期内
      *  对抽屉内非文本节点的焦点转移延后到过渡落稳，避免 React layout effect
      *  在第 1 帧同步 flush 整页样式（实测 159.6ms）。 */
@@ -208,6 +233,7 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
           ;(original as Focusable['focus']).call(this, options)
           return
         }
+        if (shouldSuppressShortcutAutofocus(this)) return
         if (isAllowed(this)) {
           cancelDeferredFocus()
           ;(original as Focusable['focus']).call(this, options)
@@ -285,7 +311,7 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
       const target = event.target
       if (!(target instanceof Element)) return
       if (isAllowed(target)) return
-      if (typeof (target as HTMLElement).blur) (target as HTMLElement).blur()
+      if (typeof (target as HTMLElement).blur === 'function') (target as HTMLElement).blur()
     }
 
     document.addEventListener('pointerdown', record, true)

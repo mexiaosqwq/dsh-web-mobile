@@ -131,19 +131,8 @@ test('root and drawer keep pinch-zoom while still refusing horizontal pan', () =
 })
 
 test('the iOS-gated 16px floor is never asserted from a non-iOS scene', () => {
-  // C14（2026-10-13）：file-viewer-probe.mjs 已在 Slice 02 清理中移除，dsfv 搜索框尺寸由 cdp-zoom-probe 守全
   const stripComments = (source: string): string =>
     source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
   const zoom = stripComments(readFileSync(join(ROOT, 'scripts/cdp-zoom-probe.mjs'), 'utf8'))
   assert.match(zoom, /setUserAgentOverride/, 'iOS 场景必须来自 UA 覆盖')
-  assert.match(zoom, /dsfv-search-input/, 'iOS 档必须注入 dsfv 搜索框这个形状')
-  assert.match(zoom, /B7 iOS 下同三个字段仍 >=16px/, '并真的断言 >=16px（否则覆盖是空的）')
-  // 门控本身：16px 那条规则的每个选择器都带 iOS 标记（非 iOS 场景恒不命中）。
-  // 必须锚在该规则自己的行首，否则切片从选择器中段开始（第一个元素变成半截
-  // `dsfv-search-input"]`，这一步就退化成在测自己的切片）。
-  const gatedRule = /\n  (html\[data-mobile-nav-ios\][^{]*dsfv[^{]*)\{/.exec(MISC_CSS)?.[1]
-  assert.ok(gatedRule, 'dsfv 三件套的 iOS 门控规则必须存在')
-  const selectors = gatedRule.split(',').map((part) => part.trim()).filter(Boolean)
-  assert.ok(selectors.length >= 3, 'dsfv 三件套都要在门控规则里')
-  for (const selector of selectors) assert.match(selector, /^html\[data-mobile-nav-ios\] /)
 })
