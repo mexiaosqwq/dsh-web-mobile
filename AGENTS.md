@@ -2,7 +2,7 @@
 
 ## Project
 
-- Single-package, client-only plugin for the DSH Web UI. Adapts the UI on **touch-primary devices with a viewport below 1024px**（overlay drawer、full-width conversation、settings/explorer/preview sheets、status-bar safe areas、composer row、stats line）. Activation query `MOBILE_QUERY = '(max-width: 1023px) and (pointer: coarse)'`（`platform/breakpoints.ts`）：键鼠窗口（`pointer: fine`）或无指针窗口在**任何**宽度都保持桌面形态；misc.css.ts 的桌面隐藏块是 MOBILE_QUERY 的精确补集（逗号列表）。**唯一例外**：会话删除三件套（菜单项 + 确认/错误弹层）按 `TOUCH_QUERY = '(pointer: coarse)'` 在**每个**宽度武装，横屏大平板保留桌面布局但仍拿到「删除会话」项。
+- Single-package, client-only plugin for the DSH Web UI. Adapts the UI on **touch-primary phones below 768px**（overlay drawer、full-width conversation、settings/explorer/preview sheets、status-bar safe areas、composer row、stats line）. Activation query `MOBILE_QUERY = '(width < 768px) and (pointer: coarse)'`（`platform/breakpoints.ts`）：`768–1023px` 粗指针平板走 `TABLET_TOUCH_QUERY = '(width >= 768px) and (pointer: coarse)'` 保留官方原生轨并保留触屏热区/降级/齿轮/回形针；键鼠或无指针窗口在**任何**宽度保持桌面形态；misc.css.ts 的桌面隐藏块是 MOBILE_QUERY 的精确 Level 4 补集。**唯一例外**：会话删除三件套按 `TOUCH_QUERY = '(pointer: coarse)'` 在**每个**宽度武装。
 - Names differ by boundary: README/GitHub project = `dsh-web-mobile`; npm package = `dsh-web-mobile`（旧名 dsh-mobile-nav 及 2.2.0/2.3.0 已整包 unpublish，npm 上不再存在）; patch row id = `dsh-web-mobile`（DOM 标记 `data-mobile-nav` 与 `?mobile-nav-debug=1` 刻意保留旧词根，见 Pitfalls）。
 - 已被 [DSHA](https://github.com/qiannianhuanxiang/DSHA)（Android 启动器）内置为移动端适配（README 已致谢 @qiannianhuanxiang）——**内置的是它打包时的源码快照**：本仓新版本要等上游重新拉源码并发 App 更新才生效，README / Release 文案不得写「装 APK 即得本版」。
 - **在本仓库改源码 + `pnpm build` 会直接影响用户正在用的页面**（v3.1.0 起本仓库就是线上版本，本机 web profile 只跑 `dsh-web-mobile`）。发版口径：**GitHub Release 与 npm 双通道**。
@@ -20,8 +20,8 @@
   │     ├─ index.tsx         ← 浏览器半区入口（注册 2 个 slot；另有 file-share.ts 的 2 个官方 slot）
   │     ├─ debug.ts          ← ?mobile-nav-debug=1 诊断徽章
   │     ├─ components/       ← MobileNavToggle / ComposerFileButton / open-files-panel.ts / file-share-*（分享按钮·纯核·文案）
-  │     ├─ core/             ← reconciler-core.ts（零 import）+ raf-scheduler.ts · css-rules.ts · sessions-compat.ts · layout-compat.ts · icon-compat.ts（图标跨代命名兼容）· attachment-mention-core.ts · prototype-focus-shadow.ts（键盘守卫共享 focus 影子）· plugin-card-tap-core.ts（卡片整卡可点判定）· image-zoom-core.ts（灯箱缩放数学）
-  │     ├─ platform/         ← 跨效果共享浏览器基础设施（无特性语义；effects/components 只许依赖它）：frame.ts（getFrame/findFrame + 记忆化）· breakpoints.ts（MOBILE_QUERY/DESKTOP_QUERY/TOUCH_QUERY + installMobileEffect）· device.ts（detectIosWebKit）
+  │     ├─ core/             ← reconciler-core.ts（零 import）+ swipe-core.ts（手势纯数学）· sessions-compat.ts · attachment-mention-core.ts · plugin-card-tap-core.ts · image-zoom-core.ts · chat-jump.ts · composer-clearance.ts · question-fullscreen.ts
+  │     ├─ platform/         ← 跨效果共享浏览器基础设施（无特性语义；effects/components 只许依赖它）：frame.ts · breakpoints.ts（MOBILE_QUERY/DESKTOP_QUERY/TABLET_TOUCH_QUERY/TOUCH_QUERY）· device.ts · composer-anchor.ts · drawer-open.ts · visible-band.ts · gesture-guard.ts · viewport-bus.ts
   │     ├─ effects/          ← 37 个效果模块（背景在各文件文档块；跨模块契约见同目录 AGENTS.md）
   │     │     契约关键：reconciler-adapter（全树观察器）· viewport-meta · panel-exit · sidebar-swipe · gesture-guard · stats-line
   │     ├─ styles/           ← index.ts（base→layout→compat→misc 承载顺序）+ 4 个 .css.ts
@@ -41,7 +41,7 @@
   ├─ docs/
   │  ├─ specs/               ← 10 篇权威设计文档（入库）
   │  ├─ maintenance/         ← pitfalls.md（73 坑原文）· verification-playbook.md（验收与探针流程）· collaboration-rules.md（团队与审查流程）· release-notes-spec.md · patch-registry.md · debt-backlog.md（刻意未动的技术债）← 入库
-  │  ├─ upstream/            ← runbook + 2 篇 compat audit + compat-contracts.json + host-jank-feedback.md ← 入库
+  │  ├─ upstream/            ← runbook + compat-contracts.json + host-jank-feedback.md ← 入库
   │  └─ audits/ · handover/ · fork-wzxmt-zhc/ · debug/ · superpowers/ ← 本地不入库（只上传 maintenance 与 debug）
   ├─ .github/workflows/ci.yml ← verify → test:core → build → bundle smoke → git diff --exit-code lib
   ├─ assets/                 ← README 用图
@@ -64,10 +64,8 @@
 - 改手势/面板退出等行为契约 → `docs/specs/`（10 篇；手势参数与状态机在 `2026-08-27-sidebar-swipe-gestures.md`，不可破）
 - 抽屉页脚的注入入口（导出会话日志图标 / 一键设置齿轮与其菜单收起、连接条让位、点击链语义）→ `docs/specs/2026-10-18-drawer-session-log-icon.md`、`docs/specs/2026-10-20-drawer-quick-settings.md`
 - 宿主升级前 → `docs/upstream/upgrade-runbook.md`（对账清单与验收电池）+ `node scripts/cdp-compat-contracts.mjs`（机读契约对账，无需 SESSION_ID）
-- 评估宿主代际兼容面 → `docs/upstream/2026-09-23-dsh-0.1.7-alpha.2-compat-audit.md`（28 条对账 0 改）；升 0.1.6-alpha.2 系前必读 `docs/upstream/2026-09-19-dsh-0.1.6-alpha.2-compat-audit.md` §10（升级前必修 3 项 + 电池 15 项）
 - 宿主会话切换卡顿/性能归因 → `docs/upstream/host-jank-feedback.md`（上游反馈通道；完整归因在本地 audits 同名 handover，不上传）
 - 0.1.7-rc.1 手机端适配待办 → 本地 audits 同名 handover（容器内 chromium 取证 + A/B 与真机读数；不上传）
-- 手机端会话头部/输入框 0.1.6 适配 → `docs/upstream/2026-09-19-mobile-header-0.1.6-adaptation.md`（16 条，14 已并入 layout 移动块）
 - 新增或修改兼容补丁 → `docs/maintenance/patch-registry.md`（每个补丁必须在源码用 @patch 块自报 for/why/until/test；表由 `node scripts/patch-registry-check.mjs --write` 生成，手改即红）
 - CSS 结构回归 → 结构检测器已接入 `test:core`（基线 0 fatal / 8 info；缩进/媒体查询/选择器拆分回归会红），完整审计在本地 audits（不上传）
 - 接手 fork wzxmt-zhc 摘抄专项 → 本地 `docs/fork-wzxmt-zhc/README.md`（先读接手协议；不上传，仅本机可读）
@@ -137,7 +135,7 @@ dsh web
 - **改动必须落在源码层，不打补丁（用户要求）**：一切修复/功能都改 `src/`（配套 `tests/`），再由 `pnpm build` 生成 `lib/`；**禁止**手改 `lib/`、禁止运行时补丁/热补丁、禁止在源码里留 `TEMP`/`TODO-DIAG` 之类一次性 hack。真机诊断走既有通道（`?mobile-nav-debug=1` + beacon），**不得**为取证把插件改成「强制开诊断面板/强制上报」的变体版本。
 - **界面验收在真实 DSH**：获准更新后，在正在使用的 DSH 界面验收；隔离探针只作内部回归，不把模拟页交给用户试用。
 - **热装载前必须过四道自检**：①`src/client` 内 `error TS1xxx`（语法类）= 0（`.css.ts` 是模板字符串，注释里一律用「」不用反引号）；②`node scripts/client-bundle-smoke.mjs` 过（桩 `__ModuleLoader__` 加载 `lib/client.js` 并执行 entry factory）；③emit 日志里 `src/client` 内 **`error TS2304`/`TS2552`（未定义名）= 0**；④`node --test tests/client-inject-surface.test.ts`——`src/client` 里任何 `ctx.<service>` 读取都必须在 `export const inject` 名单内，跨 `inject` 取服务一律走 `ctx.get(name)`。**连续重载也要克制**：每次 hot-load 都会重载页面，别在用户正在使用或 App 在后台时连续触发。
-- **简单活派子代理、主会话只做设计与终审（用户要求）**：读宿主包/查选择器、整理候选 CSS、补测试与文档、跑门禁复跑这类可独立完成的活先派 `subagent`；主会话保留几何决策、真机读数、构建与热载、最终 diff 复核。任务书写全「文件、目标、验收命令」（一次性 `subagent` 不可寻址，事后无补救通道）。
+- **简单活派子代理、主会话只做设计与终审（用户要求）**：读宿主包/查选择器、整理候选 CSS、补测试与文档、跑门禁复跑这类可独立完成的活先派 `subagent`；主会话保留几何决策、真机读数、构建与热载、最终 diff 复核。任务书写全「文件、目标、验收命令」（一次性 `subagent` 不可寻址，事后无补救通道）。**按任务复杂度三档配模**：机械清理 `flash_lite` / 清晰改动与 QA `flash` / 架构状态机与盲审 `inherit`（High）；派令须写死「计划与现实冲突立即停报 `BLOCKED`」。
 - **团队与审查流程**（审查路线与两层验收、审查规模与改动成正比、三岗分离 SOP、lead 终审铁律、成员完工落盘交接文档）见 **`docs/maintenance/collaboration-rules.md`**——拉起团队或做审查前先读它。
 - **成员掉线必须当场告知用户（用户要求）**：`spawn_teammate`/`subagent` 失败、静默失联或零产出时，内部重派照旧，但**当轮回复里必须点名**（哪个岗、失败在哪、有没有落盘产出、如何处置）——用户看不到成员的状态通道，只在回复里看得到（2026-11-08 实测：侦察岗中途失败零产出，用户是回头才发现「它掉了」）。
 

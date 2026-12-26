@@ -57,9 +57,7 @@ test('marker has a producer (module) and a consumer (CSS), visible to static che
   assert.ok((MISC.match(/body\[data-mobile-nav-drawer-open\]/g) ?? []).length >= 1)
 })
 
-/** Minimal DOM + MutationObserver stub that runs the real installer. Mirrors
- *  tests/installed-list.test.ts's ctx.effect harness; the difference is the
- *  observer's record shape and getFrame's memoized lookup. */
+/** Minimal DOM + MutationObserver stub that runs the real installer. */
 function fixture({ openAtStart = false, bodyAtStart = false } = {}) {
   const state = {
     writes: [] as string[],
