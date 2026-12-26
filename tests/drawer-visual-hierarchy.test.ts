@@ -139,9 +139,12 @@ test('push-card illusion rides the full-width hit overlay for the left drawer an
   assert.doesNotMatch(block,
     /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] \{[^}]*width: var\(--mobile-drawer-width\)/,
     '右栏不得再被截为 80vw（避免左侧 78px 残影）')
+  assert.match(block,
+    /^\s*\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform:\s*translate3d\(calc\(\(100vw \+ 1px\) \* var\(--mobile-drawer-side\)\), 0, 0\) !important;[^}]*transition:\s*transform var\(--mobile-drawer-motion\), visibility 0s linear var\(--mobile-drawer-duration\) !important;/m,
+    '右栏保留 100vw+1px 全屏尺寸并恢复咱们的 .28s easeOutCubic 开合动画（非 80vw 截断）')
   assert.doesNotMatch(block,
-    /^\s*\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\], \[data-dockkit-divider\]\) \{[^}]*transform:/m,
-    '右栏 dockkit 不再覆盖为 80vw 偏移，交还宿主原生全屏滑入/收起')
+    /\[data-sidebar-right-panel="fullscreen"\][^{]*\{[^}]*var\(--mobile-drawer-width\)/,
+    '右栏 dockkit 不得再使用 80vw --mobile-drawer-width 偏移')
   assert.match(block,
     /\[data-mobile-nav="frame"\] \[data-sidebar-right-panel="fullscreen"\] :is\(\[data-dockkit-host="dock"\], \[data-dockkit-empty\]\) \{[^}]*touch-action:\s*pan-y pinch-zoom;/,
     '右栏保留 pan-y pinch-zoom 以保证右滑关闭手势不被浏览器抢占')

@@ -323,9 +323,29 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       backface-visibility: hidden;
     }
 
-    /* Right files panel uses native 100vw fullscreen; keep pan-y pinch-zoom for swipe close. */
+    /* Right files panel: keep official 100vw fullscreen (no 78px gap),
+       restore our drawer open/close slide motion (easeOutCubic .28s + GPU hints). */
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      transform: translate3d(calc((100vw + 1px) * var(--mobile-drawer-side)), 0, 0) !important;
+      transition: transform var(--mobile-drawer-motion), visibility 0s linear var(--mobile-drawer-duration) !important;
+      will-change: transform;
+      backface-visibility: hidden;
+      contain: layout style;
+    }
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
       touch-action: pan-y pinch-zoom;
+    }
+    [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      transform: translate3d(0px, 0, 0) !important;
+    }
+    @starting-style {
+      [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open][data-sidebar-right-opening]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+        transform: translate3d(calc((100vw + 1px) * var(--mobile-drawer-side)), 0, 0) !important;
+      }
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+      visibility: visible !important;
+      transition: transform var(--mobile-drawer-motion) !important;
     }
     /* Idle prewarm cloak: pin CLOSED off-screen geometry so prewarm mounts invisibly. */
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] {
