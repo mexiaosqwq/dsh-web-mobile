@@ -30,19 +30,15 @@ export function drawerProgress(width: number, dx: number, start: number, side: 1
 }
 
 export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: boolean) {
-  const isLeft = side === 1
-  const center = isLeft
-    ? frame.querySelector<HTMLElement>(':scope > [data-mobile-nav="center"], :scope > [class*="_centerCol"]')
-    : null
-  const hit = isLeft ? frame.querySelector<HTMLElement>(':scope > [data-mobile-nav="hit"]') : null
-  const left = isLeft ? getDrawer() : null
-  const right = isLeft ? null : getRightDrawer()
+  const center = frame.querySelector<HTMLElement>(':scope > [data-mobile-nav="center"], :scope > [class*="_centerCol"]')
+  const hit = frame.querySelector<HTMLElement>(':scope > [data-mobile-nav="hit"]')
+  const left = side === 1 ? getDrawer() : null
+  const right = side === -1 ? getRightDrawer() : null
   const panes = left ? [left] : Array.from(right?.querySelectorAll<HTMLElement>(DOCKED) ?? [])
   const direction = rtl ? -1 : 1
-  // Left drawer stays at 80vw push-card width; right panel is native 100vw fullscreen.
-  const width = isLeft ? 100 * PHONE_DRAWER_FRACTION : 100
+  const width = 100 * PHONE_DRAWER_FRACTION
   const clear = (): void => {
-    if (isLeft) delete frame.dataset.mobileDrawerDrag
+    delete frame.dataset.mobileDrawerDrag
     center?.style.removeProperty('transition')
     center?.style.removeProperty('transform')
     hit?.style.removeProperty('transition')
@@ -51,7 +47,6 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
     for (const pane of panes) {
       pane.style.removeProperty('transition')
       pane.style.removeProperty('transform')
-      if (!isLeft) pane.style.removeProperty('visibility')
     }
   }
   /** Style-only snapshot (no layout) of the poses a transition must start from. */
@@ -65,16 +60,12 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
   }
   // Drag state: disable transitions directly on the moving boxes (never write
   // an inherited custom property onto `frame`, which invalidates all 3k+
-  // conversation descendants). Only left strokes tag `data-mobile-drawer-drag`
-  // so the zero-child hit overlay shows its card veil; right fullscreen swipes
-  // only move the dockkit panes without touching frame/center/hit.
+  // conversation descendants), and tag the frame with the active drag side so
+  // the zero-child hit overlay shows the right veil shape from frame 1.
   center?.style.setProperty('transition', 'none', 'important')
   hit?.style.setProperty('transition', 'none', 'important')
-  for (const pane of panes) {
-    pane.style.setProperty('transition', 'none', 'important')
-    if (!isLeft) pane.style.setProperty('visibility', 'visible', 'important')
-  }
-  if (isLeft) frame.dataset.mobileDrawerDrag = 'left'
+  for (const pane of panes) pane.style.setProperty('transition', 'none', 'important')
+  frame.dataset.mobileDrawerDrag = side === 1 ? 'left' : 'right'
   // Epoch stamp for the deferred revert: a new follow or a later release bumps
   // it, so a stale two-frame clear can never strip a live stroke's drag state.
   const epochKey = Symbol.for('dsh-web-mobile.drawer-follow-epoch')
@@ -86,16 +77,14 @@ export function beginPhoneDrawerFollow(frame: HTMLElement, side: 1 | -1, rtl: bo
       // Keep the drawer transition quiet window alive while the finger drags so
       // deferred focus/stats-line/panel-exit timers never wake up mid-stroke.
       markDrawerTransition()
-      if (isLeft) {
-        const tx = `translate3d(${direction * width * progress}vw, 0, 0)`
-        const pose = `${tx} scale(${1 - 0.05 * progress})`
-        if (center !== null) center.style.transform = pose
-        if (hit !== null) {
-          hit.style.transform = pose
-          hit.style.opacity = String(Math.abs(progress))
-        }
+      const tx = `translate3d(${direction * width * progress}vw, 0, 0)`
+      const pose = side === 1 ? `${tx} scale(${1 - 0.05 * progress})` : tx
+      if (center !== null) center.style.transform = pose
+      if (hit !== null) {
+        if (side === 1) hit.style.transform = pose
+        hit.style.opacity = String(Math.abs(progress))
       }
-      const offset = isLeft ? `${direction * (progress - 1) * 100}%` : `${direction * (1 + progress) * width}vw`
+      const offset = side === 1 ? `${direction * (progress - 1) * 100}%` : `${direction * (1 + progress) * width}vw`
       for (const pane of panes) pane.style.setProperty('transform', `translate3d(${offset}, 0, 0)`, 'important')
     },
     release(mode: FollowReleaseMode = 'cleanup'): void {

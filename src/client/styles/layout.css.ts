@@ -198,6 +198,12 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       backface-visibility: hidden;
       contain: layout style;
     }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="center"] {
+      transform: translate3d(calc(-1 * var(--mobile-drawer-side) * var(--mobile-drawer-width)), 0, 0);
+      will-change: transform;
+      backface-visibility: hidden;
+      contain: layout style;
+    }
     [data-mobile-nav="frame"][data-mobile-drawer-drag] > [data-mobile-nav="center"],
     [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="center"] {
       transform: translate3d(0px, 0, 0);
@@ -246,6 +252,11 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       will-change: transform, opacity;
       backface-visibility: hidden;
     }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"] {
+      z-index: 11;
+      opacity: 0;
+      will-change: opacity;
+    }
     [data-mobile-nav="frame"] > [data-mobile-nav="hit"]::before {
       content: "";
       position: absolute;
@@ -281,6 +292,11 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       visibility: hidden;
       pointer-events: none;
       transition: visibility 0s linear var(--mobile-drawer-duration);
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="hit"]::after,
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"]::after {
+      visibility: visible;
+      transition: none;
     }
     [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::after,
     [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::after,
@@ -323,29 +339,50 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
       backface-visibility: hidden;
     }
 
-    /* Right files panel: keep official 100vw fullscreen (no 78px gap),
-       restore our drawer open/close slide motion (easeOutCubic .28s + GPU hints). */
+    /* Right files drawer: 80vw flat sheet pushed beside center with veil and easeOutCubic slide. */
+    [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] {
+      width: var(--mobile-drawer-width) !important;
+      inset-inline: auto 0 !important;
+      z-index: auto !important;
+      background-color: transparent !important;
+      --dsh-dockkit-dock-layer: 12;
+    }
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
-      transform: translate3d(calc((100vw + 1px) * var(--mobile-drawer-side)), 0, 0) !important;
+      transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
       transition: transform var(--mobile-drawer-motion), visibility 0s linear var(--mobile-drawer-duration) !important;
       will-change: transform;
       backface-visibility: hidden;
       contain: layout style;
     }
     [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+      background-color: var(--mobile-drawer-surface, var(--dsw-alias-bg-base, #fff));
       touch-action: pan-y pinch-zoom;
     }
+    body[data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-00, #fff); }
+    body[data-ds-dark-theme][data-dsh-bg] [data-mobile-nav="frame"] { --mobile-drawer-surface: var(--dsw-static-neutral-bluish-950, #151517); }
     [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       transform: translate3d(0px, 0, 0) !important;
     }
     @starting-style {
       [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open][data-sidebar-right-opening]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
-        transform: translate3d(calc((100vw + 1px) * var(--mobile-drawer-side)), 0, 0) !important;
+        transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
       }
     }
+    [data-mobile-nav="frame"]:where([data-sidebar-collapsed]:not([data-mobile-drawer-closing])) [data-sidebar-right-panel="fullscreen"]:where([data-sidebar-right-open]:not([hidden], [hidden] *)) :is([data-dockkit-host="dock"], [data-dockkit-empty]),
+    [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty]) {
+      box-shadow: calc(-1 * var(--mobile-drawer-side) * 1px) 0 0 var(--mobile-drawer-edge);
+    }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]),
     [data-mobile-nav="frame"][data-sidebar-collapsed] [data-sidebar-right-panel="fullscreen"][data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       visibility: visible !important;
       transition: transform var(--mobile-drawer-motion) !important;
+    }
+    [data-mobile-nav="frame"][data-sidebar-collapsed][data-mobile-nav-right-open]:not([data-mobile-drawer-closing]) > [data-mobile-nav="hit"] {
+      z-index: 11;
+      opacity: 1;
+      pointer-events: auto !important;
+      touch-action: pan-y pinch-zoom;
+      will-change: opacity;
     }
     /* Idle prewarm cloak: pin CLOSED off-screen geometry so prewarm mounts invisibly. */
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] {
@@ -377,7 +414,7 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     }
     html[data-mobile-drawer-prewarm] [data-mobile-nav="frame"] [data-sidebar-right-panel="fullscreen"] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
       transition: none !important;
-      transform: translate3d(calc((100vw + 1px) * var(--mobile-drawer-side)), 0, 0) !important;
+      transform: translate3d(calc(var(--mobile-drawer-width) * var(--mobile-drawer-side)), 0, 0) !important;
     }
     @media (prefers-reduced-motion: reduce) {
       [data-mobile-nav="frame"] { --mobile-drawer-duration: 0s; }

@@ -739,7 +739,7 @@ export function installSidebarSwipe(ctx: ClientContext, filesToggle: () => boole
         if (selectionOwnsStroke()) { reset(); return }
         if (tryLock(event, frameRtl())) {
           lockedPhone = window.matchMedia(PHONE_DRAWER_QUERY).matches ? getFrame() : null
-          lockedWidth = state.strokeMode === 'files' ? viewportWidth() : viewportWidth() * PHONE_DRAWER_FRACTION
+          lockedWidth = viewportWidth() * PHONE_DRAWER_FRACTION
           pushSample(event)
           applyFollow(ctx, event.clientX - state.startX, event.clientY - state.startY, lockedPhone, lockedWidth)
         }

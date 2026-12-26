@@ -110,13 +110,11 @@ test('phone drawer follow writes transform but never an inline border-radius', (
     assert.equal(radiusRemovals, 0, 'release must not remove an inline radius it never wrote')
     const rightFollow = beginPhoneDrawerFollow(frame as never, -1, false)
     rightFollow.move(-0.5)
-    assert.equal(style.transform, '', 'right fullscreen follow must not push center')
-    assert.equal(frame.dataset.mobileDrawerDrag, undefined, 'right fullscreen follow must not tag frame drag')
-    assert.equal(rightPaneStyle.getPropertyValue('transform'), 'translate3d(50vw, 0, 0)', 'right panel follows across full 100vw')
-    assert.equal(rightPaneStyle.getPropertyValue('visibility'), 'visible', 'right panel stays visible while dragged from closed state')
+    assert.equal(style.transform, 'translate3d(-40vw, 0, 0)', 'right drawer follows 80vw with center pushed 1:1')
+    assert.equal(frame.dataset.mobileDrawerDrag, 'right', 'right drawer tags drag="right"')
+    assert.equal(rightPaneStyle.getPropertyValue('transform'), 'translate3d(40vw, 0, 0)', 'right panel follows across 80vw')
     rightFollow.release()
     assert.equal(rightPaneStyle.getPropertyValue('transform'), '', 'release clears pane transform')
-    assert.equal(rightPaneStyle.getPropertyValue('visibility'), '', 'release clears pane visibility')
   } finally {
     g.document = prevDoc
     g.HTMLElement = prevEl
