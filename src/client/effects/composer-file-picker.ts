@@ -2,6 +2,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { currentSessionIdOf } from '../core/sessions-compat.ts'
 import { NS } from '../i18n/locales.ts'
 import { installMobileEffect, TOUCH_QUERY } from '../platform/breakpoints.ts'
+import { subscribeViewport } from '../platform/viewport-bus.ts'
 
 /**
  * 手机档：输入框回形针 → 「上传图片 / 上传附件」两选弹层。
@@ -426,14 +427,7 @@ function openSheet(
     if (following) return
     place()
   }
-  window.addEventListener('resize', onViewport)
-  window.addEventListener('orientationchange', onViewport)
-  window.visualViewport?.addEventListener('resize', onViewport)
-  window.visualViewport?.addEventListener('scroll', onViewport)
-  teardown.push(() => window.removeEventListener('resize', onViewport))
-  teardown.push(() => window.removeEventListener('orientationchange', onViewport))
-  teardown.push(() => window.visualViewport?.removeEventListener('resize', onViewport))
-  teardown.push(() => window.visualViewport?.removeEventListener('scroll', onViewport))
+  teardown.push(subscribeViewport(onViewport, { orientation: true, scroll: true }))
   let frames = 0
   let raf = requestAnimationFrame(function follow() {
     // The keyboard animation is progressive, so the anchored position only

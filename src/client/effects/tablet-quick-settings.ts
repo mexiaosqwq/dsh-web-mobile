@@ -34,8 +34,22 @@ export function installTabletQuickSettings(ctx: ClientContext): void {
           console.error('[dsh-web-mobile] tablet-quick-settings', error)
         }
       }
-      const observer = new MutationObserver(() => {
+      const observer = new MutationObserver((records) => {
         if (queued) return
+        const inChatFlow = new Map<Element, boolean>()
+        let relevant = false
+        for (const record of records) {
+          const raw = record.target
+          const target = raw instanceof Element ? raw : raw.parentElement
+          if (target === null) continue
+          let inside = inChatFlow.get(target)
+          if (inside === undefined) {
+            inside = target.closest('[data-chat-flow]') !== null
+            inChatFlow.set(target, inside)
+          }
+          if (!inside) { relevant = true; break }
+        }
+        if (!relevant) return
         queued = true
         requestAnimationFrame(run)
       })

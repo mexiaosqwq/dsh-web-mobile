@@ -14,6 +14,7 @@ import {
   filesPanelOpen,
   findFloatingWidget,
   openArmReady,
+  takeoverActive,
   type SwipeThresholds,
   type SwipeChainNode,
 } from '../src/client/effects/sidebar-swipe.ts'
@@ -23,7 +24,7 @@ import {
   markStrokeLocked,
   clearStrokeLocked,
   isStrokeLocked,
-} from '../src/client/effects/gesture-guard.ts'
+} from '../src/client/platform/gesture-guard.ts'
 import { foreignModalOpen } from '../src/client/platform/frame.ts'
 import { drawerProgress, beginPhoneDrawerFollow } from '../src/client/effects/drawer-motion.ts'
 
@@ -777,8 +778,8 @@ test('a new pointer epoch heals a leaked follow pair (issue #297 ②)', () => {
   // no commit is live, so any inline pair still on the drawer is a leak. The
   // heal must be guarded by both facts, or it would fight an in-flight stroke.
   const src = readFileSync(new URL('../src/client/effects/sidebar-swipe.ts', import.meta.url), 'utf8')
-  const heal = src.slice(src.indexOf('function clearStaleFollowStyles('), src.indexOf('/** A close commit'))
-  assert.match(heal, /if \(tracking \|\| pendingCommit !== null\) return/)
+  const heal = src.slice(src.indexOf('function clearStaleFollowStyles('), src.indexOf('/** Keep the drawer mounted'))
+  assert.match(heal, /if \(state\.tracking \|\| state\.pendingCommit !== null\) return/)
   assert.match(heal, /removeProperty\('transition'\)/)
   assert.match(heal, /removeProperty\('transform'\)/)
   const epoch = src.slice(src.indexOf('const onPointerDown = (event: PointerEvent): void => {'))
@@ -885,10 +886,35 @@ test('a repeat close inside the commit window is claimed, not force-settled', ()
   const settle = body.indexOf('finishPendingCommit()')
   assert.ok(claim > -1, 'must recognise a same-intent in-flight commit')
   assert.ok(settle > -1 && claim < settle, 'the claim has to run before any force-settle')
-  assert.match(src, /pendingCommit: \{ el: HTMLElement; ctx: ClientContext; timer: number; target: string[; }]/)
+  assert.match(src, /type PendingCommit = \{\s*el: HTMLElement\s*ctx: ClientContext\s*timer: number\s*target: string/m)
   // Word boundary, not prefix: without it a branch rewritten to `targetTx2`
   // still counted and the assertion kept its 2.
   assert.equal((src.match(/\btarget: targetTx\b/g) ?? []).length, 2, 'both commit branches must record their target')
+})
+
+test('takeoverActive: generic [data-conversation-composer-overlay] yields edge swipes and restores on exit', () => {
+  const g = globalThis as { document?: unknown }
+  const prevDoc = g.document
+  let attrs = new Set<string>()
+  let hasOverlay = false
+  g.document = {
+    documentElement: { hasAttribute: (name: string) => attrs.has(name) },
+    querySelector: (selector: string) =>
+      selector === '[data-conversation-composer-overlay]' && hasOverlay ? {} : null,
+  }
+  try {
+    assert.equal(takeoverActive(), false, 'idle: swipes remain armed')
+    hasOverlay = true
+    assert.equal(takeoverActive(), true, 'overlay mounted: edge swipes yield')
+    hasOverlay = false
+    assert.equal(takeoverActive(), false, 'overlay removed: edge swipes resume')
+    attrs.add('data-dsh-taskboard-active')
+    assert.equal(takeoverActive(), true, 'taskboard takeover still yields')
+    attrs = new Set(['data-dsh-ssh-active'])
+    assert.equal(takeoverActive(), true, 'ssh takeover still yields')
+  } finally {
+    g.document = prevDoc
+  }
 })
 
 // #249: the panel-state read must be the host's own marker. The 0.1.5-era

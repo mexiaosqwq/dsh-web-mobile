@@ -1,24 +1,15 @@
-// Reconciler adapter: the one full-tree MutationObserver, the task registry
-// face every effect registers through, and the task set this plugin installs.
+// Reconciler adapter: the one full-tree MutationObserver and the task registry
+// face every effect registers through.
 //
-// 2026-10-12 P1 拆分第四片：由 effects/phone-chrome.ts 逐字搬出（纯搬运，不改行为）。
+// 2026-10-12 P1 拆分第四片：由 effects/phone-chrome.ts 搬出；
+// 2026-12-26 Slice 08：任务装配迁回组合根 src/client/index.tsx，消除本模块
+// 对其他 effect 的反向依赖。
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
 import { createReconcilerCore, mutationDirtyKey } from '../core/reconciler-core.ts'
 import type { ReconcilerTask } from '../core/reconciler-core.ts'
-import { NS } from '../i18n/locales.ts'
-import { createStatsLineTask } from './stats-line.ts'
-import { createDrawerLayerTask } from './drawer-layer.ts'
-import { createDrawerSessionLogTask } from './drawer-session-log.ts'
-import { createDrawerQuickSettingsTask } from './drawer-quick-settings.ts'
-import { createGestureToggleTask } from './gesture-toggle.ts'
-import { createHasGateMarkersTask } from './has-gate-markers.ts'
-import { createImageLightboxZoomTask } from './image-lightbox-zoom.ts'
-import type { PanelExit } from './panel-exit.ts'
-import { toggleDrawer } from './drawer-close.ts'
 
 let reconcilerInstalled = false
-let reconcileTasksRegistered = false
 
 // The DOM-free core owns the task registry, dirty-key routing, and coalesced
 // flush scheduling; this module is the thin browser adapter that feeds it
@@ -104,32 +95,4 @@ export function installReconciler(ctx: ClientContext): () => void {
 /** Register a reconciler task. The returned disposer removes it immediately. */
 export function addReconcilerTask(task: ReconcilerTask): () => void {
   return core.register(task)
-}
-/**
- * Register the shared DOM reconciler tasks. Returns a disposer that
- * unregisters every task and resets the flag, so a same-environment plugin
- * reload can rebuild the reconciler from scratch.
- *
- * @param panelExit - the sidebar-panel exit face (panel-exit.ts): its system-back
- *   route is registered here so it shares this reconciler, and the FAB reads it
- *   to switch its meaning while a panel owns the main area.
- */
-export function registerReconcileTasks(ctx: ClientContext, panelExit: PanelExit): () => void {
-  if (reconcileTasksRegistered) return () => {}
-  reconcileTasksRegistered = true
-  const t = ctx.locale.bind(NS)
-  const removeTasks = [
-    addReconcilerTask(createStatsLineTask()),
-    addReconcilerTask(createDrawerLayerTask(t, () => toggleDrawer(ctx), panelExit)),
-    addReconcilerTask(panelExit.task),
-    addReconcilerTask(createDrawerSessionLogTask(ctx)),
-    addReconcilerTask(createDrawerQuickSettingsTask(ctx)),
-    addReconcilerTask(createGestureToggleTask(t)),
-    addReconcilerTask(createHasGateMarkersTask()),
-    addReconcilerTask(createImageLightboxZoomTask()),
-  ]
-  return () => {
-    for (const remove of removeTasks) remove()
-    reconcileTasksRegistered = false
-  }
 }

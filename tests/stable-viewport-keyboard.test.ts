@@ -33,8 +33,8 @@ test('phone-chrome maintains the keyboard-less viewport height', () => {
     VIEWPORT.slice(at, VIEWPORT.indexOf('\n    }', at)),
     /stableVh === 0 \|\| height > stableVh \|\| width !== stableWidth/,
   )
-  assert.match(VIEWPORT, /addEventListener\('resize', syncStableViewport\)/)
-  assert.match(VIEWPORT, /removeEventListener\('resize', syncStableViewport\)/)
+  assert.match(VIEWPORT, /const stopViewport = subscribeViewport\(syncStableViewport, \{ scroll: true \}\)/)
+  assert.match(VIEWPORT, /stopViewport\(\)/)
   // 2026-10-09：值没变就不许再写一次 —— 在 :root 上写自定义属性会让整棵文档的
   // 样式失效，同值重写等于白跑一次文档级样式计算。
   assert.match(VIEWPORT, /if \(next !== stableValue\)/)

@@ -23,10 +23,10 @@ import { sliceBand, ruleBodyAt, POPOVER_BAND_START, POPOVER_BAND_END } from './l
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const BASE = readFileSync(join(ROOT, 'src/client/styles/base.css.ts'), 'utf8')
-// P1 拆分（2026-10-12）：toggleDrawer 搬到 drawer-close.ts；createDrawerLayerTask 的
-// 装配（registerReconcileTasks）第四片搬到 reconciler-adapter.ts，
+// P1 拆分（2026-10-12）：toggleDrawer 搬到 drawer-close.ts；
+// 2026-12-26 Slice 08：createDrawerLayerTask 装配迁回组合根 index.tsx，
 // 所以三条断言各读各的文件（逐条钉住它真正所在的那一份）。
-const ADAPTER = readFileSync(join(ROOT, 'src/client/effects/reconciler-adapter.ts'), 'utf8')
+const INDEX = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 const LAYER = readFileSync(join(ROOT, 'src/client/effects/drawer-layer.ts'), 'utf8')
 const DRAWER_CLOSE = readFileSync(join(ROOT, 'src/client/effects/drawer-close.ts'), 'utf8')
 const MENU = readFileSync(join(ROOT, 'src/client/effects/session-menu.ts'), 'utf8')
@@ -123,10 +123,10 @@ test('every non-gesture closer shares the one late-commit toggle', () => {
   assert.ok(helper.indexOf('closeDrawerAnimated(ctx)') < helper.indexOf('openDrawerAfterKeyboard'), 'close decision precedes the open branch')
   // The FAB's opener callback (createDrawerLayerTask) is a closer once the drawer
   // is open: it must not bypass the helper.
-  const layerAt = ADAPTER.indexOf('createDrawerLayerTask(t,')
+  const layerAt = INDEX.indexOf('createDrawerLayerTask(t,')
   assert.notEqual(layerAt, -1, 'createDrawerLayerTask call missing')
   assert.match(
-    ADAPTER.slice(layerAt, ADAPTER.indexOf('\n', layerAt)),
+    INDEX.slice(layerAt, INDEX.indexOf('\n', layerAt)),
     /toggleDrawer\(ctx\)/,
     'createDrawerLayerTask must receive toggleDrawer, not a raw toggleSidebar',
   )

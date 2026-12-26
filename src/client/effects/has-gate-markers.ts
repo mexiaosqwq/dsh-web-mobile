@@ -13,7 +13,6 @@ import type { ReconcilerTask } from '../core/reconciler-core.ts'
 import { getDrawer } from '../platform/frame.ts'
 
 const COMPOSER_CARD = '[data-composer-card]'
-const COMPOSER_STACK = '[class*="_composerStack"]'
 const COMPOSER_ROW = ':scope > [class*="_row"]'
 const COMPOSER_TRAILING = ':scope > [class*="_trailing"]'
 const COMPOSER_PRIMARY = ':scope > [class*="_primary"]'
@@ -21,7 +20,6 @@ const COMPOSER_ROOT = '[class*="_root"]'
 const TRIGGER_MENU = ':scope > [class*="_trigger"][aria-haspopup="menu"]'
 const TRIGGER_DIALOG = ':scope > [class*="_trigger"][aria-haspopup="dialog"]'
 const TRIGGER_ANY = ':scope > [class*="_trigger"]'
-const GITGRAPH_CHIP = '[data-gitgraph-chip-anchor]'
 const HERO_WORKSPACE_ROW = '[data-phase="hero"] [class*="heroWorkspaceRow"]'
 const FORGE_WORKTREE = '[data-forge-worktree]'
 const HERO_CARD = '[data-phase="hero"] [class*="_card"]'
@@ -38,7 +36,6 @@ const ALL_MARKERS = [
   'data-mobile-nav-menu-root',
   'data-mobile-nav-dialog-root',
   'data-mobile-nav-plain-trigger-root',
-  'data-mobile-nav-has-gitgraph-chip',
   'data-mobile-nav-has-worktree',
   'data-mobile-nav-hero-empty',
   'data-mobile-nav-prose-scroll',
@@ -144,14 +141,7 @@ export function createHasGateMarkersTask(): ReconcilerTask {
       }
     }
 
-    // 2. Composer stack carrying the git branch chip.
-    for (const stack of document.querySelectorAll(COMPOSER_STACK)) {
-      if (stack.querySelector(GITGRAPH_CHIP) !== null) {
-        mark('data-mobile-nav-has-gitgraph-chip', stack)
-      }
-    }
-
-    // 3. Composer dock row (stats & context ring host).
+    // 2. Composer dock row (stats & context ring host).
     for (const dock of document.querySelectorAll(DOCK_ROW)) {
       if (dock.querySelector('[data-composer-stat]') !== null) {
         mark('data-mobile-nav-has-stat', dock)

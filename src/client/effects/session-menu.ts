@@ -101,24 +101,9 @@ export function installSessionMenuDelete(ctx: ClientContext): void {
     let deleteEpoch = 0
 
     /**
-     * The session id of one row, from the host's own stable anchors.
-     *
-     * 2026-10-07 — this replaces the whole "match the displayed title, then
-     * disambiguate duplicates by group position" heuristic, which 0.2.0-rc.2
-     * broke twice over on the real drawer: every row is now wrapped in the
-     * host's `HoverCard` `<span>`, so `:scope > [class*="_sessionRow"]` and the
-     * `_projectRow` group header matched NOTHING → duplicate titles silently
-     * resolved to the FIRST session with that title, i.e. **deleting the wrong
-     * conversation**.
-     *
-     * Order of preference, all host-owned:
-     *  1. `data-row-key="session:<id>"` — the same attribute the host's own
-     *     `AnimatedRows.readPositions()` uses, so it is a real contract;
-     *  2. `data-dsha-session-select` — the DSHA build stamps the id directly;
-     *  3. the React fiber (`session-row-fiber.ts`, the proven path long-press
-     *     navigation already uses).
-     * @param row - the session row element.
-     * @returns the session id, or null when the row offers none.
+     * Resolve a row's session id from host-owned stable anchors:
+     * 1. `data-row-key="session:<id>"`, 2. `data-dsha-session-select`,
+     * 3. React fiber (`session-row-fiber.ts`). Never guesses by title.
      */
     const rowSessionId = (row: HTMLElement): string | null => {
       const rowKey = row.getAttribute('data-row-key') ?? ''
@@ -467,15 +452,10 @@ export function installSessionMenuDelete(ctx: ClientContext): void {
       return fallback ?? null
     }
 
-    // Capture the ⋯ button click before React handles it, so the row/title/session
-    // id are known when the portaled menu appears.
-    //
-    // The id comes off the row's React FIBER first (same proven path the
-    // long-press navigation uses in drawer-close.ts:249). The old title/group
-    // heuristic is kept only as a fallback: on 0.2.0-rc.2 the `_projectRow`
-    // group header no longer sits inside `_groupSection`, so duplicate titles
-    // (three rows all called 「你好」) could not be disambiguated and the delete
-    // tap died with 「无法确定要删除的会话」.
+    /**
+     * Capture the ⋯ click before React handles it so row/title/sessionId are
+     * known when the portaled menu mounts.
+     */
     const onDocumentClick = (event: MouseEvent): void => {
       const target = event.target as HTMLElement | null
       if (target === null) return
@@ -490,15 +470,24 @@ export function installSessionMenuDelete(ctx: ClientContext): void {
     }
     document.addEventListener('click', onDocumentClick, true)
 
-    // Re-inject whenever a menu list mounts/updates (React recreates the list
-    // on every open, so the injected node must follow). 只认菜单相关记录：`anchor`
-    // 不能当「菜单已开」（点任意会话行就写它、留到 effect 卸载）；鸭子类型而不是
-    // instanceof Element —— 跨 realm（iframe / 测试桩）时 instanceof 会假阴性。
+    // Re-inject whenever a menu list mounts/updates. Keep observing body for
+    // portaled menus, but only wake when addedNodes actually contains a menu
+    // (or the mutation sits inside one); duck-typed for cross-realm/test stubs.
+    const nodeHasMenu = (node: Node): boolean => {
+      const el = node as Element
+      if (typeof el.getAttribute === 'function' && el.getAttribute('role') === 'menu') return true
+      return typeof el.querySelector === 'function' && el.querySelector('[role="menu"]') !== null
+    }
     const observer = new MutationObserver((records) => {
       const probed = new WeakSet<Element>()
       for (const record of records) {
         const target = record.target as Element
-        if (target === document.body) { scheduleInject(); break }
+        if (target === document.body) {
+          for (const added of record.addedNodes ?? []) {
+            if (nodeHasMenu(added)) { scheduleInject(); return }
+          }
+          continue
+        }
         if (typeof target.closest !== 'function' || probed.has(target)) continue
         probed.add(target)
         if (target.closest('[role="menu"]') !== null) { scheduleInject(); break }

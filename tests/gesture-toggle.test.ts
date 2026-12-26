@@ -21,7 +21,7 @@ import { en, zh } from '../src/client/i18n/locales.ts'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = readFileSync(join(ROOT, 'src/client/effects/gesture-toggle.ts'), 'utf8')
 const SWIPE = readFileSync(join(ROOT, 'src/client/effects/sidebar-swipe.ts'), 'utf8')
-const ADAPTER = readFileSync(join(ROOT, 'src/client/effects/reconciler-adapter.ts'), 'utf8')
+const INDEX = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 
 /** Source with comments blanked: the module header names `beginStroke` and the
  * storage key in prose, so only executable text may satisfy an assertion. */
@@ -93,7 +93,7 @@ test('the gesture layer reads the switch first, before every other yield', () =>
 test('the task registers through the shared reconciler surface', () => {
   assert.match(CODE, /name: 'gesture-toggle'/)
   assert.match(CODE, /scopes: \['\*'\]/)
-  assert.match(ADAPTER, /createGestureToggleTask\(t\)/)
+  assert.match(INDEX, /createGestureToggleTask\(t\)/)
   // 品牌行查找留在这个 task 里（与 session-log 同锚点）。
   assert.match(CODE, /\[class\*="sidebarCol"\] \[class\*="logoRow"\]/)
 })

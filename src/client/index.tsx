@@ -7,7 +7,14 @@ import { openFilesPanel } from './components/open-files-panel.ts'
 import { MOBILE_CSS } from './styles/index.ts'
 
 import { installFrameController, installPhoneChrome } from './effects/phone-chrome.ts'
-import { installReconciler, registerReconcileTasks } from './effects/reconciler-adapter.ts'
+import { addReconcilerTask, installReconciler } from './effects/reconciler-adapter.ts'
+import { createStatsLineTask } from './effects/stats-line.ts'
+import { createDrawerLayerTask } from './effects/drawer-layer.ts'
+import { createDrawerSessionLogTask } from './effects/drawer-session-log.ts'
+import { createDrawerQuickSettingsTask } from './effects/drawer-quick-settings.ts'
+import { createGestureToggleTask } from './effects/gesture-toggle.ts'
+import { createHasGateMarkersTask } from './effects/has-gate-markers.ts'
+import { createImageLightboxZoomTask } from './effects/image-lightbox-zoom.ts'
 import { installDrawerOpenMarker, installRightDrawerMarker } from './effects/drawer-markers.ts'
 import { installSelectionChromeYield } from './effects/selection-chrome.ts'
 import { installOverlayInteractions, toggleDrawer } from './effects/drawer-close.ts'
@@ -196,10 +203,18 @@ export function apply(ctx: ClientContext): void {
   // full-tree reconciler. Installed inside one effect so a plugin reload in
   // the same JS environment tears the whole reconciler down and rebuilds it.
   ctx.effect(() => {
+    const t = ctx.locale.bind(NS)
     const stops = [
       installFrameController(),
       installReconciler(ctx),
-      registerReconcileTasks(ctx, panelExit),
+      addReconcilerTask(createStatsLineTask()),
+      addReconcilerTask(createDrawerLayerTask(t, () => toggleDrawer(ctx), panelExit)),
+      addReconcilerTask(panelExit.task),
+      addReconcilerTask(createDrawerSessionLogTask(ctx)),
+      addReconcilerTask(createDrawerQuickSettingsTask(ctx)),
+      addReconcilerTask(createGestureToggleTask(t)),
+      addReconcilerTask(createHasGateMarkersTask()),
+      addReconcilerTask(createImageLightboxZoomTask()),
       // Last: stop the tasks before releasing the exit instance they drive.
       () => panelExit.dispose(),
     ]

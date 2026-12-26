@@ -32,8 +32,7 @@ test('overlayLayer raise is drawer-open-gated at the 1400 band', () => {
   const selectorAt = band.indexOf('[data-shell-overlay]')
   assert.ok(selectorAt !== -1, 'overlayLayer rule missing from the popover band')
   // The gate must belong to THIS rule, not a sibling's: nothing may close a
-  // block between the nearest gate and the selector. `lastIndexOf` is scoped to
-  // this selector because the same gate also precedes the usage-stats rule.
+  // block between the nearest gate and the selector.
   const gate = 'body[data-mobile-nav-drawer-open]'
   const gateAt = band.lastIndexOf(gate, selectorAt)
   assert.ok(gateAt !== -1, 'overlayLayer raise must be drawer-open-gated')

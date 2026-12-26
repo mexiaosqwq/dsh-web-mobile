@@ -268,9 +268,7 @@ test('fullscreen is manual: only a tap sets the intent', () => {
 
 test('the effect re-measures on viewport episodes without reading layout per mutation', () => {
   for (const wiring of [
-    /addEventListener\('resize', schedule\)/,
-    /addEventListener\('orientationchange', schedule\)/,
-    /visualViewport\?\.addEventListener\('resize', schedule\)/,
+    /subscribeViewport\(schedule, \{ orientation: true \}\)/,
     /addEventListener\('focusin', schedule, true\)/,
     /addEventListener\('focusout', schedule, true\)/,
   ]) {

@@ -6,7 +6,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect, PHONE_DRAWER_QUERY } from '../platform/breakpoints.ts'
 import { foreignModalOpen, getDrawer, getFrame, getRightDrawer } from '../platform/frame.ts'
 import { drawerOpening, openDrawerAfterKeyboard } from '../platform/drawer-open.ts'
-import { consumeIfGestured, isStrokeLocked } from './gesture-guard.ts'
+import { consumeIfGestured, isStrokeLocked } from '../platform/gesture-guard.ts'
 import { isTapWithinSlop } from './session-row-fiber.ts'
 import { closeDrawerAnimated } from './sidebar-swipe.ts'
 

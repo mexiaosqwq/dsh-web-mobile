@@ -58,6 +58,7 @@ const VIEWPORT_CONTENT = 'width=device-width, initial-scale=1, viewport-fit=cove
  * 调用方是 phone-chrome 的 status-bar effect（P1 拆分第五片，2026-10-12）。
  */
 import { VISIBLE_BAND_EVENT } from '../platform/visible-band.ts'
+import { subscribeViewport } from '../platform/viewport-bus.ts'
 
 export const STABLE_VIEWPORT_VAR = '--dsh-web-mobile-vh'
 
@@ -192,14 +193,10 @@ export function syncStableViewportHeight(): () => void {
   }
 
   syncStableViewport()
-  window.addEventListener('resize', syncStableViewport)
-  window.visualViewport?.addEventListener('resize', syncStableViewport)
-  window.visualViewport?.addEventListener('scroll', syncStableViewport)
+  const stopViewport = subscribeViewport(syncStableViewport, { scroll: true })
 
   return () => {
-    window.removeEventListener('resize', syncStableViewport)
-    window.visualViewport?.removeEventListener('resize', syncStableViewport)
-    window.visualViewport?.removeEventListener('scroll', syncStableViewport)
+    stopViewport()
     if (pendingVisibleFrame !== 0) cancelAnimationFrame(pendingVisibleFrame)
     pendingVisibleFrame = 0
     root.style.removeProperty('--dsha-mobile-visible-vh')

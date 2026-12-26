@@ -128,10 +128,7 @@ test('the effect measures the host seat/header under the plugin frame and publis
   // resize, and a composer mounting under an already-shrunk band only sees
   // focusin.
   for (const wiring of [
-    /addEventListener\('resize', schedule\)/,
-    /addEventListener\('orientationchange', schedule\)/,
-    /visualViewport\?\.addEventListener\('resize', schedule\)/,
-    /visualViewport\?\.addEventListener\('scroll', schedule\)/,
+    /subscribeViewport\(schedule, \{ orientation: true, scroll: true \}\)/,
     /addEventListener\('focusin', schedule, true\)/,
   ]) {
     assert.match(EFFECT, wiring)
@@ -146,7 +143,7 @@ test('the effect measures the host seat/header under the plugin frame and publis
   assert.match(EFFECT, /rect\.width === 0 \|\| rect\.height === 0/)
   // Teardown cancels the pending frame, removes every listener and the marker.
   assert.match(EFFECT, /cancelAnimationFrame\(frame\)/)
-  assert.match(EFFECT, /window\.removeEventListener\('resize', schedule\)/)
+  assert.match(EFFECT, /stopViewport\(\)/)
   assert.match(EFFECT, /document\.removeEventListener\('focusout', schedule, true\)/)
 })
 

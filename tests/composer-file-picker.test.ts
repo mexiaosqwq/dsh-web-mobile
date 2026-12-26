@@ -94,16 +94,12 @@ test('the entry button no longer drives the host input itself (single picker pat
 test('the popover re-anchors when the viewport changes (owner report 2026-10-07)', () => {
   // 真机报障：先点输入框（键盘弹起）再点回形针 → 键盘收起 → 布局整体下移一个键盘高，
   // 只在打开时算一次坐标的 fixed 浮层会停在会话中部（离回形针 ≈350px）。
-  assert.match(SRC, /window\.addEventListener\('resize', onViewport\)/)
-  assert.match(SRC, /window\.addEventListener\('orientationchange', onViewport\)/)
-  assert.match(SRC, /window\.visualViewport\?\.addEventListener\('resize', onViewport\)/)
-  assert.match(SRC, /window\.visualViewport\?\.addEventListener\('scroll', onViewport\)/)
+  assert.match(SRC, /teardown\.push\(subscribeViewport\(onViewport, \{ orientation: true, scroll: true \}\)\)/)
   // 键盘动画是渐进的：开完还要跟若干帧。
   assert.match(SRC, /requestAnimationFrame\(function follow\(\)/)
   // 关闭时必须把监听与 rAF 全部摘掉，否则浮层关了还在算坐标。
   assert.match(SRC, /for \(const off of teardown\.splice\(0\)\) off\(\)/)
   assert.match(SRC, /cancelAnimationFrame\(raf\)/)
-  assert.match(SRC, /removeEventListener\('resize', onViewport\)/)
   // 锚点已被 React 换掉时不留一个飘着的浮层。
   assert.match(SRC, /if \(!trigger\.isConnected\)/)
 })
