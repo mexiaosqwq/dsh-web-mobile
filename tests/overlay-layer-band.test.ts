@@ -78,7 +78,7 @@ test('0.3.0 body-portaled settings overlay is raised above the open drawer', () 
 // only for it: the presentation attribute alone survives a closed panel.
 //
 // 2026-11-29: the gate moved from `body:has([open][fullscreen])` to the frame
-// marker effects/right-drawer-marker.ts syncs (data-mobile-nav-right-open). Same
+// marker effects/drawer-markers.ts syncs (data-mobile-nav-right-open). Same
 // signal, but the CSS match is constant-time: on a ~11.8k-node conversation the
 // whole-tree `:has` walk dominated the marker flip (~200-350ms), and the marker
 // keeps the visible-panel predicate (`:not([hidden], [hidden] *)`) the old

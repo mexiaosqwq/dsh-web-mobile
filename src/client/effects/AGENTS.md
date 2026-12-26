@@ -65,7 +65,7 @@ effect；`components/` 只用 `platform/` + `core/`。`tests/architecture.test.t
 - `selection-chrome.ts` — 非折叠选区期间给 `<html>` 挂 `data-mobile-nav-selecting`，CSS 借此
   把顶栏移出命中测试。
 - `drawer-markers.ts` — 合并左侧 `data-mobile-nav-drawer-open` 与右侧 `data-mobile-nav-right-open` 标记（**保留两个独立 `MutationObserver`，左侧严禁 `childList`**）。
-- `sidebar-swipe.ts` — 抽屉手势（纯数学已拆至 `core/swipe-core.ts`，让位原语在 `platform/gesture-guard.ts`）。左开=8px 锁轴提前提交（80vw）；关=晚提交；右侧面板交还 `0.3.0-rc.4` 原生 100vw 全屏。参数与状态机契约见 `docs/specs/2026-08-27-sidebar-swipe-gestures.md`。
+- `sidebar-swipe.ts` — 抽屉手势（纯数学已拆至 `core/swipe-core.ts`，让位原语在 `platform/gesture-guard.ts`）。左开=8px 锁轴提前提交（80vw）；关=晚提交；右侧 Files 面板为 `80vw` 推卡右抽屉（`center` `-80vw` 推移 + `hit` 遮罩 `z:11` + `.28s easeOutCubic` 对称拖拽/动画）。参数与状态机契约见 `docs/specs/2026-08-27-sidebar-swipe-gestures.md`。
 - `drawer-motion.ts` — 手机档推移抽屉。逐帧样式只写实际移动的盒子。左栏晚提交用
   `data-mobile-drawer-closing` 保持退场位置，直到宿主折叠标记落地或超时清理。开合进度不得走 frame 级继承变量。
 - `drawer-prewarm.ts` — 首次空闲预热左右抽屉各一次（spec `docs/superpowers/specs/2026-11-28-drawer-prewarm-design.md`）：

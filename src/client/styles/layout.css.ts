@@ -274,6 +274,10 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
         radial-gradient(circle var(--mobile-drawer-radius) at 0px var(--mobile-drawer-radius), transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 100% 0 / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat,
         radial-gradient(circle var(--mobile-drawer-radius) at 0px 0px, transparent calc(var(--mobile-drawer-radius) - 0.75px), var(--mobile-drawer-bg) var(--mobile-drawer-radius)) 100% 100% / var(--mobile-drawer-radius) var(--mobile-drawer-radius) no-repeat;
     }
+    [data-mobile-nav="frame"][data-mobile-drawer-drag="right"] > [data-mobile-nav="hit"]::before {
+      visibility: hidden;
+      transition: none;
+    }
     [data-mobile-nav="frame"]:not([data-sidebar-collapsed]) > [data-mobile-nav="hit"]::before,
     [data-mobile-nav="frame"][data-mobile-drawer-drag="left"] > [data-mobile-nav="hit"]::before,
     [data-mobile-nav="frame"][data-mobile-drawer-closing] > [data-mobile-nav="hit"]::before {

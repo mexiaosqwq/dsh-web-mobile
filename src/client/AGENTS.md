@@ -39,15 +39,14 @@
 - 任务只在移动断点激活时跑，每动画帧合并一次。`stats-line` 保持 `scopes: ['*', 'characterData']`——
   树键因为它的槽随树重建，文本键因为 TPS 更新可能以原地 `nodeValue` 改写到达。**加键安全；删掉树键
   正是这行要防的失效模式**。
-- 已注册任务：`frame-marker`、`header-metrics`、`preview-fullscreen-toggle`、`preview-close-sync`、
-  `sheet-rise-replay`、`file-viewer-open-marker`、`stats-line`、`drawer-layer`、`panel-back-exit`、
-  `drawer-session-log`、`drawer-quick-settings`、`gesture-toggle`、`image-lightbox-zoom`、
-  `question-fullscreen`、`chat-jump`（后三个由各自效果在移动档自注册）。
+- 已注册任务：`frame-marker`、`header-metrics`、`collapse-sidebar-on-startup`、`stats-line`、`drawer-layer`、
+  `panel-back-exit`、`drawer-session-log`、`drawer-quick-settings`、`gesture-toggle`、`has-gate-markers`、
+  `image-lightbox-zoom`、`question-fullscreen`、`chat-jump`（后两个由各自效果在移动档自注册）。
 
 ## 分层与依赖
 
 `platform/` 是每个 effect 共享的浏览器基础设施原语——`frame.ts`（`getFrame`/`findFrame` + 记忆化标记
-查找）、`breakpoints.ts`（`MOBILE_QUERY`/`DESKTOP_QUERY`/`TOUCH_QUERY`、`installMobileEffect`）、
+查找）、`breakpoints.ts`（`MOBILE_QUERY`/`PHONE_DRAWER_QUERY`/`DESKTOP_QUERY`/`TABLET_TOUCH_QUERY`/`TOUCH_QUERY`、`installMobileEffect`）、
 `device.ts`（`detectIosWebKit`）。它无特性语义、不拥有 DOM 标记。
 
 **依赖方向 `index.tsx → effects → platform → core`**；`components/` 可用 `platform/` + `core/` 但**绝不**
@@ -58,13 +57,12 @@
 ## 样式
 
 `styles/index.ts` 按 `base → layout → compat → misc` 顺序拼接并注入一个 `<style data-plugin>` 标签。
-移动规则目标查询 `(max-width: 1023px) and (pointer: coarse)`（每个顶层媒体块都要与 `MOBILE_QUERY`
-同步）；misc.css.ts 的桌面隐藏块是它的精确补集，必须保持未安装形态。
+移动规则目标查询 `(width < 768px) and (pointer: coarse)`（每个顶层媒体块都要与 `MOBILE_QUERY`
+同步）；`768px` 及以上粗指针平板走 `TABLET_TOUCH_QUERY = '(width >= 768px) and (pointer: coarse)'`；
+misc.css.ts 的桌面隐藏块是 `MOBILE_QUERY` 的精确补集，必须保持未安装形态。
 
-CSS 写在 `styles/`，不写进组件文件；保留拼接顺序与完整 CSS 注释/分段边界。**该顺序是行为契约，不是
-排版偏好**：aionui 探索器/预览两列的平板档「居中不铺满」压在 compat 的铺满规则之上（两者同 (0,1,0)
-且都 `!important`，只靠 misc 在后分胜负——把顺序翻过来就退回铺满，用 `order-flip.mjs`
-复现）。
+CSS 写在 `styles/`，不写进组件文件；保留拼接顺序与完整 CSS 注释/分段边界（`compat` 依赖在
+`base`/`layout` 之后覆写，桌面隐藏块在 `misc` 末尾收口）。
 
 ## 选择器与 DOM 标记
 
@@ -75,12 +73,11 @@ CSS 写在 `styles/`，不写进组件文件；保留拼接顺序与完整 CSS �
 
 DOM 标记即跨模块状态契约：`data-mobile-nav="frame"`、`data-mobile-nav="hit"`（常驻透明命中层：
 点空白关闭 + 弹层 z 门控，`[data-active]` 是门控信号）、`data-sidebar-collapsed`、
-`data-aionui-explorer-open`、`data-aionui-preview-open`、`data-mobile-preview-full`、
-`data-mobile-nav="stats"`、`data-mobile-nav="stats-ring"` + overlay 体系五标记（`stats-ring-reserve` /
-`stats-tps-reserve` / `stats-tps` / `stats-ring-dock` / `stats-tps-row`，#104）、`data-file-viewer-open`
-（dsh-file-viewer 兼容布局的 frame 级门，锚 `.dsfv-panel`）、`data-mobile-nav="session-delete"`
-（菜单项探针键）、`delete-dialog-backdrop` + `delete-dialog`（确认弹层）、`data-mobile-nav-dim`
-（frame 级暗层开关，`1`/`0`，画 frame 的 `::after`）、`data-mobile-nav-ios`
+`data-mobile-nav-drawer-open`、`data-mobile-nav-right-open`、`data-mobile-nav="stats"`、
+`data-mobile-nav="stats-ring"` + overlay 体系五标记（`stats-ring-reserve` /
+`stats-tps-reserve` / `stats-tps` / `stats-ring-dock` / `stats-tps-row`，#104）、
+`data-mobile-nav="session-delete"`（菜单项探针键）、`delete-dialog-backdrop` + `delete-dialog`（确认弹层）、
+`data-mobile-nav-dim`（frame 级暗层开关，`1`/`0`，画 frame 的 `::after`）、`data-mobile-nav-ios`
 （挂 `<html>`，iOS 专属 CSS 门）。
 
 **读标记要让静态检查看得见**：一律用选择器字符串 `querySelector('[data-mobile-nav="x"]')` 或

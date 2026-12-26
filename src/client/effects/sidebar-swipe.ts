@@ -325,7 +325,7 @@ function followPhoneDrawer(frame: HTMLElement, progress: number, side: 1 | -1): 
   state.followEngaged.move(progress)
 }
 
-/** Paint the locked stroke. Phones move all surfaces together (80vw left push, 100vw right panel). */
+/** Paint the locked stroke. Phones move all surfaces together (80vw left push, 80vw right panel). */
 function applyFollow(ctx: ClientContext, dx: number, dy: number, phone: HTMLElement | null, width: number): void {
   if (!state.tracking) return
   const travel = state.strokeRtl ? -dx : dx
@@ -505,7 +505,7 @@ function abortStroke(ctx: ClientContext | null, immediate = false): void {
     commitFollowClose(ctx)
     return
   }
-  releaseFollowStyles()
+  releaseFollowStyles(immediate ? 'cleanup' : 'revert')
   reset()
   if (wasArmed && ctx !== null) {
     ctx.layout.toggleSidebar()
