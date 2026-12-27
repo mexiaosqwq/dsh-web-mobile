@@ -48,7 +48,7 @@ export function getFrame(): HTMLElement | null {
  */
 export function getDrawer(): HTMLElement | null {
   const frame = getFrame()
-  if (frame === null) return null
+  if (frame === null || typeof frame.querySelector !== 'function') return null
   const column = frame.querySelector('[class*="_sidebarCol"]')
   return column instanceof HTMLElement ? column : null
 }

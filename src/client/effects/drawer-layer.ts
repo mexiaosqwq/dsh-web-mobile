@@ -263,10 +263,8 @@ export function createDrawerLayerTask(
    * host view level and does not leave the panel) and exit-panel (panel root —
    * named 「返回会话」). Idempotent: ensure() runs on every mutation burst.
    */
-  const syncFab = (): void => {
+  const syncFab = (onPanel: boolean, onSubpage: boolean): void => {
     if (fab === null) return
-    const onPanel = panelExit !== null && panelExit.panelOpen()
-    const onSubpage = onPanel && panelExit !== null && panelExit.subpageOpen()
     const mode = onSubpage ? 'back-level' : onPanel ? 'exit-panel' : 'open-drawer'
     if (fab.dataset.mobileNavFabMode === mode) return
     fab.dataset.mobileNavFabMode = mode
@@ -341,7 +339,8 @@ export function createDrawerLayerTask(
      * 与宿主自己的「‹ 插件」返回条重复，要求去掉）。一级面板仍留着它当「返回会话」，
      * 会话页则是抽屉入口。
      */
-    const onSubpage = panelExit !== null && panelExit.subpageOpen()
+    const onPanel = panelExit !== null && panelExit.panelOpen()
+    const onSubpage = onPanel && panelExit.subpageOpen()
     if (heroPhase() && !drawerOpen() && !onSubpage && fab === null) {
       fab = document.createElement('button')
       fab.type = 'button'
@@ -354,7 +353,7 @@ export function createDrawerLayerTask(
       fab.remove()
       fab = null
     }
-    syncFab()
+    syncFab(onPanel, onSubpage)
   }
   return {
     name: 'drawer-layer',

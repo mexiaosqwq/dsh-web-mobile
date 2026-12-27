@@ -137,26 +137,42 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
       }
       return false
     }
-    const observer = new MutationObserver((records) => {
+    let observedRoot: Element | null = null
+    let observer: MutationObserver | null = null
+    const bindObserver = (): void => {
+      if (observer === null) return
+      const rightCol = document.querySelector(RIGHT_COLUMN)
+      const nextRoot = rightCol ?? document.body ?? document.documentElement
+      if (nextRoot === observedRoot && (observedRoot === null || observedRoot.isConnected !== false)) return
+      observer.disconnect()
+      observedRoot = nextRoot
+      observer.observe(nextRoot, {
+        attributes: true,
+        childList: true,
+        subtree: true,
+        attributeFilter: STATE_ATTRIBUTES,
+      })
+    }
+    observer = new MutationObserver((records) => {
       for (let i = 0; i < records.length; i += 1) {
         const record = records[i]!
         if (record.type === 'attributes') {
           sync()
+          bindObserver()
           return
         }
+        const raw = record.target as Node | null
+        const target = raw instanceof Element ? raw : raw?.parentElement ?? null
+        if (target !== null && typeof target.closest === 'function' && target.closest('[data-chat-flow]') !== null) continue
         if (hasPanelNode(record.addedNodes) || hasPanelNode(record.removedNodes)) {
           sync()
+          bindObserver()
           return
         }
       }
     })
     document.addEventListener('click', onControlClick, true)
-    observer.observe(document.documentElement, {
-      attributes: true,
-      childList: true,
-      subtree: true,
-      attributeFilter: STATE_ATTRIBUTES,
-    })
+    bindObserver()
     // Re-arming (breakpoint flip, plugin reload) must not wait for the next
     // unrelated mutation: a panel already open keeps its pushed pose.
     sync()
@@ -166,7 +182,8 @@ export function installRightDrawerMarker(ctx: ClientContext): void {
         window.clearTimeout(confirmTimer)
         confirmTimer = null
       }
-      observer.disconnect()
+      observer?.disconnect()
+      observedRoot = null
       getFrame()?.removeAttribute(RIGHT_MARKER)
     }
   })
