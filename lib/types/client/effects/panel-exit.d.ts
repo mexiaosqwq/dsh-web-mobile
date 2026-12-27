@@ -60,34 +60,12 @@ export declare function createPanelExit(layout: Pick<ILayout, 'selectPanel'>): P
 /**
  * The system back key / back gesture exits the top layer.
  *
- * The host core does not touch the browser history at all (only the PDF preview
- * plugin does, and that is unrelated), and measured on a phone the page sits at
- * `history.length === 1` — pressing back there leaves the page entirely. So
- * this layer is free to take over: arm one history entry per open BACK LAYER
- * (sidebar panel root + subpage levels, host dialogs/menus, the drawer), and
- * close the topmost layer when the entry is popped.
- *
- * `armed` / `target` are counts, not per-kind counters: history entries are
- * interchangeable, so a drawer closing while a sidebar panel opens transfers the
- * entry without a push or a pop. `pending` covers the window between a popstate
- * and React committing the closed layer, so ensure() cannot arm a fresh entry for
- * a layer that is already leaving.
- *
- * Two edges are handled explicitly:
- *  - Our own `history.back()` (used when a layer is left by a button/tap)
- *    echoes back as a popstate. `selfBackPending` swallows that echo, with a
- *    timeout so a host WebView that never emits popstate cannot leave the flag
- *    stuck and eat the user's next real back press.
- *  - Between the click and React's commit the layer DOM is still present; the
- *    layer readers above and `pending` keep no second history entry armed.
- *
- * @param exitPanel - the shared exit action.
- * @param supported - false on hosts with no panel-selection API; host overlays
- *   still get back support, the panel itself never arms.
- * @param backOneLevel - the shared one-level panel action (the FAB's too): click
- *   the host's own subpage back control, or leave the panel when none is on
- *   screen.
- * @param subpageControl - whether that host control is on screen right now.
+ * Pre-arms one history entry per open back layer (overlays, question fullscreen,
+ * right drawer, sidebar panel root + subpages) and never pushes inside popstate
+ * (this WebView drops same-task pushState). `armed` / `target` / `pending` are
+ * unified counts; `selfBackPending` counts our own `history.back()` echoes with
+ * a safety timeout, and `pending` also carries a timeout so an unconsumed Escape
+ * cannot permanently leak a layer slot.
  */
 export declare function createPanelBackExitTask(exitPanel: () => void, supported: boolean, backOneLevel: () => void, subpageControl: (open?: boolean) => HTMLElement | null, syncPanelOpen?: (open: boolean) => void): ReconcilerTask;
 /**

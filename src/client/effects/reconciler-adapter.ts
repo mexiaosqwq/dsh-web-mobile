@@ -136,7 +136,8 @@ export function installReconciler(ctx: ClientContext): () => void {
             subtree: true,
             attributes: true,
             attributeFilter: [
-              'class',
+              'data-mobile-nav-question-full',
+              'data-mobile-nav-right-open',
               'data-phase',
               'data-sidebar-collapsed',
             ],
@@ -185,7 +186,8 @@ export function installReconciler(ctx: ClientContext): () => void {
         attributes: true,
         subtree: false,
         attributeFilter: [
-          'class',
+          'data-mobile-nav-question-full',
+          'data-mobile-nav-right-open',
           'data-phase',
           'data-sidebar-collapsed',
         ],

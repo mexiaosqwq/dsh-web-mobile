@@ -499,9 +499,9 @@ test('the system back closes the top layer: overlays first, then subpage, then p
     EXIT.indexOf('function listen(): void {'),
   )
   assert.ok(popBody.includes('armed -= 1'), '消费一条预置 entry')
-  assert.ok(popBody.includes('closeTopOverlay()'), '宿主弹层/菜单/抽屉由 Escape 关闭')
+  assert.ok(popBody.includes('closeTopOverlay('), '宿主弹层/菜单/抽屉由 Escape 关闭')
   assert.ok(
-    popBody.indexOf('closeTopOverlay()') < popBody.indexOf('backOneLevel()'),
+    popBody.indexOf('closeTopOverlay(') < popBody.indexOf('backOneLevel()'),
     '弹层在最上层，先于面板子页')
   assert.ok(
     popBody.indexOf('subpageControl()') < popBody.indexOf('backOneLevel()'),
@@ -517,7 +517,7 @@ test('the system back closes the top layer: overlays first, then subpage, then p
   assert.match(EXIT, /\[role="dialog"\]\[aria-modal="true"\]/)
   assert.match(EXIT, /'\[data-menu-popup\]'/)
   assert.match(EXIT, /'\[role="menu"\]'/)
-  assert.match(EXIT, /function closeTopOverlay\(\): void \{[\s\S]*new KeyboardEvent\('keydown', \{[\s\S]*key: 'Escape'/)
+  assert.match(EXIT, /function closeTopOverlay\([^)]*\): void \{[\s\S]*new KeyboardEvent\('keydown', \{[\s\S]*key: 'Escape'/)
   // back() 本身：先点宿主控件，根页才落到 exit()。
   const backBody = EXIT.slice(
     EXIT.indexOf('const back = (): void => {'),
@@ -690,6 +690,124 @@ test('popstate pops 1 layer at a time across modal -> composer-plus listbox -> p
     g.history = prevHistory
     g.getComputedStyle = prevGetComputedStyle
     g.KeyboardEvent = prevKeyboardEvent
+    panelExit.dispose()
+  }
+})
+
+test('panel-back-exit hot path avoids forced layout (no getClientRects / getComputedStyle) and covers right drawer + question fullscreen + selfBack counter', () => {
+  const dom = installHarness()
+  const panelExit = createPanelExit(dom.layout)
+  dom.subpageBack.remove()
+  const doc = (globalThis as unknown as {
+    document: {
+      body: FakeElement
+      activeElement: unknown
+      querySelector: (s: string) => FakeElement | null
+      querySelectorAll: (s: string) => FakeElement[]
+    }
+  }).document
+  const win = (globalThis as unknown as {
+    window: { addEventListener: (t: string, fn: () => void) => void; removeEventListener: (t: string, fn: () => void) => void }
+  }).window
+  const g = globalThis as unknown as Record<string, unknown>
+  const prevHistory = g.history
+  const prevGetComputedStyle = g.getComputedStyle
+
+  let popListener: (() => void) | null = null
+  const pushed: unknown[] = []
+  let backs = 0
+  let layoutReads = 0
+  win.addEventListener = (type, fn) => { if (type === 'popstate') popListener = fn }
+  win.removeEventListener = (type, fn) => { if (type === 'popstate' && popListener === fn) popListener = null }
+  g.history = {
+    pushState: (state: unknown) => { pushed.push(state) },
+    back: () => { backs += 1 },
+  }
+  g.getComputedStyle = () => {
+    layoutReads += 1
+    return { position: 'static' }
+  }
+
+  const proto = FakeElement.prototype as unknown as {
+    closest?: (s: string) => FakeElement | null
+    getClientRects?: () => unknown[]
+  }
+  const prevClosest = proto.closest
+  const prevRects = proto.getClientRects
+  proto.closest = function (this: FakeElement, s: string): FakeElement | null {
+    let cur: FakeElement | null = this
+    while (cur !== null) {
+      if (fakeMatches(cur, s)) return cur
+      cur = cur.parentElement
+    }
+    return null
+  }
+  proto.getClientRects = function (): unknown[] {
+    layoutReads += 1
+    return [{}]
+  }
+
+  // Right drawer + question fullscreen markers + their toggles
+  dom.frame.setAttribute('data-mobile-nav-right-open', '')
+  dom.frame.setAttribute('data-mobile-nav-question-full', '')
+  const rightDrawer = new FakeElement('div')
+  rightDrawer.setAttribute('data-sidebar-right-panel', 'fullscreen')
+  const rightToggle = new FakeElement('button')
+  rightToggle.setAttribute('data-sidebar-right-toggle', '')
+  let rightClicks = 0
+  rightToggle.click = () => { rightClicks += 1; dom.frame.removeAttribute('data-mobile-nav-right-open') }
+  ;(rightDrawer as unknown as { querySelector: (s: string) => FakeElement | null }).querySelector = (s) =>
+    s.includes('data-sidebar-right-toggle') ? rightToggle : null
+  rightDrawer.append(rightToggle)
+  const qExpand = new FakeElement('button')
+  qExpand.setAttribute('data-mobile-nav', 'question-expand')
+  let qClicks = 0
+  qExpand.click = () => { qClicks += 1; dom.frame.removeAttribute('data-mobile-nav-question-full') }
+  const inlineList = new FakeElement('div')
+  inlineList.setAttribute('role', 'listbox')
+  dom.frame.append(rightDrawer, qExpand, inlineList)
+  const origQuerySelector = doc.querySelector.bind(doc)
+  doc.querySelector = (s: string) => (s.includes('data-sidebar-right-panel') ? rightDrawer : origQuerySelector(s))
+
+  try {
+    // panel (1) + right drawer (1) + question fullscreen (1) = 3 entries, 0 forced layout reads
+    panelExit.task.ensure()
+    assert.equal(layoutReads, 0, 'ensure() must not call getClientRects() or getComputedStyle()')
+    assert.equal(pushed.length, 3, 'panel + right drawer + question fullscreen = 3 entries')
+
+    // 1st popstate closes question fullscreen
+    popListener!()
+    assert.equal(qClicks, 1)
+    assert.equal(rightClicks, 0)
+    assert.equal(dom.selectPanelCalls(), 0)
+    panelExit.task.ensure()
+
+    // 2nd popstate closes right drawer
+    popListener!()
+    assert.equal(rightClicks, 1)
+    assert.equal(dom.selectPanelCalls(), 0)
+    panelExit.task.ensure()
+
+    // Re-arm two layers then close both programmatically before echoes arrive:
+    // selfBackPending counter must swallow BOTH echoes without exiting the panel.
+    dom.frame.setAttribute('data-mobile-nav-right-open', '')
+    dom.frame.setAttribute('data-mobile-nav-question-full', '')
+    panelExit.task.ensure()
+    assert.equal(pushed.length, 5)
+    dom.frame.removeAttribute('data-mobile-nav-right-open')
+    dom.frame.removeAttribute('data-mobile-nav-question-full')
+    panelExit.task.ensure()
+    panelExit.task.ensure()
+    assert.equal(backs, 2)
+    popListener!()
+    popListener!()
+    assert.equal(dom.selectPanelCalls(), 0, 'both selfBack echoes must be swallowed without exiting panel')
+  } finally {
+    doc.querySelector = origQuerySelector
+    proto.closest = prevClosest
+    proto.getClientRects = prevRects
+    g.history = prevHistory
+    g.getComputedStyle = prevGetComputedStyle
     panelExit.dispose()
   }
 })
