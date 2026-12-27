@@ -12,15 +12,17 @@ import { readFileSync } from 'node:fs'
 //
 // 2026-12-18: 0.2.* compatibility CSS was removed at the user's request; the
 // declared host floor moved 0.2.2-rc.1 → 0.3.0-rc.1 so npm's resolver and the
-// host gate agree on rejecting the 0.2 line. The `<0.4.0-0` ceiling still
-// excludes the whole 0.4 prerelease line in both readers.
+// host gate agree on rejecting the 0.2 line.
+// 2026-12-27: DSH 0.4.0-rc.1 audited with zero breaking .d.ts / contract diffs;
+// append the 0.4.x branch while keeping 0.3.x supported. The `<0.5.0-0` ceiling
+// excludes the whole 0.5 prerelease line in both readers.
 
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
   engines?: Record<string, string>
   peerDependencies?: Record<string, string>
 }
 
-const PEER_RANGE = '>=0.3.0-rc.1 <0.4.0-0'
+const PEER_RANGE = '>=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0'
 const DSH_PEERS = [
   '@deepseek-ai/dsh-client-locale',
   '@deepseek-ai/dsh-client-ui-conversation',
@@ -86,7 +88,7 @@ function satisfies(version: string, range: string, includePrerelease: boolean): 
   return comparatorSets(range).some((set) => satisfiesSet(parsed, set, includePrerelease))
 }
 
-test('every @deepseek-ai/dsh-* peer declares the 0.3.x range (0.2.x dropped)', () => {
+test('every @deepseek-ai/dsh-* peer declares the 0.3.x || 0.4.x range (0.2.x dropped)', () => {
   const peers = pkg.peerDependencies ?? {}
   for (const name of DSH_PEERS) {
     assert.equal(peers[name], PEER_RANGE, `${name} must declare ${PEER_RANGE}`)
@@ -95,12 +97,12 @@ test('every @deepseek-ai/dsh-* peer declares the 0.3.x range (0.2.x dropped)', (
 })
 
 test('the declared range reads the same to the host gate and to npm/pnpm', () => {
-  const accepted = ['0.3.0-rc.1', '0.3.0-rc.4', '0.3.0', '0.3.1']
+  const accepted = ['0.3.0-rc.1', '0.3.0-rc.4', '0.3.0', '0.3.1', '0.4.0-rc.1', '0.4.0', '0.4.1']
   for (const version of accepted) {
     assert.equal(satisfies(version, PEER_RANGE, true), true, `host gate must accept dsh ${version}`)
     assert.equal(satisfies(version, PEER_RANGE, false), true, `npm semantics must accept dsh ${version}`)
   }
-  const rejected = ['0.2.2-rc.1', '0.2.2', '0.2.3', '0.3.0-alpha.1', '0.4.0-rc.0', '0.4.0', '0.5.0']
+  const rejected = ['0.2.2-rc.1', '0.2.2', '0.2.3', '0.3.0-alpha.1', '0.4.0-alpha.1', '0.5.0-rc.0', '0.5.0', '0.6.0']
   for (const version of rejected) {
     assert.equal(satisfies(version, PEER_RANGE, true), false, `host gate must reject dsh ${version}`)
     assert.equal(satisfies(version, PEER_RANGE, false), false, `npm semantics must reject dsh ${version}`)
@@ -109,12 +111,14 @@ test('the declared range reads the same to the host gate and to npm/pnpm', () =>
   // rejects a later core's rc even though the gate (includePrerelease) accepts it.
   assert.equal(satisfies('0.3.1-rc.1', PEER_RANGE, true), true)
   assert.equal(satisfies('0.3.1-rc.1', PEER_RANGE, false), false)
+  assert.equal(satisfies('0.4.1-rc.1', PEER_RANGE, true), true)
+  assert.equal(satisfies('0.4.1-rc.1', PEER_RANGE, false), false)
 })
 
 test('mutation: dropping 0.2.x is what makes the 0.2 line un-installable now', () => {
-  const dual = '>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0'
-  assert.equal(satisfies('0.2.2-rc.1', dual, false), true, 'the old dual range accepted the 0.2 line')
+  const oldRange = '>=0.3.0-rc.1 <0.4.0-0'
   assert.equal(satisfies('0.2.2-rc.1', PEER_RANGE, false), false, 'the new range rejects the 0.2 line')
-  assert.equal(satisfies('0.3.0-rc.4', dual, true), true, 'the old dual range accepted the running host')
-  assert.equal(satisfies('0.3.0-rc.4', PEER_RANGE, true), true, 'the new range accepts the running host')
+  assert.equal(satisfies('0.3.0-rc.4', PEER_RANGE, true), true, 'the new range accepts 0.3.0-rc.4')
+  assert.equal(satisfies('0.4.0-rc.1', oldRange, true), false, 'the old range rejected 0.4.0-rc.1')
+  assert.equal(satisfies('0.4.0-rc.1', PEER_RANGE, true), true, 'the new range accepts 0.4.0-rc.1')
 })

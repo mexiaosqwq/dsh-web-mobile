@@ -14,10 +14,10 @@ const SRC = readFileSync(join(ROOT, 'src/client/effects/composer-enter-newline.t
 const ENTRY = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 
 // The five needles in the host-contract test below were audited against the
-// bundle of 0.3.0-rc.4 — the generation whose composer ships the
-// KEY_ENTER_COMMAND handler the effect hooks into. The path used to be a
-// hard-coded /usr/local prefix, which exists on neither this Termux box nor a
-// CI clone, so the contract skipped everywhere, forever.
+// bundle of 0.4.0-rc.1 (unchanged since 0.3.0-rc.4) — the generation whose
+// composer ships the KEY_ENTER_COMMAND handler the effect hooks into. The path
+// used to be a hard-coded /usr/local prefix, which exists on neither this Termux
+// box nor a CI clone, so the contract skipped everywhere, forever.
 //
 // Resolution order: the host that is actually running (its client half is what
 // the page loads) first, then the devDependency copy so a bare checkout still
@@ -25,7 +25,7 @@ const ENTRY = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 // the reason spelled out: minified names (Pe$2, l/n/s/o) are per-build, so
 // asserting them against an unaudited generation is a false red, not a signal —
 // the composer handler itself does not even exist in 0.1.0-rc.6.
-const HOST_CONTRACT_VERSION = '0.3.0-rc.4'
+const HOST_CONTRACT_VERSION = '0.4.0-rc.1'
 const HOST_CANDIDATES = [
   join(dirname(process.execPath), '..', 'lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js'),
   join(ROOT, 'node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js'),
