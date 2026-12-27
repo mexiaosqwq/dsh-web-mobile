@@ -21,7 +21,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { NS } from '../src/client/i18n/locales.ts'
+import { NS, en, zh } from '../src/client/i18n/locales.ts'
 import { FILE_SHARE_NS } from '../src/client/components/file-share-locale.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -98,4 +98,12 @@ test('every locale namespace is registered and bound through a constant', () => 
       .map((line) => line.trim().slice(1, -2)),
   ).sort()
   assert.deepEqual(keys, [`${NS}.attachments`, FILE_SHARE_NS, NS].sort())
+})
+
+test('zh and en dictionaries are key-identical and exclude retired preview keys', () => {
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(zh).sort())
+  for (const deadKey of ['previewFullscreen', 'previewExitFullscreen']) {
+    assert.equal(Object.hasOwn(zh, deadKey), false, `dead key ${deadKey} must not remain in zh`)
+    assert.equal(Object.hasOwn(en, deadKey), false, `dead key ${deadKey} must not remain in en`)
+  }
 })

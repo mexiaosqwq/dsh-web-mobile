@@ -61,3 +61,47 @@ test('openFilesPanel: a disabled opener with no collapse control is not a host h
   assert.equal(opened, false)
   assert.equal(opens, 0)
 })
+
+test('openFilesPanel: prefers sidebarRight.openTab("files") over DOM controls', () => {
+  const calls: string[] = []
+  let domClicks = 0
+  const opened = openFilesPanel(
+    bothDoc({ click: () => { domClicks += 1 } }, { click: () => { domClicks += 1 } }),
+    { openTab: (id: string) => { calls.push(id) } },
+  )
+  assert.equal(opened, true)
+  assert.deepEqual(calls, ['files'])
+  assert.equal(domClicks, 0)
+})
+
+test('openFilesPanel: works with undefined doc when sidebarRight.openTab succeeds', () => {
+  const calls: string[] = []
+  const opened = openFilesPanel(undefined, { openTab: (id: string) => { calls.push(id) } })
+  assert.equal(opened, true)
+  assert.deepEqual(calls, ['files'])
+})
+
+test('openFilesPanel: falls back to DOM opener/closer when sidebarRight.openTab throws', () => {
+  let opens = 0
+  const openedOpener = openFilesPanel(
+    openerDoc({ click: () => { opens += 1 } }),
+    { openTab: () => { throw new Error('no mounted session surface') } },
+  )
+  assert.equal(openedOpener, true)
+  assert.equal(opens, 1)
+
+  let closes = 0
+  const openedCloser = openFilesPanel(
+    bothDoc({ click: () => { opens += 1 }, disabled: true }, { click: () => { closes += 1 } }),
+    { openTab: () => { throw new Error('no mounted session surface') } },
+  )
+  assert.equal(openedCloser, true)
+  assert.equal(closes, 1)
+})
+
+test('openFilesPanel: falls back to DOM when sidebarRight has no openTab function', () => {
+  let opens = 0
+  assert.equal(openFilesPanel(openerDoc({ click: () => { opens += 1 } }), {}), true)
+  assert.equal(opens, 1)
+  assert.equal(openFilesPanel(undefined, { openTab: () => { throw new Error('no surface') } }), false)
+})

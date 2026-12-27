@@ -10,19 +10,38 @@ interface FilesPanelDocument {
   querySelector: (selector: string) => unknown
 }
 
+/** Minimal host right-sidebar service surface used to reveal the Files tab. */
+export interface SidebarRightFilesService {
+  openTab?: (id: string, opts?: unknown) => unknown
+}
+
 /**
- * Toggle the host's right sidebar (`data-sidebar-right-expand` /
- * `data-sidebar-right-toggle`), which holds the workspace file tree. The host
- * renders its opener inside `headerCorner`, which the desktop layout hides
- * with `display: none`, so acting on it programmatically is the supported
- * path.
+ * Open or reveal the host's right sidebar (`sidebarRight.openTab('files')` when
+ * available, falling back to `data-sidebar-right-expand` /
+ * `data-sidebar-right-toggle`).
  *
- * Returns true when the official sidebar took the action, or false when no
- * usable host control is present.
+ * When `sidebarRight?.openTab` is present, calling `openTab('files')` keeps an
+ * already-open panel open instead of toggling it shut. If the service is absent
+ * or throws (e.g. no session surface is mounted), it falls back cleanly to the
+ * host's DOM controls.
+ *
+ * Returns true when either path took the action, or false when no usable host
+ * service or control is present.
  */
 export function openFilesPanel(
-  doc: FilesPanelDocument = document,
+  doc?: FilesPanelDocument,
+  sidebarRight?: SidebarRightFilesService,
 ): boolean {
+  if (typeof sidebarRight?.openTab === 'function') {
+    try {
+      sidebarRight.openTab('files')
+      return true
+    } catch {
+      // No current session surface or host open failed; fall back to DOM controls.
+    }
+  }
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : undefined)
+  if (targetDoc === undefined) return false
   // Toggle semantics, because the host swaps controls with the panel state
   // (measured on 0.1.5): while the panel is CLOSED the only opener is
   // `data-sidebar-right-expand`; once it is OPEN that element is unmounted and
@@ -42,7 +61,7 @@ export function openFilesPanel(
   // page. A caller-supplied `doc` (unit-test fake) has no panel root, so it
   // keeps the plain lookup.
   const root: Pick<Document, 'querySelector'> =
-    typeof document !== 'undefined' && doc === document ? (getRightDrawer() ?? doc) : doc
+    typeof document !== 'undefined' && targetDoc === document ? (getRightDrawer() ?? targetDoc) : targetDoc
   const closer = root.querySelector(HOST_FILES_CLOSER) as { click?: () => void } | null
   const opener = root.querySelector(HOST_FILES_OPENER) as { click?: () => void; disabled?: unknown } | null
   const openerUsable = typeof opener?.click === 'function' && opener.disabled !== true

@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isTextEntry, shouldBlockProgrammaticFocus } from '../src/client/effects/focus-gesture-guard.ts'
+import { installFocusGestureGuard, isTextEntry, shouldBlockProgrammaticFocus } from '../src/client/effects/focus-gesture-guard.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = readFileSync(join(ROOT, 'src/client/effects/focus-gesture-guard.ts'), 'utf8')
@@ -102,4 +102,140 @@ test('a press inside the composer card does not drop the caret (send must fire o
 
 test('focusin fallback checks typeof target.blur === "function" before invoking blur', () => {
   assert.match(SRC, /typeof \(target as HTMLElement\)\.blur === 'function'/)
+})
+
+test('single-layer reversible closure: preserves descriptors, deletes inherited own-prop, and respects external overwrites across 2x cycles', async () => {
+  const keys = ['document', 'window', 'performance', 'Element', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement'] as const
+  const prev = new Map<string, unknown>(keys.map((k) => [k, (globalThis as Record<string, unknown>)[k]]))
+
+  const listeners = new Map<string, Set<(e: Event) => void>>()
+  let focusCalls = 0
+  let dialogFocusCalls = 0
+  const nativeFocus = function (this: unknown): void { focusCalls += 1 }
+  const nativeScroll = function (this: unknown): void {}
+
+  class FakeElement {
+    tagName = 'DIV'
+    isConnected = true
+    contains() { return false }
+    getAttribute() { return null }
+    closest() { return null }
+    matches() { return false }
+    hasAttribute() { return false }
+    scrollIntoView(): void { nativeScroll() }
+  }
+  class FakeHTMLElement extends FakeElement {}
+  Object.defineProperty(FakeHTMLElement.prototype, 'focus', {
+    configurable: true,
+    writable: true,
+    enumerable: true,
+    value: nativeFocus,
+  })
+  // Subclasses inherit HTMLElement.prototype.focus (no own 'focus' property)
+  class FakeInputElement extends FakeHTMLElement {
+    tagName = 'INPUT'
+    type = 'search'
+    private auto: boolean
+    private dialog: unknown
+    constructor(auto = false, dialog: unknown = null) {
+      super()
+      this.auto = auto
+      this.dialog = dialog
+    }
+    matches(sel: string) { return sel.includes('data-modal-autofocus') }
+    hasAttribute(name: string) { return name === 'data-dsh-automatic-focus' && this.auto }
+    closest(sel: string) { return sel.includes('role="dialog"') ? this.dialog : null }
+  }
+  class FakeTextAreaElement extends FakeHTMLElement {
+    tagName = 'TEXTAREA'
+  }
+
+  Object.assign(globalThis, {
+    Element: FakeElement,
+    HTMLElement: FakeHTMLElement,
+    HTMLInputElement: FakeInputElement,
+    HTMLTextAreaElement: FakeTextAreaElement,
+    performance: { now: () => 1000 },
+    window: {
+      matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+      setTimeout: globalThis.setTimeout,
+      clearTimeout: globalThis.clearTimeout,
+    },
+    document: {
+      activeElement: null,
+      querySelectorAll: () => [],
+      querySelector: () => null,
+      addEventListener: (type: string, fn: (e: Event) => void) => {
+        let set = listeners.get(type)
+        if (!set) { set = new Set(); listeners.set(type, set) }
+        set.add(fn)
+      },
+      removeEventListener: (type: string, fn: (e: Event) => void) => {
+        listeners.get(type)?.delete(fn)
+      },
+    },
+  })
+
+  try {
+    const mountOnce = () => {
+      const cleanups: Array<() => void> = []
+      installFocusGestureGuard({
+        effect: (fn: () => (() => void) | undefined) => {
+          const stop = fn()
+          if (stop) cleanups.push(stop)
+        },
+      } as never)
+      return () => { for (const c of cleanups.splice(0)) c() }
+    }
+
+    // Cycle 1: single-layer wrap on HTMLElement.prototype only; input/textarea stay clean
+    const dispose1 = mountOnce()
+    assert.equal(Object.prototype.hasOwnProperty.call(FakeInputElement.prototype, 'focus'), false, 'must not copy wrapper onto HTMLInputElement.prototype')
+    assert.equal(Object.prototype.hasOwnProperty.call(FakeTextAreaElement.prototype, 'focus'), false, 'must not copy wrapper onto HTMLTextAreaElement.prototype')
+    assert.notEqual(FakeHTMLElement.prototype.focus, nativeFocus)
+    assert.equal(Object.getOwnPropertyDescriptor(FakeHTMLElement.prototype, 'focus')?.enumerable, true, 'preserves enumerable descriptor')
+
+    // Shortcut modal initial-focus transfer from hidden search box to dialog
+    const dialog = { contains: () => false, focus: () => { dialogFocusCalls += 1 } }
+    const searchBox = new FakeInputElement(true, dialog) as unknown as HTMLInputElement
+    searchBox.focus()
+    assert.equal(focusCalls, 0)
+    assert.equal(dialogFocusCalls, 1)
+    await Promise.resolve()
+
+    // User tap on search box allows subsequent focus
+    for (const fn of listeners.get('pointerdown') ?? []) fn({ target: searchBox } as unknown as Event)
+    searchBox.focus()
+    assert.equal(focusCalls, 1)
+
+    dispose1()
+    assert.equal(FakeHTMLElement.prototype.focus, nativeFocus, 'restores original focus on dispose 1')
+    assert.equal(Object.getOwnPropertyDescriptor(FakeHTMLElement.prototype, 'focus')?.enumerable, true)
+    assert.equal(Object.prototype.hasOwnProperty.call(FakeElement.prototype, 'scrollIntoView'), true)
+    for (const set of listeners.values()) assert.equal(set.size, 0, 'every listener removed after cycle 1')
+
+    // Cycle 2: when owner had NO own 'focus' (inherited from parent), dispose deletes own prop
+    delete (FakeHTMLElement.prototype as { focus?: unknown }).focus
+    ;(FakeElement.prototype as { focus?: unknown }).focus = nativeFocus
+    const dispose2 = mountOnce()
+    assert.equal(Object.prototype.hasOwnProperty.call(FakeHTMLElement.prototype, 'focus'), true)
+    dispose2()
+    assert.equal(Object.prototype.hasOwnProperty.call(FakeHTMLElement.prototype, 'focus'), false, 'deletes own prop when !hadOwn')
+    assert.equal(FakeHTMLElement.prototype.focus, nativeFocus)
+    for (const set of listeners.values()) assert.equal(set.size, 0, 'every listener removed after cycle 2')
+
+    // External overwrite safety: if another module wraps focus after us, dispose must not clobber it
+    const dispose3 = mountOnce()
+    const externalWrapper = function (this: unknown): void {}
+    FakeHTMLElement.prototype.focus = externalWrapper
+    dispose3()
+    assert.equal(FakeHTMLElement.prototype.focus, externalWrapper, 'must not clobber external wrapper')
+  } finally {
+    const g = globalThis as Record<string, unknown>
+    for (const k of keys) {
+      const v = prev.get(k)
+      if (v === undefined) delete g[k]
+      else g[k] = v
+    }
+  }
 })

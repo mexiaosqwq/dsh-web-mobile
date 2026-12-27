@@ -65,15 +65,15 @@ const RESERVE_VAR = '--dsha-mobile-question-reserve'
 /** Our control; also the CSS anchor for its box and its icon swap. */
 const BUTTON_MARKER = 'question-expand'
 
-/** Ask-question card family (`QuestionComposer.module.css`, hash substring). */
-const CARD_FRAME_SELECTOR = '[class*="Mbwy4a_frame"]'
+/** Ask-question card family (`QuestionComposer.module.css`, stable attrs first). */
+const CARD_FRAME_SELECTOR = '[data-question-key], [class*="Mbwy4a_frame"]'
 const HEADER_ACTIONS_SELECTOR = '[class*="Mbwy4a_headerActions"]'
-const CARD_BODY_SELECTOR = '[class*="Mbwy4a_body"]'
+const CARD_BODY_SELECTOR = '[data-question-scroll], [class*="Mbwy4a_body"]'
 const ANSWER_FIELD_SELECTOR = '[class*="Mbwy4a_fieldInput"]'
 
 /** The host composer seat (same anchor as composer-clearance.ts): the card's
  *  bottom edge has to be measured against the seat it sits in. */
-const SEAT_SELECTOR = '[class*="_composerSeat"]'
+const SEAT_SELECTOR = '[data-composer-seat], [class*="_composerSeat"]'
 
 /** Published viewport facts, written INLINE on <html> by viewport-meta.ts
  *  (`--dsha-mobile-visible-vh`) and header-metrics.ts (`--mobile-nav-header-h`).
@@ -127,6 +127,8 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
     /** Last reserve text written; '' when nothing was written. */
     let reserveText = ''
     let frame = 0
+    let stopViewport: (() => void) | null = null
+    let listenersAttached = false
 
     // 2026-11-03 性能：本任务 scopes:['*']，流式时每批变动都跑；原先每次都在整个 frame
     // 上做一次 [class*=] 子串查询，卡片不在时（绝大多数时间）就是一次全树扫。卡片只会
@@ -166,19 +168,53 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
       }
     }
 
+    const cancelScheduled = (): void => {
+      if (frame === 0) return
+      cancelAnimationFrame(frame)
+      frame = 0
+    }
+
+    const schedule = (): void => {
+      if (frame !== 0) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        keepAnswerVisible()
+        if (requested) measure()
+      })
+    }
+
+    // Scoped to a mounted card with a body so idle pages keep zero listeners.
+    const attachListeners = (): void => {
+      if (listenersAttached) return
+      listenersAttached = true
+      stopViewport = subscribeViewport(schedule, { orientation: true })
+      document.addEventListener(VISIBLE_BAND_EVENT, schedule)
+      document.addEventListener('focusin', schedule, true)
+      document.addEventListener('focusout', schedule, true)
+    }
+
+    const detachListeners = (): void => {
+      if (!listenersAttached) return
+      listenersAttached = false
+      stopViewport?.()
+      stopViewport = null
+      document.removeEventListener(VISIBLE_BAND_EVENT, schedule)
+      document.removeEventListener('focusin', schedule, true)
+      document.removeEventListener('focusout', schedule, true)
+    }
+
     /** Drop every trace of the feature and forget the user's intent. */
     const clear = (): void => {
       requested = false
       armed = false
-      if (frame !== 0) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
+      detachListeners()
+      cancelScheduled()
       const host = getFrame()
       if (host !== null && host.hasAttribute(FULL_MARKER)) host.removeAttribute(FULL_MARKER)
       published?.style.removeProperty(RESERVE_VAR)
       published = null
       reserveText = ''
+      cardCache = null
       syncButton()
     }
 
@@ -240,7 +276,7 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
         clear()
         return
       }
-      const seat = host.querySelector<HTMLElement>(SEAT_SELECTOR)
+      const seat = composerSeat(host)
       const cardRect = card.getBoundingClientRect()
       const seatRect = seat?.getBoundingClientRect() ?? null
       const style = getComputedStyle(card)
@@ -250,8 +286,7 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
         headerHeight: readVarPx(HEADER_H_VAR),
         frameBottom: cardRect.bottom,
         seatBottom: seatRect === null ? Number.NaN : seatRect.bottom,
-        framePadding:
-          Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom),
+        framePadding: Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom),
       })
       const next = nextQuestionFull(armed, requested, band.bandPx, hostCardHeightPx(visible))
       const nextReserve = `${Math.round(band.reservePx)}px`
@@ -275,24 +310,12 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
       if (!armed) requested = false
     }
 
-    const schedule = (): void => {
-      if (frame !== 0) return
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        keepAnswerVisible()
-        if (requested) measure()
-      })
-    }
-
     const onClick = (): void => {
       // Toggle the state that is actually on screen, not the intent: an
       // unmeasurable band leaves the marker off, so a second tap must try to
       // arm again instead of "collapsing" a card that never expanded.
       requested = !armed
-      if (frame !== 0) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
+      cancelScheduled()
       measure()
       if (!armed) requested = false
     }
@@ -340,6 +363,7 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
           clear()
           return
         }
+        attachListeners()
         ensureButton(card)
         // Geometry is not read here: this task wakes on every mutation batch
         // (streaming included), and a rect read per batch is exactly the cost
@@ -353,31 +377,16 @@ export function installQuestionFullscreen(ctx: ClientContext): void {
           button.remove()
           button = null
         }
+        seatCache = null
       },
     }
 
     const removeTask = addReconcilerTask(task)
 
-    // Every episode that relayouts the band without a DOM mutation: the IME
-    // animation, the rotation, the keyboard-less restore, and the card mounting
-    // under an already-shrunk band. visualViewport.resize is the per-frame IME
-    // signal; `scroll` is deliberately absent — panning the visual viewport
-    // does not change the card body's own scroll geometry, and listening to it
-    // would fight a drag inside the card.
-    const stopViewport = subscribeViewport(schedule, { orientation: true })
-    // 可见带变量是在键盘停稳后才发布的（viewport-meta），晚于最后一次 resize：
-    // 发布那一刻再量一次，否则 reserve 停在发布前的旧几何上。
-    document.addEventListener(VISIBLE_BAND_EVENT, schedule)
-    document.addEventListener('focusin', schedule, true)
-    document.addEventListener('focusout', schedule, true)
-    schedule()
-
     return () => {
-      stopViewport()
-      document.removeEventListener(VISIBLE_BAND_EVENT, schedule)
-      document.removeEventListener('focusin', schedule, true)
-      document.removeEventListener('focusout', schedule, true)
+      detachListeners()
       removeTask()
+      task.dispose()
     }
   })
 }

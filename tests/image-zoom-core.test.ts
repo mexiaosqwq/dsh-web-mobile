@@ -108,3 +108,141 @@ test('clampTranslation: an image cannot be dragged out of its viewport', () => {
     y: 0,
   })
 })
+
+test('createImageLightboxZoomTask attaches only on dialog root and cleans up on unmount and 2x dispose', async () => {
+  const keys = ['document', 'window', 'HTMLElement', 'HTMLImageElement'] as const
+  const prev = new Map<string, unknown>(keys.map((k) => [k, (globalThis as Record<string, unknown>)[k]]))
+
+  class FakeBase {
+    attributes = new Map<string, string>()
+    listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+    style: Record<string, string> = { transform: '', transformOrigin: '', willChange: '' }
+    rect = { left: 0, top: 0, width: 360, height: 240 }
+    setAttribute(k: string, v: string): void { this.attributes.set(k, v) }
+    getAttribute(k: string): string | null { return this.attributes.get(k) ?? null }
+    removeAttribute(k: string): void { this.attributes.delete(k) }
+    getBoundingClientRect() { return this.rect }
+    addEventListener(type: string, fn: (...args: unknown[]) => void): void {
+      let set = this.listeners.get(type)
+      if (!set) { set = new Set(); this.listeners.set(type, set) }
+      set.add(fn)
+    }
+    removeEventListener(type: string, fn: (...args: unknown[]) => void): void {
+      this.listeners.get(type)?.delete(fn)
+    }
+    listenerCount(): number {
+      return [...this.listeners.values()].reduce((n, s) => n + s.size, 0)
+    }
+  }
+  class FakeHTMLElement extends FakeBase {
+    img: FakeHTMLImageElement | null = null
+    querySelector(sel: string): FakeHTMLImageElement | null {
+      return sel === ':scope > :first-child > img' ? this.img : null
+    }
+  }
+  class FakeHTMLImageElement extends FakeBase {}
+
+  const docListeners = new Map<string, Set<unknown>>()
+  const winListeners = new Map<string, Set<unknown>>()
+  let dialogs: FakeHTMLElement[] = []
+
+  const g = globalThis as Record<string, unknown>
+  g.HTMLElement = FakeHTMLElement
+  g.HTMLImageElement = FakeHTMLImageElement
+  g.window = {
+    innerWidth: 360,
+    innerHeight: 780,
+    addEventListener: (t: string, fn: unknown) => {
+      let s = winListeners.get(t); if (!s) { s = new Set(); winListeners.set(t, s) } s.add(fn)
+    },
+    removeEventListener: (t: string, fn: unknown) => winListeners.get(t)?.delete(fn),
+  }
+  g.document = {
+    body: {
+      querySelectorAll: (sel: string) =>
+        sel === ':scope > [role="dialog"][aria-modal="true"]' ? dialogs : [],
+    },
+    addEventListener: (t: string, fn: unknown) => {
+      let s = docListeners.get(t); if (!s) { s = new Set(); docListeners.set(t, s) } s.add(fn)
+    },
+    removeEventListener: (t: string, fn: unknown) => docListeners.get(t)?.delete(fn),
+  }
+
+  try {
+    const { createImageLightboxZoomTask } = await import('../src/client/effects/image-lightbox-zoom.ts')
+    const task = createImageLightboxZoomTask()
+    const globalCount = () =>
+      [...docListeners.values(), ...winListeners.values()].reduce((n, s) => n + s.size, 0)
+
+    task.ensure()
+    assert.equal(globalCount(), 0)
+
+    const root = new FakeHTMLElement()
+    const img = new FakeHTMLImageElement()
+    root.img = img
+    dialogs = [root]
+
+    task.ensure()
+    task.ensure()
+    assert.equal(globalCount(), 0, 'zero document/window listeners')
+    assert.equal(root.listenerCount(), 6, 'all 6 listeners attached strictly on dialog root')
+    assert.equal(root.getAttribute('data-mobile-nav'), 'image-lightbox')
+    assert.equal(img.style.transformOrigin, '50% 50%')
+    assert.equal(img.style.willChange, 'transform')
+
+    // gesturestart is prevented only on root; double-tap scales image.
+    let prevented = false
+    for (const fn of root.listeners.get('gesturestart') ?? []) {
+      fn({ preventDefault: () => { prevented = true } })
+    }
+    assert.equal(prevented, true)
+    const tap = (atOffset: number) => {
+      const origNow = Date.now
+      Date.now = () => 1000 + atOffset
+      try {
+        for (const fn of root.listeners.get('pointerdown') ?? []) {
+          fn({ pointerType: 'touch', pointerId: 1, clientX: 180, clientY: 120, target: img })
+        }
+        for (const fn of root.listeners.get('pointerup') ?? []) {
+          fn({ pointerType: 'touch', pointerId: 1, clientX: 180, clientY: 120 })
+        }
+      } finally {
+        Date.now = origNow
+      }
+    }
+    tap(0)
+    tap(100)
+    assert.match(img.style.transform, /scale\(2\.5\)/)
+
+    // Unmount clears listeners, marker, inline styles, and gesture state.
+    dialogs = []
+    task.ensure()
+    assert.equal(root.listenerCount(), 0)
+    assert.equal(root.getAttribute('data-mobile-nav'), null)
+    assert.equal(img.style.transform, '')
+    assert.equal(img.style.transformOrigin, '')
+    assert.equal(img.style.willChange, '')
+
+    // Remount and 2x dispose() is idempotent and leaves zero listeners or state.
+    dialogs = [root]
+    task.ensure()
+    tap(200)
+    task.dispose()
+    task.dispose()
+    assert.equal(globalCount(), 0)
+    assert.equal(root.listenerCount(), 0)
+    assert.equal(root.getAttribute('data-mobile-nav'), null)
+    assert.equal(img.style.transform, '')
+
+    // Prior tap state was cleared by dispose(), so a single tap after re-mount does not zoom.
+    task.ensure()
+    tap(250)
+    assert.equal(img.style.transform, '')
+    task.dispose()
+  } finally {
+    for (const [k, v] of prev) {
+      if (v === undefined) delete g[k]
+      else g[k] = v
+    }
+  }
+})

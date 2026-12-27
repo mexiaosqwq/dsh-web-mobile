@@ -1,20 +1,21 @@
-// Drawer brand-row swipe-gesture toggle (issue #297, 2026-11-15).
+// Sidebar swipe-gesture switch (issue #297, 2026-11-15; official setting slot
+// migration 2026-12-27).
 //
-// The reporter asked for a way to switch the sidebar swipe gestures off after
-// a scrolling flick pulled the drawer out. The two gesture bugs are fixed in
-// sidebar-swipe.ts; this module is the user-facing switch itself. It follows
-// the same injection shape as drawer-session-log.ts: a plugin-owned button in
-// the host's logo row, wrapped in a <span> because the third-party
-// dsh-web-all responsive layer adopts that row's LAST direct <button> as its
-// sidebar toggle and would otherwise click our control on an outside tap.
+// The preference lives in localStorage (`dsh-web-mobile:gestures` === 'off')
+// and is read on EVERY pointerdown by beginStroke(), so switching takes effect
+// without a reload. Default is ON: an absent or unreadable value must never
+// change existing behaviour.
 //
-// The preference lives in localStorage and is read on EVERY pointerdown by
-// beginStroke(), so switching takes effect without a reload. Default is ON:
-// an absent or unreadable value must never change existing behaviour.
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ReconcilerTask } from '../core/reconciler-core.ts'
+// `installGestureSetting(ctx)` contributes the switch row to the host's
+// official `settings.general.group.interaction.item` list slot (mobile-only,
+// never touching `settings.launcher`). The legacy brand-row reconciler task
+// has been retired.
+import { createElement, useState, type ReactElement } from 'react'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { NS } from '../i18n/locales.ts'
-import { getFrame } from '../platform/frame.ts'
+import { installMobileEffect } from '../platform/breakpoints.ts'
 
 const STORAGE_KEY = 'dsh-web-mobile:gestures'
 
@@ -34,78 +35,106 @@ export function setGesturesEnabled(on: boolean): void {
     else localStorage.setItem(STORAGE_KEY, 'off')
   } catch {
     // Storage blocked (private mode / sandbox): fail-open, no persistence.
-    // The next sync() reads gestures ON again, so the tap simply does not
+    // The next read returns gestures ON again, so the tap simply does not
     // stick — an honest fallback instead of a pretend in-memory preference.
   }
 }
 
-/** 16px edge-swipe glyph: a screen edge with a horizontal two-way arrow. */
-const GESTURE_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
-  + '<path d="M1.6 2.6v10.8" stroke="currentColor" stroke-width="1" opacity=".55"/>'
-  + '<path d="M4 8h9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>'
-  + '<path d="M6.4 5.6 4 8l2.4 2.4M10.6 5.6 13 8l-2.4 2.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>'
-  + '</svg>'
+/** Flip the stored preference and return the effective state after persistence. */
+export function toggleGesturesEnabled(): boolean {
+  setGesturesEnabled(!gesturesEnabled())
+  return gesturesEnabled()
+}
+
+type GestureSettingRowProps =
+  PropsRuntime<'settings.general.group.interaction.item'> & PropsLocale<typeof NS>
 
 /**
- * The drawer's brand-row gesture switch. `scopes: ['*']` because React may
- * recreate the logo row on any sidebar re-render; `ensure()` re-appends the
- * wrapper idempotently and re-reads the preference, so the button never shows
- * a stale state after another part of the UI writes the same key.
- *
- * @param t - our dictionary (the `NS` locale namespace).
- * @returns the reconciler task.
+ * Official General → Interaction settings row for sidebar swipe gestures.
+ * Renders inside the host's `[data-slot-item]` wrapper (no `:scope >` styling)
+ * and persists the `'off'` state in `dsh-web-mobile:gestures`.
  */
-export function createGestureToggleTask(t: TranslateNS<typeof NS>): ReconcilerTask {
-  let wrapper: HTMLSpanElement | null = null
-  let button: HTMLButtonElement | null = null
-
-  const logoRow = (): HTMLElement | null => {
-    const frame = getFrame()
-    if (frame === null) return null
-    return frame.querySelector<HTMLElement>('[class*="sidebarCol"] [class*="logoRow"]')
-      ?? frame.querySelector<HTMLElement>('[class*="logoRow"]')
-  }
-
-  /** Publish the current preference onto the button's a11y + visual state. */
-  const sync = (): void => {
-    if (button === null) return
-    const on = gesturesEnabled()
-    const pressed = String(on)
-    if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed)
-    const state = on ? 'on' : 'off'
-    if (button.dataset.state !== state) button.dataset.state = state
-    const label = on ? t('gestureToggleOn') : t('gestureToggleOff')
-    if (button.getAttribute('aria-label') !== label) button.setAttribute('aria-label', label)
-    if (button.title !== label) button.title = label
-  }
-
-  return {
-    name: 'gesture-toggle',
-    scopes: ['*'],
-    ensure: () => {
-      const row = logoRow()
-      if (row === null) return
-      if (button === null) {
-        wrapper = document.createElement('span')
-        wrapper.dataset.mobileNav = 'gesture-toggle-wrap'
-        button = document.createElement('button')
-        button.type = 'button'
-        button.dataset.mobileNav = 'gesture-toggle'
-        button.innerHTML = GESTURE_SVG
-        button.addEventListener('click', () => {
-          setGesturesEnabled(!gesturesEnabled())
-          sync()
-        })
-        wrapper.appendChild(button)
-      }
-      // Nested, never a direct row child (see the module header).
-      if (wrapper !== null && wrapper.parentElement !== row) row.appendChild(wrapper)
-      sync()
+function GestureSettingRow({ t }: GestureSettingRowProps): ReactElement {
+  const [on, setOn] = useState<boolean>(() => gesturesEnabled())
+  const label = on ? t('gestureToggleOn') : t('gestureToggleOff')
+  return createElement(
+    'div',
+    {
+      'data-mobile-nav': 'gesture-setting',
+      style: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: '24px',
+        padding: '16px 0',
+      },
     },
-    dispose: () => {
-      wrapper?.remove()
-      wrapper = null
-      button = null
-    },
-  }
+    createElement(
+      'div',
+      {
+        style: {
+          fontSize: '14px',
+          lineHeight: '20px',
+          color: 'var(--dsw-alias-label-primary)',
+        },
+      },
+      label,
+    ),
+    createElement(
+      'button',
+      {
+        type: 'button',
+        role: 'switch',
+        'aria-checked': on,
+        'aria-label': label,
+        'data-mobile-nav': 'gesture-setting-switch',
+        'data-state': on ? 'on' : 'off',
+        onClick: () => {
+          setOn(toggleGesturesEnabled())
+        },
+        style: {
+          boxSizing: 'border-box',
+          position: 'relative',
+          flex: '0 0 auto',
+          width: '36px',
+          height: '20px',
+          padding: '2px',
+          border: 0,
+          borderRadius: '999px',
+          background: on ? 'var(--dsw-alias-brand-primary)' : 'var(--dsw-alias-border-l3)',
+          cursor: 'pointer',
+        },
+      },
+      createElement('span', {
+        'aria-hidden': true,
+        style: {
+          display: 'block',
+          width: '16px',
+          height: '16px',
+          borderRadius: '50%',
+          background: on ? 'var(--dsw-alias-label-primary-foreground)' : 'var(--dsw-alias-switch-thumb)',
+          transform: on ? 'translateX(16px)' : 'none',
+          transition: 'transform 120ms ease',
+        },
+      }),
+    ),
+  )
+}
+
+/**
+ * Register the swipe-gesture switch into the official General → Interaction
+ * settings list slot while the mobile breakpoint is active.
+ * @param ctx - client root context.
+ */
+export function installGestureSetting(ctx: ClientContext): void {
+  installMobileEffect(ctx, 'dsh-web-mobile: gesture setting', () =>
+    ctx.slots.inject('settings.general.group.interaction.item', () =>
+      ctx.slots.register({
+        name: 'settings.general.group.interaction.item',
+        id: 'mobile-nav-gestures',
+        order: 30,
+        locale: NS,
+      }, GestureSettingRow),
+    ),
+  )
 }

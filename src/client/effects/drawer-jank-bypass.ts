@@ -4,24 +4,46 @@ import { markDrawerTransition } from '../platform/drawer-open.ts'
 import { findFrame } from '../platform/frame.ts'
 
 /**
- * Mobile drawer jank bypass (user-approved runtime mitigation for DSH 0.3.0rc4).
+ * Mobile drawer jank bypass (DSH 0.3.0-rc.4).
  *
  * Measured on a 6,435-node session (headless Chromium 390x844):
  *   1. Host SidebarRoot.module.css:90-92 ships an unmatched Windows :has rule
  *      (`html[data-windows-titlebar]:has([data-sidebar-collapsed='true'])`)
  *      that still triggers full-page Blink :has invalidation (134.6ms -> 0.5ms).
- *   2. Host AppFrame.tsx flips `inert` on 5 direct shell columns on every
- *      toggle; once rule #1 is gone, those `inert` flips dominate style recalc
- *      (leftClose 1,447 -> 70 nodes, 150.9ms -> 11.8ms).
- *   3. Clicking the host sidebar toggle did not arm `markDrawerTransition()`,
- *      so focus-gesture-guard let useModalLayer's synchronous `focus()` flush
- *      the frame (111.6ms).
+ *      1b gates the host `settings.general.group` non-subject :has divider rule
+ *      while Settings is closed (2,827-node universal recalc -> 0).
+ *   2. (Opt-in A/B switch only, default OFF = 3A) Native host `inert` on the 5
+ *      shell columns is restored by default (`shouldBypassInert(options) === false`)
+ *      so collapsed sidebars and background columns stay unfocusable/unclickable.
+ *      Pass `{ bypassInert: true }` or set `dsh-web-mobile:bypass-inert=1` /
+ *      `?mobile-nav-bypass-inert=1` for W4 real-device A/B comparison.
+ *   3. Clicking the host sidebar toggle (including `[data-sidebar-opener]`) arms
+ *      `markDrawerTransition()`, so focus-gesture-guard defers useModalLayer's
+ *      synchronous `focus()` until the slide completes.
  *
- * Trade-off: while armed on MOBILE_QUERY (<768px & pointer: coarse), the 5
- * shell columns stay non-inert (touch is still blocked by [data-mobile-nav="hit"],
- * external keyboard Tab / screen reader focus isolation is relaxed).
- * Every mutation and descriptor is restored cleanly on dispose / breakpoint exit.
+ * Every mutation and (when opted in) descriptor is restored cleanly on dispose /
+ * breakpoint exit.
  */
+
+export interface DrawerJankBypassOptions {
+  bypassInert?: boolean
+}
+
+export function shouldBypassInert(options?: DrawerJankBypassOptions): boolean {
+  if (typeof options?.bypassInert === 'boolean') return options.bypassInert
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('dsh-web-mobile:bypass-inert') === '1') {
+      return true
+    }
+    if (typeof location !== 'undefined') {
+      if (new URLSearchParams(location.search ?? '').get('mobile-nav-bypass-inert') === '1') return true
+      if (typeof location.hash === 'string' && location.hash.includes('mobile-nav-bypass-inert=1')) return true
+    }
+  } catch {
+    // Ignore storage/location access errors in restricted runtimes.
+  }
+  return false
+}
 
 const WINDOWS_HAS_RE = /html\[data-windows-titlebar\]:has\(\[data-sidebar-collapsed[^\]]*\]\)\{[^}]*\}/
 const SETTINGS_GENERAL_MARKER = 'settings.general.group'
@@ -50,6 +72,7 @@ function getShellFrame(): Element | null {
 
 function isHostSidebarToggle(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false
+  if (target.closest('[data-sidebar-opener]') !== null) return true
   const btn = target.closest('button[aria-label]')
   if (btn === null) return false
   const label = btn.getAttribute('aria-label') ?? ''
@@ -102,7 +125,7 @@ export function stripSettingsGeneralLastItemHas(css: string): { css: string; rem
   return { css: out, removed: true }
 }
 
-export function installDrawerJankBypass(ctx: ClientContext): void {
+export function installDrawerJankBypass(ctx: ClientContext, options?: DrawerJankBypassOptions): void {
   installMobileEffect(ctx, 'dsh-web-mobile: drawer jank bypass', () => {
     const cleanups: Array<() => void> = []
 
@@ -190,78 +213,81 @@ export function installDrawerJankBypass(ctx: ClientContext): void {
       })
     }
 
-    // 2. Keep direct frame shell columns uniformly non-inert (zero flips).
-    const proto = Element.prototype
-    const setDesc = Object.getOwnPropertyDescriptor(proto, 'setAttribute')
-    const remDesc = Object.getOwnPropertyDescriptor(proto, 'removeAttribute')
-    const origSet = proto.setAttribute
-    const origRem = proto.removeAttribute
-    if (
-      typeof origSet === 'function' && typeof origRem === 'function' &&
-      setDesc?.configurable !== false && remDesc?.configurable !== false
-    ) {
-      const savedInert = new Map<Element, string>()
-      const stripShellInert = (): boolean => {
-        const frame = getShellFrame()
-        if (frame === null) return false
-        const cols = frame.querySelectorAll(SHELL_CHILD_SELECTOR)
-        if (cols.length === 0) return false
-        for (const col of cols) {
-          const val = col.getAttribute('inert')
-          if (val !== null) {
-            if (!savedInert.has(col)) savedInert.set(col, val)
-            origRem.call(col, 'inert')
+    // 2. Opt-in A/B bypass only: keep direct frame shell columns non-inert.
+    //    Default (3A) leaves native host `inert` untouched.
+    if (shouldBypassInert(options)) {
+      const proto = Element.prototype
+      const setDesc = Object.getOwnPropertyDescriptor(proto, 'setAttribute')
+      const remDesc = Object.getOwnPropertyDescriptor(proto, 'removeAttribute')
+      const origSet = proto.setAttribute
+      const origRem = proto.removeAttribute
+      if (
+        typeof origSet === 'function' && typeof origRem === 'function' &&
+        setDesc?.configurable !== false && remDesc?.configurable !== false
+      ) {
+        const savedInert = new Map<Element, string>()
+        const stripShellInert = (): boolean => {
+          const frame = getShellFrame()
+          if (frame === null) return false
+          const cols = frame.querySelectorAll(SHELL_CHILD_SELECTOR)
+          if (cols.length === 0) return false
+          for (const col of cols) {
+            const val = col.getAttribute('inert')
+            if (val !== null) {
+              if (!savedInert.has(col)) savedInert.set(col, val)
+              origRem.call(col, 'inert')
+            }
           }
+          return true
         }
-        return true
-      }
-      if (!stripShellInert() && typeof MutationObserver === 'function') {
-        // React can mount AppFrame (with collapsed sidebarCol inert="") after
-        // apply(ctx) runs and before frame-marker stamps data-mobile-nav="frame".
-        const inertObs = new MutationObserver(() => {
-          if (stripShellInert()) inertObs.disconnect()
-        })
-        inertObs.observe(document.documentElement, { childList: true, subtree: true })
-        cleanups.push(() => inertObs.disconnect())
-      }
-      const wrappedSet = function setAttribute(this: Element, name: string, value: string): void {
-        if (name === 'inert' && isShellColumn(this)) return
-        origSet.call(this, name, value)
-      }
-      const wrappedRem = function removeAttribute(this: Element, name: string): void {
-        // Never swallow removeAttribute('inert') while the element actually carries
-        // `inert`: React can set `inert` before appending a newly mounted shell
-        // column to `frame`, and blocking removal traps the open sidebar inert.
-        if (name === 'inert' && isShellColumn(this) && !this.hasAttribute('inert')) return
-        origRem.call(this, name)
-      }
-      try {
-        Object.defineProperty(proto, 'setAttribute', {
-          configurable: true, writable: true,
-          enumerable: setDesc?.enumerable ?? false, value: wrappedSet,
-        })
-        Object.defineProperty(proto, 'removeAttribute', {
-          configurable: true, writable: true,
-          enumerable: remDesc?.enumerable ?? false, value: wrappedRem,
-        })
-        cleanups.push(() => {
-          if (Object.getOwnPropertyDescriptor(proto, 'setAttribute')?.value === wrappedSet) {
-            if (setDesc) Object.defineProperty(proto, 'setAttribute', setDesc)
-          }
-          if (Object.getOwnPropertyDescriptor(proto, 'removeAttribute')?.value === wrappedRem) {
-            if (remDesc) Object.defineProperty(proto, 'removeAttribute', remDesc)
-          }
-          const currentFrame = getShellFrame()
-          const isCollapsed = currentFrame?.hasAttribute('data-sidebar-collapsed') ?? false
-          for (const [col, val] of savedInert) {
-            if (!col.isConnected) continue
-            const isSidebarCol = col.matches('[data-mobile-nav="sidebar"], [class*="_sidebarCol"]')
-            if (isSidebarCol ? isCollapsed : !isCollapsed) origSet.call(col, 'inert', val)
-          }
-          savedInert.clear()
-        })
-      } catch {
-        // Leave native descriptors untouched if the runtime forbids redefining.
+        if (!stripShellInert() && typeof MutationObserver === 'function') {
+          // React can mount AppFrame (with collapsed sidebarCol inert="") after
+          // apply(ctx) runs and before frame-marker stamps data-mobile-nav="frame".
+          const inertObs = new MutationObserver(() => {
+            if (stripShellInert()) inertObs.disconnect()
+          })
+          inertObs.observe(document.documentElement, { childList: true, subtree: true })
+          cleanups.push(() => inertObs.disconnect())
+        }
+        const wrappedSet = function setAttribute(this: Element, name: string, value: string): void {
+          if (name === 'inert' && isShellColumn(this)) return
+          origSet.call(this, name, value)
+        }
+        const wrappedRem = function removeAttribute(this: Element, name: string): void {
+          // Never swallow removeAttribute('inert') while the element actually carries
+          // `inert`: React can set `inert` before appending a newly mounted shell
+          // column to `frame`, and blocking removal traps the open sidebar inert.
+          if (name === 'inert' && isShellColumn(this) && !this.hasAttribute('inert')) return
+          origRem.call(this, name)
+        }
+        try {
+          Object.defineProperty(proto, 'setAttribute', {
+            configurable: true, writable: true,
+            enumerable: setDesc?.enumerable ?? false, value: wrappedSet,
+          })
+          Object.defineProperty(proto, 'removeAttribute', {
+            configurable: true, writable: true,
+            enumerable: remDesc?.enumerable ?? false, value: wrappedRem,
+          })
+          cleanups.push(() => {
+            if (Object.getOwnPropertyDescriptor(proto, 'setAttribute')?.value === wrappedSet) {
+              if (setDesc) Object.defineProperty(proto, 'setAttribute', setDesc)
+            }
+            if (Object.getOwnPropertyDescriptor(proto, 'removeAttribute')?.value === wrappedRem) {
+              if (remDesc) Object.defineProperty(proto, 'removeAttribute', remDesc)
+            }
+            const currentFrame = getShellFrame()
+            const isCollapsed = currentFrame?.hasAttribute('data-sidebar-collapsed') ?? false
+            for (const [col, val] of savedInert) {
+              if (!col.isConnected) continue
+              const isSidebarCol = col.matches('[data-mobile-nav="sidebar"], [class*="_sidebarCol"]')
+              if (isSidebarCol ? isCollapsed : !isCollapsed) origSet.call(col, 'inert', val)
+            }
+            savedInert.clear()
+          })
+        } catch {
+          // Leave native descriptors untouched if the runtime forbids redefining.
+        }
       }
     }
 

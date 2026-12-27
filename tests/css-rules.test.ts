@@ -483,21 +483,6 @@ test('plugin-owned controls reach a 44px touch target without changing their pai
   // gesture-toggle sibling — the row's gap is 8px, so 4+4 tiles it instead of
   // overlapping by 4px (whichever task appends later wins the overlap).
   assert.match(sessionLog.body, /inset:\s*-8px -4px -8px -6px/)
-  const gestureToggle = hitBox(BASE_CSS, '[data-mobile-nav="gesture-toggle"]')
-  assert.ok(gestureToggle !== undefined, 'the #297 switch has no hit area')
-  assert.match(gestureToggle.body, /inset:\s*-8px -4px/, 'the sibling-facing side must stay 4px')
-  // Both icons sit in the same row: their facing expansions must fit the gap
-  // (logoRow's `gap: 8px`). `inset: T R B L` for session-log — its RIGHT value
-  // is the side facing the sibling; gesture-toggle uses the 2-value form, where
-  // left == right, so its second value covers its facing side too. 4 + 4 tiles
-  // the gap exactly.
-  const facingExpansion = (body: string, name: string): number => {
-    const match = /inset:\s*-8px -(\d+)px/.exec(body)
-    assert.ok(match !== null, `${name}: expected an inset whose horizontal expansion is readable`)
-    return Number(match[1])
-  }
-  const tiledGap = 8 - facingExpansion(sessionLog.body, 'session-log') - facingExpansion(gestureToggle.body, 'gesture-toggle')
-  assert.ok(tiledGap >= 0, `brand-row hit areas overlap the shared 8px gap by ${-tiledGap}px`)
   const quickSettings = hitBox(BASE_CSS, '[data-mobile-nav="quick-settings"]')
   assert.ok(quickSettings !== undefined)
   assert.match(quickSettings.body, /inset:\s*-7px/)
@@ -614,7 +599,7 @@ const SETTINGS_IS = '[data-shortcut-modal="settings"][data-mobile-nav-settings-s
 
 test('settings sheet: the inset card form is tablet-only (≥768), phones get the host fullscreen form', () => {
   const miscRules = scopedRules(MISC_CSS)
-  const card = miscRules.filter((r) => r.selector === '[data-mobile-nav-modal][data-mobile-nav-settings-sheet]' && /border-radius:\s*14px/.test(r.body))
+  const card = miscRules.filter((r) => r.selector === '[data-shortcut-modal="settings"]' && /border-radius:\s*14px/.test(r.body))
   assert.equal(card.length, 1, 'exactly one inset-card rule for the settings sheet in tablet tier')
   const media = card[0].media.join(' && ')
   assert.match(media, /\(width >= 768px\) and \(pointer: coarse\)/, 'card rule must be gated to the tablet-touch tier')
@@ -665,13 +650,11 @@ test('settings sheet: the open-config action is hidden across the mobile tier, t
   assert.ok(!LAYOUT_CSS.includes('> :last-child > [class*="_header"]'), 'dead 0.1.x settings toolbar chain is back')
 })
 
-test('settings sheet: the settings predicate keeps its specificity contract (dead 0.1.7 shape arm removed)', () => {
-  // 宿主下限 0.2.2-rc.1 起设置面板恒带 data-shortcut-modal="settings"；0.1.7 的形态兜底已按死 CSS 删除。
-  // 注释里保留着旧选择器的说明文字，所以剥掉注释再查。
+test('settings sheet: dead settings-sheet predicate is removed while parent overlay rules stay intact', () => {
+  // 宿主下限 0.2.2-rc.1 起设置面板恒带 data-shortcut-modal="settings"；dead data-mobile-nav-settings-sheet 兜底已删。
   const code = LAYOUT_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
-  assert.ok(!code.includes(':has(> :first-child > :last-child > button + button)'), 'dead 0.1.7 settings shape arm is back')
-  const count = LAYOUT_CSS.split(SETTINGS_IS).length - 1
-  assert.ok(count >= 9, `settings :is() predicate still used by the whole block (found ${count})`)
+  assert.ok(!code.includes('data-mobile-nav-settings-sheet'), 'dead settings-sheet marker is back')
+  assert.ok(code.includes('[data-mobile-nav-modal-overlay="settings"]'), 'parent overlay marker must stay intact')
 })
 
 // 抽屉暗层与抽屉列同时长、同缓动（2026-11-08：暗层改由 frame 的 ::after 绘制，

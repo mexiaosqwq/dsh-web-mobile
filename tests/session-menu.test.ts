@@ -89,8 +89,9 @@ test('the row id comes from the host\'s stable anchors, never from title guessin
   assert.match(SOURCE, /rowKey\.slice\('session:'\.length\)/)
   // 2) DSHA 构建直接戳了 id
   assert.match(SOURCE, /row\.getAttribute\('data-dsha-session-select'\)/)
-  // 3) 最后才回落到 fiber
-  assert.match(SOURCE, /return findSessionIdInFiber\(reactFiberOf\(row\), isKnownSessionId\)/)
+  // 3) React fiber 猜 ID 已淘汰（W2）
+  assert.doesNotMatch(SOURCE, /session-row-fiber|findSessionIdInFiber|reactFiberOf/)
+  assert.match(SOURCE, /return null/)
   // 删除时只用录制到的 id；读不到就报错（不许猜）
   assert.match(SOURCE, /const sessionId = captured\.sessionId/)
   assert.match(SOURCE, /if \(sessionId === null\) \{[\s\S]{0,120}?deleteErrorResolve/)
@@ -274,14 +275,48 @@ class FakeNode {
 interface DeleteFixtureOptions {
   /** MOBILE_QUERY 命中（手机档）。 */
   mobile?: boolean
+  /** TOUCH_QUERY 命中（粗指针）。 */
+  coarsePointer?: boolean
   /** 抽屉当前是否开着（frame 不带 collapsed 标记）。 */
   drawerOpen?: boolean
   /** `sessions.refresh()` 是否抛错。 */
   refreshError?: Error | null
+  /** 已归档会话 id 列表（通过可选 `ctx.get('workspaces')` 暴露）。 */
+  archivedIds?: string[]
+  /** 是否为空白会话（`byId['s-old'].blank = true`）。 */
+  blank?: boolean
+  /** 行的显示标题。 */
+  rowTitle?: string
+  /** 是否保留 `data-row-key` 稳定属性。 */
+  hasRowKey?: boolean
+  /** 菜单项文案（默认 Rename / Fork / Archive）。 */
+  menuItems?: string[]
+  /** 权限判断桩（通过可选 `ctx.get('remoteAccess')` 暴露）。 */
+  allowAction?: (kind: string, id: string, action: string) => boolean
+  /** 初始 `contextMenus` 状态（用于模拟 stale opener / active target）。 */
+  initialContextMenus?: { active: { kind: string; value?: unknown } | null; opener: string | null }
+}
+
+function makeMenu(
+  make: (tag: string, attrs?: Record<string, string>, text?: string) => FakeNode,
+  labels: string[],
+): { menu: FakeNode; viewport: FakeNode; wrap: FakeNode } {
+  const viewport = make('div', { class: '_viewport_1' })
+  const wrap = make('div')
+  for (const text of labels) {
+    const button = make('button', { role: 'menuitem' })
+    button.appendChild(make('span', { class: '_itemLabel_m1' }, text))
+    wrap.appendChild(button)
+  }
+  viewport.appendChild(wrap)
+  const menu = make('div', { role: 'menu' })
+  menu.appendChild(viewport)
+  return { menu, viewport, wrap }
 }
 
 function deleteFixture(options: DeleteFixtureOptions = {}) {
   const mobile = options.mobile ?? true
+  const coarsePointer = options.coarsePointer ?? true
   const drawer = { open: options.drawerOpen ?? true }
   const refreshError = options.refreshError ?? null
   const documentListeners = new Map<string, Listener>()
@@ -289,13 +324,17 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
   const posts: string[] = []
   const warns: unknown[][] = []
   const drawerToggles: string[] = []
-  const byId: Record<string, { id: string }> = { 's-old': { id: 's-old' }, 's-new': { id: 's-new' } }
+  const armedQueries: string[] = []
+  const byId: Record<string, { id: string; blank?: boolean }> = {
+    's-old': { id: 's-old', ...(options.blank === true ? { blank: true } : {}) },
+    's-new': { id: 's-new' },
+  }
+  const archivedIds = options.archivedIds ?? []
+  const menuState = options.initialContextMenus ?? { active: null, opener: null }
   let current = 's-old'
   let cleanup: (() => void) | undefined
   let onMutate: ((records: { type: string; target: FakeNode; addedNodes?: FakeNode[] }[]) => void) | null = null
   let menuScans = 0
-  // rAF 必须排队：同步执行等于「永远只有第一帧有效」（injectRaf 拿到非 0 id 后
-  // 再也回不到 0），观察器那侧的行为就完全测不到。
   const frames = new Map<number, () => void>()
   let nextFrame = 0
 
@@ -306,30 +345,28 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     return node
   }
 
-  // 一行会话 + 宿主自己的三项菜单（识别 signature = rename + fork + archive）。
-  const row = make('div', { class: '_sessionRow_abc', 'data-row-key': 'session:s-old' })
-  row.appendChild(make('span', { class: '_title_xyz' }, '会话标题'))
-  row.appendChild(make('button', { 'aria-label': 'Session actions for 会话标题' }))
+  const rowAttrs: Record<string, string> = { class: '_sessionRow_abc' }
+  if (options.hasRowKey ?? true) rowAttrs['data-row-key'] = 'session:s-old'
+  const row = make('div', rowAttrs)
+  const titleSpan = make('span', { class: '_title_xyz' }, options.rowTitle ?? '会话标题')
+  const actionButton = make('button', { 'aria-label': 'Session actions for 会话标题' })
+  row.appendChild(titleSpan)
+  row.appendChild(actionButton)
   row.appendChild(make('button', { 'aria-label': 'Archive session' }))
-  const viewport = make('div', { class: '_viewport_1' })
-  const wrap = make('div')
-  // primitives MenuItem 形状：button[role=menuitem] > span._itemLabel。
-  const item = (text: string): FakeNode => {
-    const button = make('button', { role: 'menuitem' })
-    button.appendChild(make('span', { class: '_itemLabel_m1' }, text))
-    return button
-  }
-  wrap.appendChild(item('Rename'))
-  wrap.appendChild(item('Fork'))
-  wrap.appendChild(item('Archive'))
-  viewport.appendChild(wrap)
-  const menu = make('div', { role: 'menu' })
-  menu.appendChild(viewport)
-  // 聊天流的容器：既不在菜单里、也不是 body —— 流式输出时记录的真实形态。
+
+  const breadcrumb = make('span', { class: '_crumbSeg_1' }, '会话标题')
+  const topbarMore = make('button', { 'aria-label': 'More', 'data-context-menu-trigger': '' })
+
+  const primary = makeMenu(make, options.menuItems ?? ['Rename', 'Fork', 'Archive'])
+  let menus: FakeNode[] = [primary.menu]
   const chatFlow = make('div', { class: '_scrollBody_stream' })
 
   const labels: Record<string, string> = {
-    rename: 'Rename', 'menu.fork': 'Fork', 'menu.archiveSession': 'Archive',
+    rename: 'Rename',
+    'menu.fork': 'Fork',
+    'menu.archiveSession': 'Archive',
+    'menu.unarchiveSession': 'Unarchive',
+    'session.new': 'New session',
   }
   const translate = (key: string, params?: Record<string, unknown>): string =>
     (params === undefined ? labels[key] ?? key : `${key}(${params.title ?? ''})`)
@@ -341,7 +378,7 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     querySelectorAll: (selector: string) => {
       if (selector !== '[role="menu"]') return []
       menuScans += 1
-      return [menu]
+      return menus.filter((m) => m.isConnected)
     },
     addEventListener: (type: string, listener: Listener) => { documentListeners.set(type, listener) },
     removeEventListener: (type: string, listener: Listener) => {
@@ -349,10 +386,25 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     },
   }
 
+  const optionalServices: Record<string, unknown> = {
+    workspaces: { list: { getSnapshot: () => ({ archivedSessionIds: archivedIds }) } },
+    contextMenus: {
+      active: { getSnapshot: () => menuState.active },
+      opener: { getSnapshot: () => menuState.opener },
+    },
+  }
+  if (options.allowAction !== undefined) {
+    optionalServices.remoteAccess = {
+      source: (kind: string, id: string, action: string) => ({
+        getSnapshot: () => options.allowAction!(kind, id, action),
+      }),
+    }
+  }
+
   const context = {
     locale: { bind: () => translate },
+    get: (name: string) => optionalServices[name],
     sessions: {
-      // 0.2.2 形状：没有 `current` 字段，当前会话 = retainedBy.mainView > 0 的那条。
       list: {
         getSnapshot: () => ({
           byId: Object.fromEntries(Object.entries(byId).map(([id, summary]) =>
@@ -369,15 +421,13 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
   }
 
   const requireStub = (specifier: string): unknown => {
-    // The breakpoint primitives live in the platform layer; getFrame is still
-    // phone-chrome's and toggleDrawer moved to drawer-close.ts (P1 拆分，
-    // 2026-10-12；effects may not import each other for infrastructure, but a
-    // feature helper is a different thing).
     if (specifier.includes('platform/breakpoints')) {
       return {
         MOBILE_QUERY: 'mobile-query',
         TOUCH_QUERY: 'touch-query',
-        installMobileEffect: (_ctx: unknown, _label: string, install: () => (() => void) | undefined) => {
+        installMobileEffect: (_ctx: unknown, _label: string, install: () => (() => void) | undefined, query?: string) => {
+          armedQueries.push(query ?? 'mobile-query')
+          if (query === 'touch-query' && !coarsePointer) return
           cleanup = install()
         },
       }
@@ -398,9 +448,6 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
       return { currentSessionIdOf, verifySessionDeleted }
     }
     if (specifier.includes('locales')) return { NS: 'dshWebMobileNav' }
-    if (specifier.includes('session-row-fiber')) {
-      return { findSessionIdInFiber: () => null, reactFiberOf: () => null }
-    }
     throw new Error(`unexpected require: ${specifier}`)
   }
 
@@ -418,7 +465,7 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     document: documentStub,
     window: {
       matchMedia: (query: string) => ({
-        matches: query === 'mobile-query' && mobile,
+        matches: (query === 'mobile-query' && mobile) || (query === 'touch-query' && coarsePointer),
         addEventListener() {},
         removeEventListener() {},
       }),
@@ -456,21 +503,59 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
   }
 
   return {
+    armedQueries: () => [...armedQueries],
     posts: () => [...posts],
     warns: () => warns,
     drawerToggles: () => [...drawerToggles],
     dialogOpen: () => documentStub.body.children.length > 0,
+    dialogErrorText: () => documentStub.body.children[0]?.children[0]?.markup ?? '',
+    hasDeleteItem: (targetMenu: FakeNode = primary.menu) =>
+      targetMenu.querySelector('[data-mobile-nav="session-delete"]') !== null,
     setCurrent: (id: string) => { current = id },
     setDrawerOpen: (value: boolean) => { drawer.open = value },
+    setMenuState: (next: { active?: { kind: string; value?: unknown } | null; opener?: string | null }) => {
+      if (next.active !== undefined) menuState.active = next.active
+      if (next.opener !== undefined) menuState.opener = next.opener
+    },
     /** 模拟宿主真的把会话移走了（响应被掐断的那一路要靠列表判定）。 */
     dropSession: (id: string) => { delete byId[id] },
     /** 点行上的 ⋯（录制 anchor 的那条 capture 路径）；点完推进一帧。 */
     openMenu: () => {
-      documentListeners.get('click')?.({ target: row })
+      menuState.active = { kind: 'session', value: { sessionId: 's-old', displayTitle: '会话标题' } }
+      menuState.opener = 'row-opener-s-old'
+      documentListeners.get('click')?.({ target: actionButton })
       flushFrames()
     },
+    /** 点行标题（导航，不是 ⋯）。 */
+    clickRowTitle: () => {
+      documentListeners.get('click')?.({ target: titleSpan })
+      flushFrames()
+    },
+    /** 模拟宿主关闭当前菜单（保留或清空 opener 由测试控制）。 */
+    closePrimaryMenu: (keepStaleOpener = false) => {
+      primary.menu.isConnected = false
+      menuState.active = null
+      if (!keepStaleOpener) menuState.opener = null
+      onMutate?.([{ type: 'childList', target: documentStub.body, addedNodes: [] }])
+      flushFrames()
+    },
+    /** 挂载一个新菜单（例如面包屑或顶栏菜单），返回它的 FakeNode。 */
+    mountExternalMenu: (itemLabels: string[], kind: 'session' | 'sessionHeader', trigger: 'breadcrumb-context' | 'topbar-click' | 'programmatic') => {
+      const next = makeMenu(make, itemLabels)
+      menus = [...menus.filter((m) => m.isConnected), next.menu]
+      menuState.active = { kind, value: { sessionId: 's-old', displayTitle: '会话标题' } }
+      if (trigger === 'breadcrumb-context') {
+        documentListeners.get('contextmenu')?.({ target: breadcrumb })
+      } else if (trigger === 'topbar-click') {
+        menuState.opener = 'topbar-more-opener'
+        documentListeners.get('click')?.({ target: topbarMore })
+      }
+      onMutate?.([{ type: 'childList', target: documentStub.body, addedNodes: [next.menu] }])
+      flushFrames()
+      return next.menu
+    },
     /** 点进菜单里的一个节点（`role="menu"` 内部）——观察器的正向控制组用。 */
-    menuTarget: () => wrap,
+    menuTarget: () => primary.wrap,
     /** `<body>` 本身被改（宿主 portal 挂载/卸载的形态）。 */
     bodyTarget: () => documentStub.body,
     /** 聊天流的容器：既不在菜单里、也不是 body（流式输出时的记录形态）。 */
@@ -492,9 +577,10 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     /** `document.querySelectorAll('[role="menu"]')` 的累计次数——空转扫描的读数。 */
     menuScans: () => menuScans,
     /** 点注入的「删除会话」项（会弹确认卡片）。 */
-    tapDelete: () => { viewport.children[1].children[0].click() },
+    tapDelete: () => { primary.viewport.children[1].children[0].click() },
     /** 点确认——await 到处理函数真正跑完（含在途请求）。 */
     confirm: () => yesButton().fire('click'),
+    dispose: () => cleanup?.(),
     resolveFetch: (index = pendings.length - 1) => {
       pendings[index].resolve({ ok: true, status: 200, json: async () => ({ ok: true, deleted: posts[index] }) })
     },
@@ -502,7 +588,6 @@ function deleteFixture(options: DeleteFixtureOptions = {}) {
     rejectFetch: (index = pendings.length - 1) => {
       pendings[index].reject(new TypeError('Failed to fetch'))
     },
-    dispose: () => cleanup?.(),
   }
 }
 
@@ -663,4 +748,108 @@ test('两条门控各自独立且收敛 body 噪音：菜单内部与含菜单�
   menuOnly.dispose()
   bodyMenu.dispose()
   bodyNoise.dispose()
+})
+
+// --- W2 来源门控与负例回归 --------------------------------------------------
+
+test('负例 (a): 同一 sessionId 先开侧栏行 ⋯ → 关闭 → 带残留 opener 打开面包屑菜单不得放行删除', () => {
+  const fixture = deleteFixture()
+  fixture.openMenu()
+  assert.equal(fixture.hasDeleteItem(), true, '侧栏行 ⋯ 菜单应注入删除项')
+
+  // 关闭行菜单，但模拟旧/外部宿主保留了残留 opener。
+  fixture.closePrimaryMenu(true)
+  const crumbOnContext = fixture.mountExternalMenu(['Rename', 'Fork', 'Archive'], 'session', 'breadcrumb-context')
+  assert.equal(fixture.hasDeleteItem(crumbOnContext), false, '残留 opener + 面包屑 contextmenu 不得注入删除项')
+
+  // 即使没有触发 DOM 事件的编程式打开，同一旧 anchor 也不得跨菜单复用。
+  const crumbProgrammatic = fixture.mountExternalMenu(['Rename', 'Fork', 'Archive'], 'session', 'programmatic')
+  assert.equal(fixture.hasDeleteItem(crumbProgrammatic), false, '编程式打开的面包屑菜单也不得注入删除项')
+  fixture.dispose()
+})
+
+test('负例 (a-nav): 点行标题导航后再打开面包屑菜单不得放行删除', () => {
+  const fixture = deleteFixture()
+  fixture.clickRowTitle()
+  const crumb = fixture.mountExternalMenu(['Rename', 'Fork', 'Archive'], 'session', 'breadcrumb-context')
+  assert.equal(fixture.hasDeleteItem(crumb), false, '点行标题并非打开行菜单，不得污染后续面包屑')
+  fixture.dispose()
+})
+
+test('负例 (b): 顶栏 sessionHeader「更多」菜单不得显示删除项', () => {
+  const fixture = deleteFixture()
+  const headerMenu = fixture.mountExternalMenu(['Copy session ID', 'Export session log'], 'sessionHeader', 'topbar-click')
+  assert.equal(fixture.hasDeleteItem(headerMenu), false, 'sessionHeader 菜单不得出现删除项')
+  fixture.dispose()
+})
+
+test('负例 (c1): 细指针设备不武装、不注入删除项（TOUCH_QUERY 门控）', () => {
+  const fixture = deleteFixture({ coarsePointer: false })
+  assert.deepEqual(fixture.armedQueries(), ['touch-query'])
+  fixture.openMenu()
+  assert.equal(fixture.hasDeleteItem(), false, '细指针设备不得注入删除项')
+  fixture.dispose()
+})
+
+test('负例 (c2): 归档会话（unarchive 菜单形态 & workspaces.archivedSessionIds）不得显示删除项', () => {
+  const unarchiveShape = deleteFixture({ menuItems: ['Rename', 'Fork', 'Unarchive'] })
+  unarchiveShape.openMenu()
+  assert.equal(unarchiveShape.hasDeleteItem(), false, 'unarchive 菜单形态不得出现删除项')
+  unarchiveShape.dispose()
+
+  const archivedList = deleteFixture({ archivedIds: ['s-old'] })
+  archivedList.openMenu()
+  assert.equal(archivedList.hasDeleteItem(), false, 'ctx.get(workspaces) 标明已归档时不得出现删除项')
+  archivedList.dispose()
+})
+
+test('负例 (c3): 空白会话（标题与 summary.blank）不得显示删除项', () => {
+  const blankTitle = deleteFixture({ rowTitle: 'New session' })
+  blankTitle.openMenu()
+  assert.equal(blankTitle.hasDeleteItem(), false, '空白会话标题不得出现删除项')
+  blankTitle.dispose()
+
+  const blankFlag = deleteFixture({ blank: true })
+  blankFlag.openMenu()
+  assert.equal(blankFlag.hasDeleteItem(), false, 'summary.blank === true 不得出现删除项')
+  blankFlag.dispose()
+})
+
+test('负例 (c4): 缺少删除权限时不得显示删除项（绝不用归档权限代替）', () => {
+  const fixture = deleteFixture({
+    allowAction: (_kind, _id, action) => action !== 'session/delete',
+  })
+  fixture.openMenu()
+  assert.equal(fixture.hasDeleteItem(), false, '有 archiveSession 权限但无 session/delete 权限时不得显示删除项')
+  fixture.dispose()
+})
+
+test('负例 (d): 菜单卸载不清除确认 Modal 的 pending 锁，且双击确认不并发发请求', async () => {
+  const fixture = deleteFixture()
+  fixture.openMenu()
+  fixture.tapDelete()
+  assert.equal(fixture.dialogOpen(), true, '确认 Modal 应已打开')
+
+  const first = fixture.confirm()
+  // 在途期间卸载原菜单（模拟宿主 React unmount），并尝试双击确认按钮。
+  fixture.closePrimaryMenu(true)
+  await fixture.confirm()
+  assert.equal(fixture.dialogOpen(), true, '菜单卸载不得关闭确认 Modal')
+  assert.deepEqual(fixture.posts(), ['s-old'], 'pending 锁必须拦截同一弹窗的双击并发 POST')
+
+  fixture.resolveFetch(0)
+  await first
+  assert.equal(fixture.dialogOpen(), false, '请求完成后确认 Modal 才收尾')
+  fixture.dispose()
+})
+
+test('无稳定行标记（无 data-row-key / data-dsha-session-select）时不走 fiber 猜 ID，点击删除提示解析失败', () => {
+  const fixture = deleteFixture({ hasRowKey: false })
+  fixture.openMenu()
+  assert.equal(fixture.hasDeleteItem(), true)
+  fixture.tapDelete()
+  assert.equal(fixture.dialogOpen(), true)
+  assert.deepEqual(fixture.posts(), [], '读不到稳定行标记绝不发起删除请求')
+  assert.match(fixture.dialogErrorText(), /deleteErrorResolve/, '应展示解析失败错误提示而非猜 ID')
+  fixture.dispose()
 })

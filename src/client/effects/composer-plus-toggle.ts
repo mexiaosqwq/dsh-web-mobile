@@ -1,5 +1,6 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { installMobileEffect } from '../platform/breakpoints.ts'
+import { foreignModalOpen } from '../platform/frame.ts'
 
 /**
  * 加号「再点关闭」的接管（2026-09-23 二轮修订，推翻上一轮的根因判断）。
@@ -55,12 +56,13 @@ import { installMobileEffect } from '../platform/breakpoints.ts'
  *  不再用裸 `_add` 子串——它会误中 `_addon`/`_address` 一类无关类名。 */
 const ADD_SELECTOR = '[class*="uV2eYG_add"]'
 /** slash/命令候选菜单的根：MenuView 自带这个标记，比样式哈希稳定。 */
-const MENU_SELECTOR = '[data-trigger-menu]'
+const MENU_SELECTOR = '[data-trigger-menu], [data-composer-card] [role="listbox"]'
 /** Lexical 的可编辑根：Escape 只在这里被宿主映射成命令。 */
 const EDITOR_SELECTOR = '[data-composer-input]'
 
 /** 收起后 React 会立刻摘掉节点，这里再兜一层"看得见才算开着"。 */
 const isVisible = (el: Element): boolean => {
+  if (el.closest('[hidden]') !== null) return false
   const box = el.getBoundingClientRect()
   return box.width > 0 && box.height > 0 && el.getClientRects().length > 0
 }
@@ -68,6 +70,15 @@ const isVisible = (el: Element): boolean => {
 const openMenu = (): Element | null => {
   for (const el of document.querySelectorAll(MENU_SELECTOR)) if (isVisible(el)) return el
   return null
+}
+
+const nativeMenuOrModalOpen = (): boolean => {
+  if (foreignModalOpen()) return true
+  if (document.querySelector('body > [role="dialog"]:not([aria-modal="true"])') !== null) return true
+  for (const menu of document.querySelectorAll<HTMLElement>('[data-menu-popup], [role="menu"]')) {
+    if (menu.closest('[hidden]') === null && menu.getClientRects().length > 0) return true
+  }
+  return false
 }
 
 const editorEl = (): HTMLElement | null => {
@@ -91,20 +102,33 @@ const dropEditorFocus = (): void => {
   if (editor !== null && document.activeElement === editor) editor.blur()
 }
 
-/** 走宿主自己的关闭路径。菜单没开时它一路 no-op（`arbitrate` 回 'pass'），可以放心重发。 */
+const syntheticEscapes = new WeakSet<Event>()
+
+/** 走宿主自己的关闭路径。菜单没开时它一路 no-op（`arbitrate` 回 'pass'），可以放心重发。
+ *  拦截气泡阶段冒泡，防止合成 Escape 沿着文档冒泡误关宿主侧栏。 */
 const escapeEditor = (): void => {
   const editor = editorEl()
   if (editor === null) return
-  editor.dispatchEvent(
-    new KeyboardEvent('keydown', {
-      key: 'Escape',
-      code: 'Escape',
-      keyCode: 27,
-      which: 27,
-      bubbles: true,
-      cancelable: true,
-    }),
-  )
+  const esc = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    code: 'Escape',
+    keyCode: 27,
+    which: 27,
+    bubbles: true,
+    cancelable: true,
+  })
+  syntheticEscapes.add(esc)
+  const stopBubble = (event: Event): void => {
+    if (event !== esc) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  editor.addEventListener('keydown', stopBubble, false)
+  try {
+    editor.dispatchEvent(esc)
+  } finally {
+    editor.removeEventListener('keydown', stopBubble, false)
+  }
 }
 
 export function installComposerPlusToggle(ctx: ClientContext): void {
@@ -136,10 +160,23 @@ export function installComposerPlusToggle(ctx: ClientContext): void {
       if (wasOpen && openMenu() !== null) escapeEditor()
     }
 
+    // 统一 Esc 优先级：原生 Menu/Modal 优先，再由加号菜单消费并阻断冒泡。
+    const onKeyDownCapture = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      if (syntheticEscapes.has(event) || event.defaultPrevented) return
+      if (nativeMenuOrModalOpen()) return
+      if (openMenu() === null) return
+      event.preventDefault()
+      event.stopPropagation()
+      escapeEditor()
+    }
+
+    document.addEventListener('keydown', onKeyDownCapture, true)
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('click', onClickCapture, true)
     document.addEventListener('click', onClickBubble, false)
     return () => {
+      document.removeEventListener('keydown', onKeyDownCapture, true)
       document.removeEventListener('pointerdown', onPointerDown, true)
       document.removeEventListener('click', onClickCapture, true)
       document.removeEventListener('click', onClickBubble, false)

@@ -24,7 +24,6 @@ const DEBT = {
     'src/client/effects/sidebar-swipe.ts': 817, // 2026-12-26 Slice 08: 1574 → 817（纯几何/速度/路由/跟手数学抽到 core/swipe-core.ts，精简历史流水账注释，20 个模块级 let 收拢进 SwipeState）
     'src/client/effects/session-menu.ts': 511, // 2026-12-26 Slice 08: 522 → 511（MO 回调收敛为 addedNodes 含 [role="menu"]，顺手瘦身过期历史注释）
     'src/client/effects/panel-exit.ts': 695, // 2026-12-26 Slice 08 按实测收紧（701 → 695）
-    'src/client/effects/stats-line.ts': 575, // 2026-12-26 Slice 08 按实测收紧（587 → 575）
     'src/client/effects/composer-file-picker.ts': 484, // 2026-12-26 Slice 08: 490 → 484（接入 platform/viewport-bus.ts）
   },
   // P4 清：模块级可变状态（每文件允许的上限）

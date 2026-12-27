@@ -304,3 +304,382 @@ test('ensure mounts the trigger in the brand row, opens the menu and re-mounts a
     restore()
   }
 })
+
+// ── Menu contract behavioral tests (2026-12-27) ───────────────────────────────
+
+function installMenuContractHarness(options: { sessionId?: string; withBridge?: boolean } = {}) {
+  const prevDoc = (globalThis as { document?: unknown }).document
+  const prevWin = (globalThis as { window?: unknown }).window
+  const prevObserver = (globalThis as { MutationObserver?: unknown }).MutationObserver
+
+  type Listener = (event: FakeDomEvent) => void
+  class FakeDomEvent {
+    type: string
+    target: unknown
+    bubbles: boolean
+    cancelable: boolean
+    defaultPrevented = false
+    propagationStopped = false
+    key = ''
+    shiftKey = false
+    ctrlKey = false
+    altKey = false
+    metaKey = false
+    repeat = false
+    isComposing = false
+    keyCode = 0
+    constructor(type: string, init: Record<string, unknown> = {}) {
+      this.type = type
+      this.bubbles = Boolean(init.bubbles ?? true)
+      this.cancelable = Boolean(init.cancelable ?? true)
+      Object.assign(this, init)
+    }
+    preventDefault(): void { if (this.cancelable) this.defaultPrevented = true }
+    stopPropagation(): void { this.propagationStopped = true }
+  }
+
+  class FakeDomEl {
+    tagName: string
+    type = ''
+    disabled = false
+    title = ''
+    innerHTML = ''
+    textContent = ''
+    dataset: Record<string, string> = {}
+    attrs: Record<string, string> = {}
+    style: Record<string, string> = {}
+    children: FakeDomEl[] = []
+    parentElement: FakeDomEl | null = null
+    isConnected = false
+    private cap = new Map<string, Listener[]>()
+    private bub = new Map<string, Listener[]>()
+    private rowTarget: FakeDomEl | null = null
+
+    constructor(tagName: string, rowTarget: FakeDomEl | null = null) {
+      this.tagName = tagName.toLowerCase()
+      this.rowTarget = rowTarget
+    }
+    setAttribute(k: string, v: string): void {
+      this.attrs[k] = v
+      if (k === 'disabled') this.disabled = true
+    }
+    getAttribute(k: string): string | null { return this.attrs[k] ?? null }
+    hasAttribute(k: string): boolean { return k in this.attrs }
+    removeAttribute(k: string): void {
+      delete this.attrs[k]
+      if (k === 'disabled') this.disabled = false
+    }
+    appendChild(child: FakeDomEl): FakeDomEl {
+      if (child.parentElement !== null) child.parentElement.removeChild(child)
+      child.parentElement = this
+      child.isConnected = this.isConnected
+      for (const desc of child.walk()) desc.isConnected = this.isConnected
+      this.children.push(child)
+      return child
+    }
+    removeChild(child: FakeDomEl): void {
+      this.children = this.children.filter((c) => c !== child)
+      if (child.parentElement === this) {
+        child.parentElement = null
+        for (const desc of child.walk()) desc.isConnected = false
+      }
+    }
+    remove(): void { this.parentElement?.removeChild(this) }
+    *walk(): Generator<FakeDomEl> {
+      yield this
+      for (const c of this.children) yield* c.walk()
+    }
+    contains(node: unknown): boolean {
+      let cur = node as FakeDomEl | null
+      while (cur != null) {
+        if (cur === this) return true
+        cur = cur.parentElement
+      }
+      return false
+    }
+    matches(sel: string): boolean {
+      if (sel === '[aria-haspopup]') return this.hasAttribute('aria-haspopup')
+      return false
+    }
+    closest(sel: string): FakeDomEl | null {
+      let cur: FakeDomEl | null = this
+      while (cur !== null) {
+        if (cur.matches(sel)) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    querySelector(sel: string): FakeDomEl | null {
+      if (sel.includes('logoRow')) return this.rowTarget
+      return null
+    }
+    getBoundingClientRect() { return { bottom: 20, right: 200 } }
+    focus(): void {
+      if (this.disabled || !this.isConnected) return
+      doc.activeElement = this
+    }
+    click(): void {
+      if (this.disabled) return
+      dispatch(this, new FakeDomEvent('click'))
+    }
+    addEventListener(type: string, fn: Listener, capture = false): void {
+      const map = capture ? this.cap : this.bub
+      const list = map.get(type) ?? []
+      list.push(fn)
+      map.set(type, list)
+    }
+    removeEventListener(type: string, fn: Listener, capture = false): void {
+      const map = capture ? this.cap : this.bub
+      map.set(type, (map.get(type) ?? []).filter((f) => f !== fn))
+    }
+    listeners(type: string, capture: boolean): Listener[] {
+      return [...((capture ? this.cap : this.bub).get(type) ?? [])]
+    }
+  }
+
+  const docCap = new Map<string, Listener[]>()
+  const docBub = new Map<string, Listener[]>()
+  const row = new FakeDomEl('div')
+  const frame = new FakeDomEl('div', row)
+  frame.attrs['data-mobile-nav'] = 'frame'
+  const body = new FakeDomEl('body')
+  body.isConnected = true
+  body.appendChild(frame)
+  frame.appendChild(row)
+
+  const doc = {
+    body,
+    activeElement: body as unknown,
+    createElement: (tag: string) => new FakeDomEl(tag),
+    querySelector: (sel: string) => (sel === '[data-mobile-nav="frame"]' ? frame : null),
+    contains: (node: unknown) => body.contains(node),
+    addEventListener: (type: string, fn: Listener, capture = false) => {
+      const map = capture ? docCap : docBub
+      const list = map.get(type) ?? []
+      list.push(fn)
+      map.set(type, list)
+    },
+    removeEventListener: (type: string, fn: Listener, capture = false) => {
+      const map = capture ? docCap : docBub
+      map.set(type, (map.get(type) ?? []).filter((f) => f !== fn))
+    },
+  }
+
+  function dispatch(target: FakeDomEl, event: FakeDomEvent): FakeDomEvent {
+    event.target = target
+    const path: FakeDomEl[] = []
+    for (let cur: FakeDomEl | null = target; cur !== null; cur = cur.parentElement) path.unshift(cur)
+    for (const fn of [...(docCap.get(event.type) ?? [])]) {
+      fn(event)
+      if (event.propagationStopped) return event
+    }
+    for (const node of path) {
+      for (const fn of node.listeners(event.type, true)) {
+        fn(event)
+        if (event.propagationStopped) return event
+      }
+    }
+    for (let i = path.length - 1; i >= 0; i -= 1) {
+      for (const fn of path[i].listeners(event.type, false)) {
+        fn(event)
+        if (event.propagationStopped) return event
+      }
+      if (!event.bubbles) return event
+    }
+    if (event.bubbles) {
+      for (const fn of [...(docBub.get(event.type) ?? [])]) {
+        fn(event)
+        if (event.propagationStopped) return event
+      }
+    }
+    return event
+  }
+
+  let openDownloadsCalls = 0
+  const timers = new Map<number, () => void>()
+  let nextTimer = 1
+  const observers: Array<() => void> = []
+  const win = {
+    innerWidth: 360,
+    DSHA: options.withBridge ? {
+      openDownloads: () => {
+        openDownloadsCalls += 1
+        return Promise.resolve()
+      },
+    } : undefined,
+    setTimeout: (fn: () => void) => {
+      const id = nextTimer++
+      timers.set(id, fn)
+      return id
+    },
+    clearTimeout: (id: number) => { timers.delete(id) },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  ;(globalThis as { document?: unknown }).document = doc
+  ;(globalThis as { window?: unknown }).window = win
+  ;(globalThis as { MutationObserver?: unknown }).MutationObserver = class {
+    private cb: () => void
+    constructor(cb: () => void) { this.cb = cb }
+    observe(): void { observers.push(this.cb) }
+    disconnect(): void {}
+  }
+
+  const downloads: string[] = []
+  const ctx = {
+    locale: { bind: () => (key: string) => key },
+    sessions: {
+      list: {
+        getSnapshot: () => (options.sessionId === undefined
+          ? { byId: {} }
+          : { byId: { [options.sessionId]: { id: options.sessionId, retainedBy: { mainView: 1 } } } }),
+        subscribe: () => () => {},
+      },
+    },
+    sessionLogDownload: {
+      download: (id: string) => { downloads.push(id) },
+    },
+  } as unknown as Parameters<typeof createDrawerSessionLogTask>[0]
+
+  const task = createDrawerSessionLogTask(ctx)
+  task.ensure()
+  const wrapper = row.children.find((c) => c.dataset.mobileNav === 'session-log-wrap')!
+  const trigger = wrapper.children[0]
+
+  return {
+    doc,
+    body,
+    frame,
+    trigger,
+    task,
+    downloads,
+    getOpenDownloadsCalls: () => openDownloadsCalls,
+    FakeDomEl,
+    FakeDomEvent,
+    dispatch,
+    flushTimers: () => {
+      const pending = [...timers.values()]
+      timers.clear()
+      for (const fn of pending) fn()
+    },
+    triggerCollapseMutation: () => {
+      frame.setAttribute('data-sidebar-collapsed', '')
+      for (const cb of observers) cb()
+    },
+    restore: () => {
+      task.dispose()
+      frame.remove()
+      ;(globalThis as { document?: unknown }).document = prevDoc
+      ;(globalThis as { window?: unknown }).window = prevWin
+      ;(globalThis as { MutationObserver?: unknown }).MutationObserver = prevObserver
+    },
+  }
+}
+
+test('Menu contract: initial focus skips disabled export row, Arrow/Home/End/Tab navigate enabled items', async () => {
+  const h = installMenuContractHarness({ sessionId: undefined, withBridge: true })
+  try {
+    h.trigger.focus()
+    h.trigger.click()
+    const panel = h.body.children.find((c) => c.dataset.mobileNav === 'session-log-menu')!
+    assert.equal(panel.getAttribute('role'), 'menu')
+    assert.equal(panel.getAttribute('aria-label'), 'downloadMenu')
+    const [exportBtn, downloadsBtn] = panel.children
+    assert.equal(exportBtn.getAttribute('role'), 'menuitem')
+    assert.equal(downloadsBtn.getAttribute('role'), 'menuitem')
+    assert.equal(exportBtn.disabled, true)
+    assert.equal(downloadsBtn.disabled, false)
+
+    h.flushTimers()
+    assert.equal(h.doc.activeElement, downloadsBtn, 'initial focus skips disabled export row')
+
+    // ArrowDown / ArrowUp keep focus on the single enabled item instead of landing on disabled row.
+    h.dispatch(downloadsBtn, new h.FakeDomEvent('keydown', { key: 'ArrowDown' }))
+    assert.equal(h.doc.activeElement, downloadsBtn)
+    h.dispatch(downloadsBtn, new h.FakeDomEvent('keydown', { key: 'ArrowUp' }))
+    assert.equal(h.doc.activeElement, downloadsBtn)
+
+    // Tab on focused enabled item activates DSHA openDownloads and closes menu.
+    h.dispatch(downloadsBtn, new h.FakeDomEvent('keydown', { key: 'Tab' }))
+    assert.equal(h.getOpenDownloadsCalls(), 1)
+    assert.equal(h.body.children.includes(panel), false)
+    assert.equal(h.trigger.getAttribute('aria-expanded'), 'false')
+    await Promise.resolve()
+    assert.equal(h.doc.activeElement, h.trigger)
+  } finally {
+    h.restore()
+  }
+})
+
+test('Menu contract: Arrow wrapping, Shift+Tab, Esc stopPropagation, and outside-dismiss', () => {
+  const h = installMenuContractHarness({ sessionId: 's1', withBridge: true })
+  try {
+    h.trigger.focus()
+    h.trigger.click()
+    const panel = h.body.children.find((c) => c.dataset.mobileNav === 'session-log-menu')!
+    const [exportBtn, downloadsBtn] = panel.children
+    h.flushTimers()
+    assert.equal(h.doc.activeElement, exportBtn)
+
+    h.dispatch(exportBtn, new h.FakeDomEvent('keydown', { key: 'ArrowDown' }))
+    assert.equal(h.doc.activeElement, downloadsBtn)
+    h.dispatch(downloadsBtn, new h.FakeDomEvent('keydown', { key: 'ArrowDown' }))
+    assert.equal(h.doc.activeElement, exportBtn)
+    h.dispatch(exportBtn, new h.FakeDomEvent('keydown', { key: 'ArrowUp' }))
+    assert.equal(h.doc.activeElement, downloadsBtn)
+    h.dispatch(downloadsBtn, new h.FakeDomEvent('keydown', { key: 'Home' }))
+    assert.equal(h.doc.activeElement, exportBtn)
+    h.dispatch(exportBtn, new h.FakeDomEvent('keydown', { key: 'End' }))
+    assert.equal(h.doc.activeElement, downloadsBtn)
+
+    // Esc closes, restores focus to trigger, and stops propagation so host drawer stays open.
+    let drawerSawEsc = 0
+    h.doc.addEventListener('keydown', () => { drawerSawEsc += 1 }, false)
+    const esc = h.dispatch(downloadsBtn, new h.FakeDomEvent('keydown', { key: 'Escape' }))
+    assert.equal(esc.defaultPrevented, true)
+    assert.equal(esc.propagationStopped, true)
+    assert.equal(drawerSawEsc, 0)
+    assert.equal(h.body.children.includes(panel), false)
+    assert.equal(h.trigger.getAttribute('aria-expanded'), 'false')
+    assert.equal(h.doc.activeElement, h.trigger)
+
+    // Shift+Tab closes and refocuses trigger.
+    h.trigger.click()
+    const panel2 = h.body.children.find((c) => c.dataset.mobileNav === 'session-log-menu')!
+    h.flushTimers()
+    h.dispatch(panel2.children[0], new h.FakeDomEvent('keydown', { key: 'Shift' })) // non-Tab noop
+    assert.ok(h.body.children.includes(panel2))
+    h.dispatch(panel2.children[0], new h.FakeDomEvent('keydown', { key: 'Tab', shiftKey: true }))
+    assert.equal(h.body.children.includes(panel2), false)
+    assert.equal(h.doc.activeElement, h.trigger)
+
+    // Outside pointerdown dismisses without pulling focus back; inside pointerdown stays open.
+    const outside = new h.FakeDomEl('div')
+    const otherTrigger = new h.FakeDomEl('button')
+    otherTrigger.setAttribute('aria-haspopup', 'menu')
+    h.body.appendChild(outside)
+    h.body.appendChild(otherTrigger)
+    h.trigger.click()
+    const panel3 = h.body.children.find((c) => c.dataset.mobileNav === 'session-log-menu')!
+    h.flushTimers()
+    h.dispatch(panel3.children[0], new h.FakeDomEvent('pointerdown'))
+    assert.ok(h.body.children.includes(panel3), 'pointerdown inside menu keeps it open')
+    h.doc.activeElement = outside
+    h.dispatch(outside, new h.FakeDomEvent('pointerdown'))
+    assert.equal(h.body.children.includes(panel3), false)
+    assert.equal(h.doc.activeElement, outside)
+
+    // Clicking another [aria-haspopup] trigger dismisses; drawer collapse mutation dismisses.
+    h.trigger.click()
+    assert.ok(h.body.children.some((c) => c.dataset.mobileNav === 'session-log-menu'))
+    h.dispatch(otherTrigger, new h.FakeDomEvent('click'))
+    assert.equal(h.body.children.some((c) => c.dataset.mobileNav === 'session-log-menu'), false)
+
+    h.trigger.click()
+    assert.ok(h.body.children.some((c) => c.dataset.mobileNav === 'session-log-menu'))
+    h.triggerCollapseMutation()
+    assert.equal(h.body.children.some((c) => c.dataset.mobileNav === 'session-log-menu'), false)
+  } finally {
+    h.restore()
+  }
+})

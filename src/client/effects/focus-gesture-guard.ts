@@ -79,6 +79,50 @@ export function shouldBlockProgrammaticFocus(
   return !(element === gestureTarget || element.contains(gestureTarget) || gestureTarget.contains(element))
 }
 
+/**
+ * Wrap one prototype method with a single-layer reversible closure.
+ * Captures own-property presence and descriptor before wrapping; on dispose,
+ * restores the descriptor (or deletes the own property if inherited) ONLY if
+ * the current property value still equals this module's wrapper.
+ */
+function wrapPrototypeMethod<T extends object, Fn extends Function>(
+  owner: T | undefined,
+  key: string,
+  createWrapper: (original: Fn) => Fn,
+): () => void {
+  if (owner === undefined) return () => {}
+  const hadOwn = Object.prototype.hasOwnProperty.call(owner, key)
+  const prevDescriptor = Object.getOwnPropertyDescriptor(owner, key)
+  const resolved = (owner as Record<string, unknown>)[key]
+  if (typeof resolved !== 'function') return () => {}
+  if (prevDescriptor !== undefined && !prevDescriptor.configurable) return () => {}
+  const original = (prevDescriptor?.value ?? resolved) as Fn
+  const wrapper = createWrapper(original)
+  try {
+    Object.defineProperty(owner, key, {
+      configurable: true,
+      writable: true,
+      enumerable: prevDescriptor?.enumerable ?? false,
+      value: wrapper,
+    })
+  } catch {
+    return () => {}
+  }
+  return () => {
+    const current = Object.getOwnPropertyDescriptor(owner, key)
+    if (current === undefined || current.value !== wrapper) return
+    try {
+      if (hadOwn && prevDescriptor !== undefined) {
+        Object.defineProperty(owner, key, prevDescriptor)
+      } else {
+        delete (owner as Record<string, unknown>)[key]
+      }
+    } catch {
+      // 被外部改写：规则已移除，保持现状即可。
+    }
+  }
+}
+
 type Focusable = { focus: (options?: FocusOptions) => void }
 
 export function installFocusGestureGuard(ctx: ClientContext): void {
@@ -215,11 +259,8 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
     /** 包一层 focus：只拦文本输入面的「非手势」聚焦；抽屉开合动画期内
      *  对抽屉内非文本节点的焦点转移延后到过渡落稳，避免 React layout effect
      *  在第 1 帧同步 flush 整页样式（实测 159.6ms）。 */
-    const patch = (owner: { focus?: unknown } | undefined): (() => void) => {
-      if (owner === undefined) return () => {}
-      const original = owner.focus
-      if (typeof original !== 'function') return () => {}
-      const wrapper = function focus(this: Element, options?: FocusOptions): void {
+    const patchFocus = (owner: object | undefined): (() => void) =>
+      wrapPrototypeMethod(owner, 'focus', (original) => function focus(this: Element, options?: FocusOptions): void {
         if (!isTextEntry(this)) {
           const wait = drawerTransitionRemainingMs()
           const inForeignModal = typeof this.closest === 'function'
@@ -238,64 +279,37 @@ export function installFocusGestureGuard(ctx: ClientContext): void {
           cancelDeferredFocus()
           ;(original as Focusable['focus']).call(this, options)
         }
-      }
-      try {
-        Object.defineProperty(owner, 'focus', {
-          configurable: true, writable: true,
-          enumerable: Object.getOwnPropertyDescriptor(owner, 'focus')?.enumerable ?? false,
-          value: wrapper,
-        })
-      } catch {
-        return () => {}
-      }
-      return () => {
-        if (Object.getOwnPropertyDescriptor(owner, 'focus')?.value !== wrapper) return
-        try {
-          Object.defineProperty(owner, 'focus', { configurable: true, writable: true, value: original })
-        } catch {
-          // 被外部改写：规则已移除，保持现状即可。
-        }
-      }
-    }
+      })
 
     /** 右侧抽屉首帧挂载时，dockkit TabPanel / sidebar-files 的 useLayoutEffect 会
      *  对激活标签/文件行同步调用 scrollIntoView()，强刷整页样式+布局（实测 136.4ms）。
      *  在过渡期内延后到滑入落稳后执行，保证首次打开的丝滑与定位语义都不丢。 */
-    const patchScrollIntoView = (owner: { scrollIntoView?: unknown } | undefined): (() => void) => {
-      if (owner === undefined) return () => {}
-      const original = owner.scrollIntoView
-      if (typeof original !== 'function') return () => {}
-      const wrapper = function scrollIntoView(this: Element, arg?: boolean | ScrollIntoViewOptions): void {
-        const wait = drawerTransitionRemainingMs()
-        if (wait > 0 && typeof this.closest === 'function' && this.closest('[data-sidebar-right-panel]') !== null) {
-          deferRightScroll(this, original as (a?: boolean | ScrollIntoViewOptions) => void, arg, wait)
-          return
-        }
-        ;(original as (a?: boolean | ScrollIntoViewOptions) => void).call(this, arg)
-      }
-      try {
-        Object.defineProperty(owner, 'scrollIntoView', {
-          configurable: true, writable: true,
-          enumerable: Object.getOwnPropertyDescriptor(owner, 'scrollIntoView')?.enumerable ?? false,
-          value: wrapper,
-        })
-      } catch {
-        return () => {}
-      }
-      return () => {
-        if (Object.getOwnPropertyDescriptor(owner, 'scrollIntoView')?.value !== wrapper) return
-        try {
-          Object.defineProperty(owner, 'scrollIntoView', { configurable: true, writable: true, value: original })
-        } catch {
-          // 被外部改写：保持现状即可。
-        }
+    const patchScrollIntoView = (owner: object | undefined): (() => void) =>
+      wrapPrototypeMethod(owner, 'scrollIntoView', (original) =>
+        function scrollIntoView(this: Element, arg?: boolean | ScrollIntoViewOptions): void {
+          const wait = drawerTransitionRemainingMs()
+          if (wait > 0 && typeof this.closest === 'function' && this.closest('[data-sidebar-right-panel]') !== null) {
+            deferRightScroll(this, original as (a?: boolean | ScrollIntoViewOptions) => void, arg, wait)
+            return
+          }
+          ;(original as (a?: boolean | ScrollIntoViewOptions) => void).call(this, arg)
+        },
+      )
+
+    const focusTargets: object[] = []
+    if (globalThis.HTMLElement?.prototype !== undefined) focusTargets.push(globalThis.HTMLElement.prototype)
+    for (const proto of [
+      typeof HTMLInputElement !== 'undefined' ? HTMLInputElement.prototype : undefined,
+      typeof HTMLTextAreaElement !== 'undefined' ? HTMLTextAreaElement.prototype : undefined,
+    ]) {
+      if (proto === undefined || focusTargets.includes(proto)) continue
+      // Only wrap subclass prototypes that define their own `focus` (or when
+      // HTMLElement is absent in test stubs); inherited prototypes stay single-layer.
+      if (Object.prototype.hasOwnProperty.call(proto, 'focus') || globalThis.HTMLElement?.prototype === undefined) {
+        focusTargets.push(proto)
       }
     }
-
-    const disposers: Array<() => void> = []
-    disposers.push(patch(globalThis.HTMLElement?.prototype))
-    if (typeof HTMLInputElement !== 'undefined') disposers.push(patch(HTMLInputElement.prototype))
-    if (typeof HTMLTextAreaElement !== 'undefined') disposers.push(patch(HTMLTextAreaElement.prototype))
+    const disposers: Array<() => void> = focusTargets.map((target) => patchFocus(target))
     disposers.push(patchScrollIntoView(globalThis.Element?.prototype))
 
     /**

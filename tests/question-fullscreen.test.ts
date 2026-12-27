@@ -216,8 +216,10 @@ test('garbage scroll readings leave the card body alone', () => {
 })
 
 test('the effect injects our control into the card header actions, idempotently', () => {
-  // The host card family, anchored by hash substring (never a suffix selector).
-  assert.match(EFFECT, /const CARD_FRAME_SELECTOR = '\[class\*="Mbwy4a_frame"\]'/)
+  // The host card family: stable attributes first, hashed substring fallback.
+  assert.match(EFFECT, /const SEAT_SELECTOR = '\[data-composer-seat\], \[class\*="_composerSeat"\]'/)
+  assert.match(EFFECT, /const CARD_FRAME_SELECTOR = '\[data-question-key\], \[class\*="Mbwy4a_frame"\]'/)
+  assert.match(EFFECT, /const CARD_BODY_SELECTOR = '\[data-question-scroll\], \[class\*="Mbwy4a_body"\]'/)
   assert.match(EFFECT, /const HEADER_ACTIONS_SELECTOR = '\[class\*="Mbwy4a_headerActions"\]'/)
   assert.match(EFFECT, /const BUTTON_MARKER = 'question-expand'/)
   assert.match(EFFECT, /element\.dataset\.mobileNav = BUTTON_MARKER/)
@@ -583,4 +585,365 @@ test('the fullscreen band re-measures when the visible band is published (2026-1
   assert.match(viewport, /root\.style\.setProperty\('--dsha-mobile-visible-vh', value\)\s*\n\s*document\.dispatchEvent\(new CustomEvent\(VISIBLE_BAND_EVENT\)\)/)
   assert.match(EFFECT, /document\.addEventListener\(VISIBLE_BAND_EVENT, schedule\)/)
   assert.match(EFFECT, /document\.removeEventListener\(VISIBLE_BAND_EVENT, schedule\)/)
+})
+
+// ---- Behavioral DOM harness for stable attrs & scoped listener lifecycle ----
+
+interface QuestionHarness {
+  body: FakeEl
+  frame: FakeEl
+  rootStyle: Map<string, string>
+  listenerCounts: () => { doc: number; win: number; vv: number; total: number }
+  triggerMutation: (target?: FakeEl) => void
+  flushRaf: () => void
+  install: () => Promise<() => void>
+  cleanup: () => void
+}
+
+class FakeEl {
+  tagName: string
+  children: FakeEl[] = []
+  parentElement: FakeEl | null = null
+  attributes = new Map<string, string>()
+  listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+  rect = { top: 100, bottom: 492, left: 0, right: 360, width: 360, height: 392 }
+  scrollTop = 0
+  scrollHeight = 300
+  clientHeight = 300
+  type = 'button'
+  title = ''
+  innerHTML = ''
+  style = {
+    props: new Map<string, string>(),
+    getPropertyValue: (k: string) => this.style.props.get(k) ?? '',
+    setProperty: (k: string, v: string) => { this.style.props.set(k, v) },
+    removeProperty: (k: string) => { this.style.props.delete(k) },
+  }
+  dataset = new Proxy({} as Record<string, string>, {
+    set: (_t, prop, value) => {
+      const attr = 'data-' + String(prop).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
+      this.setAttribute(attr, String(value))
+      return true
+    },
+    get: (_t, prop) => {
+      const attr = 'data-' + String(prop).replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())
+      return this.getAttribute(attr) ?? undefined
+    },
+  })
+
+  constructor(tag = 'div', attrs: Record<string, string> = {}) {
+    this.tagName = tag.toUpperCase()
+    for (const [k, v] of Object.entries(attrs)) this.attributes.set(k, v)
+  }
+
+  get isConnected(): boolean {
+    let cur: FakeEl | null = this
+    while (cur !== null) {
+      if (cur.attributes.get('data-root') === '1') return true
+      cur = cur.parentElement
+    }
+    return false
+  }
+  get lastElementChild(): FakeEl | null { return this.children[this.children.length - 1] ?? null }
+  setAttribute(k: string, v: string): void { this.attributes.set(k, v) }
+  getAttribute(k: string): string | null { return this.attributes.get(k) ?? null }
+  hasAttribute(k: string): boolean { return this.attributes.has(k) }
+  removeAttribute(k: string): void { this.attributes.delete(k) }
+  appendChild(child: FakeEl): FakeEl {
+    child.remove()
+    child.parentElement = this
+    this.children.push(child)
+    return child
+  }
+  insertBefore(node: FakeEl, ref: FakeEl | null): FakeEl {
+    node.remove()
+    node.parentElement = this
+    const idx = ref === null ? -1 : this.children.indexOf(ref)
+    if (idx === -1) this.children.push(node)
+    else this.children.splice(idx, 0, node)
+    return node
+  }
+  remove(): void {
+    if (this.parentElement === null) return
+    const idx = this.parentElement.children.indexOf(this)
+    if (idx >= 0) this.parentElement.children.splice(idx, 1)
+    this.parentElement = null
+  }
+  contains(other: FakeEl | null): boolean {
+    for (let cur = other; cur !== null; cur = cur.parentElement) if (cur === this) return true
+    return false
+  }
+  matches(selector: string): boolean {
+    return selector.split(',').some((part) => {
+      const s = part.trim()
+      if (!s) return false
+      const eq = /^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/.exec(s)
+      if (eq) return this.attributes.get(eq[1]!) === eq[2]
+      const has = /^\[([a-zA-Z0-9_-]+)\]$/.exec(s)
+      if (has) return this.attributes.has(has[1]!)
+      const sub = /^\[class\*="([^"]*)"\]$/.exec(s)
+      if (sub) return (this.attributes.get('class') ?? '').includes(sub[1]!)
+      return false
+    })
+  }
+  closest(selector: string): FakeEl | null {
+    for (let cur: FakeEl | null = this; cur !== null; cur = cur.parentElement) {
+      if (cur.matches(selector)) return cur
+    }
+    return null
+  }
+  querySelector(selector: string): FakeEl | null {
+    for (const child of this.children) {
+      if (child.matches(selector)) return child
+      const nested = child.querySelector(selector)
+      if (nested !== null) return nested
+    }
+    return null
+  }
+  querySelectorAll(selector: string): FakeEl[] {
+    const out: FakeEl[] = []
+    for (const child of this.children) {
+      if (child.matches(selector)) out.push(child)
+      out.push(...child.querySelectorAll(selector))
+    }
+    return out
+  }
+  getBoundingClientRect() { return this.rect }
+  addEventListener(type: string, fn: (...args: unknown[]) => void): void {
+    let set = this.listeners.get(type)
+    if (!set) { set = new Set(); this.listeners.set(type, set) }
+    set.add(fn)
+  }
+  removeEventListener(type: string, fn: (...args: unknown[]) => void): void {
+    this.listeners.get(type)?.delete(fn)
+  }
+  click(): void {
+    for (const fn of this.listeners.get('click') ?? []) fn({ type: 'click', target: this })
+  }
+}
+
+function setupQuestionHarness(): QuestionHarness {
+  const keys = [
+    'window', 'document', 'HTMLElement', 'Element', 'MutationObserver',
+    'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
+  ] as const
+  const prev = new Map<string, unknown>(keys.map((k) => [k, (globalThis as Record<string, unknown>)[k]]))
+
+  const docListeners = new Map<string, Set<unknown>>()
+  const winListeners = new Map<string, Set<unknown>>()
+  const vvListeners = new Map<string, Set<unknown>>()
+  const addTo = (map: Map<string, Set<unknown>>, type: string, fn: unknown): void => {
+    let set = map.get(type)
+    if (!set) { set = new Set(); map.set(type, set) }
+    set.add(fn)
+  }
+  const delFrom = (map: Map<string, Set<unknown>>, type: string, fn: unknown): void => {
+    map.get(type)?.delete(fn)
+  }
+  const countMap = (map: Map<string, Set<unknown>>): number =>
+    [...map.values()].reduce((n, s) => n + s.size, 0)
+
+  const rootStyle = new Map<string, string>([
+    ['--dsha-mobile-visible-vh', '492px'],
+    ['--mobile-nav-header-h', '67px'],
+  ])
+  const body = new FakeEl('body', { 'data-root': '1' })
+  const frame = new FakeEl('div', { 'data-mobile-nav': 'frame' })
+  body.appendChild(frame)
+
+  let nextRaf = 1
+  const rafs = new Map<number, () => void>()
+  const observers: Array<{ cb: (records: unknown[]) => void }> = []
+
+  class FakeMutationObserver {
+    cb: (records: unknown[]) => void
+    constructor(cb: (records: unknown[]) => void) {
+      this.cb = cb
+      observers.push(this)
+    }
+    observe(): void {}
+    disconnect(): void {}
+    takeRecords(): unknown[] { return [] }
+  }
+
+  const fakeWin = {
+    innerWidth: 360,
+    innerHeight: 792,
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+    visualViewport: {
+      width: 360,
+      height: 492,
+      offsetTop: 0,
+      addEventListener: (t: string, fn: unknown) => addTo(vvListeners, t, fn),
+      removeEventListener: (t: string, fn: unknown) => delFrom(vvListeners, t, fn),
+    },
+    addEventListener: (t: string, fn: unknown) => addTo(winListeners, t, fn),
+    removeEventListener: (t: string, fn: unknown) => delFrom(winListeners, t, fn),
+  }
+
+  const fakeDoc = {
+    body,
+    activeElement: null as unknown,
+    documentElement: {
+      style: {
+        getPropertyValue: (k: string) => rootStyle.get(k) ?? '',
+        setProperty: (k: string, v: string) => { rootStyle.set(k, v) },
+        removeProperty: (k: string) => { rootStyle.delete(k) },
+      },
+    },
+    createElement: (tag: string) => new FakeEl(tag),
+    querySelector: (sel: string) => body.matches(sel) ? body : body.querySelector(sel),
+    addEventListener: (t: string, fn: unknown) => addTo(docListeners, t, fn),
+    removeEventListener: (t: string, fn: unknown) => delFrom(docListeners, t, fn),
+  }
+
+  const g = globalThis as Record<string, unknown>
+  g.Element = FakeEl
+  g.HTMLElement = FakeEl
+  g.MutationObserver = FakeMutationObserver
+  g.window = fakeWin
+  g.document = fakeDoc
+  g.getComputedStyle = () => ({ paddingTop: '6px', paddingBottom: '10px', position: 'static' })
+  g.requestAnimationFrame = (fn: () => void) => {
+    const id = nextRaf++
+    rafs.set(id, fn)
+    return id
+  }
+  g.cancelAnimationFrame = (id: number) => { rafs.delete(id) }
+
+  const flushRaf = (): void => {
+    while (rafs.size > 0) {
+      const batch = [...rafs.entries()]
+      rafs.clear()
+      for (const [, fn] of batch) fn()
+    }
+  }
+
+  const disposers: Array<() => void> = []
+  return {
+    body,
+    frame,
+    rootStyle,
+    listenerCounts: () => {
+      const doc = countMap(docListeners)
+      const win = countMap(winListeners)
+      const vv = countMap(vvListeners)
+      return { doc, win, vv, total: doc + win + vv }
+    },
+    triggerMutation: (target = frame) => {
+      for (const obs of observers) obs.cb([{ type: 'childList', attributeName: null, target }])
+      flushRaf()
+    },
+    flushRaf,
+    install: async () => {
+      const { installReconciler } = await import('../src/client/effects/reconciler-adapter.ts')
+      const { installQuestionFullscreen } = await import('../src/client/effects/question-fullscreen.ts')
+      const ctx = {
+        locale: { bind: () => (k: string) => k },
+        effect: (fn: () => (() => void) | void) => {
+          const d = fn()
+          if (typeof d === 'function') disposers.push(d)
+        },
+      }
+      installReconciler(ctx as never)
+      const qStart = disposers.length
+      installQuestionFullscreen(ctx as never)
+      const qDisposer = disposers[qStart]!
+      return () => { qDisposer() }
+    },
+    cleanup: () => {
+      for (const d of disposers.splice(0).reverse()) d()
+      body.removeAttribute('data-root')
+      for (const [k, v] of prev) {
+        if (v === undefined) delete g[k]
+        else g[k] = v
+      }
+    },
+  }
+}
+
+test('data-question-key + data-question-scroll + data-composer-seat work with zero Mbwy4a_ classes', async () => {
+  const h = setupQuestionHarness()
+  try {
+    await h.install()
+    const seat = new FakeEl('div', { 'data-composer-seat': 'true' })
+    const card = new FakeEl('div', { 'data-question-key': 'question:1' })
+    const scroll = new FakeEl('div', { 'data-question-scroll': 'true' })
+    seat.rect = { top: 100, bottom: 492, left: 0, right: 360, width: 360, height: 392 }
+    card.rect = { top: 100, bottom: 492, left: 0, right: 360, width: 360, height: 392 }
+    card.appendChild(scroll)
+    seat.appendChild(card)
+    h.frame.appendChild(seat)
+
+    // Zero Mbwy4a_ classes anywhere in the tree: card, body, and seat still attach listeners.
+    h.triggerMutation(h.frame)
+    assert.ok(h.listenerCounts().total > 0, 'listeners attach for data-question-key + data-question-scroll + data-composer-seat')
+
+    // With the action row present (no Mbwy4a_frame/Mbwy4a_body/_composerSeat), expand works on tap.
+    const actions = new FakeEl('div', { class: 'Mbwy4a_headerActions' })
+    actions.appendChild(new FakeEl('button'))
+    card.insertBefore(actions, scroll)
+    h.triggerMutation(card)
+    const expandBtn = card.querySelector('[data-mobile-nav="question-expand"]')
+    assert.ok(expandBtn !== null, 'expand button injected into card actions')
+    expandBtn.click()
+    assert.equal(h.frame.hasAttribute('data-mobile-nav-question-full'), true)
+    assert.equal(card.style.getPropertyValue('--dsha-mobile-question-reserve'), '16px')
+    assert.equal(expandBtn.getAttribute('aria-expanded'), 'true')
+
+    expandBtn.click()
+    assert.equal(h.frame.hasAttribute('data-mobile-nav-question-full'), false)
+    assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
+  } finally {
+    h.cleanup()
+  }
+})
+
+test('listener lifecycle: 0 before mount, active while mounted, 0 after unmount, 0 after 2x dispose', async () => {
+  const h = setupQuestionHarness()
+  try {
+    const disposeQuestion = await h.install()
+    assert.deepEqual(h.listenerCounts(), { doc: 0, win: 0, vv: 0, total: 0 }, 'zero idle listeners before mount')
+
+    const seat = new FakeEl('div', { 'data-composer-seat': 'true' })
+    const card = new FakeEl('div', { 'data-question-key': 'question:1' })
+    const scroll = new FakeEl('div', { 'data-question-scroll': 'true' })
+    const actions = new FakeEl('div', { class: 'Mbwy4a_headerActions' })
+    actions.appendChild(new FakeEl('button'))
+    card.appendChild(actions)
+    card.appendChild(scroll)
+    seat.appendChild(card)
+    h.frame.appendChild(seat)
+
+    h.triggerMutation(h.frame)
+    const active = h.listenerCounts()
+    assert.equal(active.doc, 3, 'VISIBLE_BAND_EVENT + focusin + focusout on document')
+    assert.equal(active.win, 2, 'resize + orientationchange on window')
+    assert.equal(active.vv, 1, 'resize on visualViewport')
+
+    // Card loses body (minimized) -> clear() detaches all listeners.
+    scroll.remove()
+    h.triggerMutation(card)
+    assert.deepEqual(h.listenerCounts(), { doc: 0, win: 0, vv: 0, total: 0 }, '0 listeners when body unmounts')
+
+    // Remount body -> re-attaches; unmount whole card -> 0 listeners again.
+    card.appendChild(scroll)
+    h.triggerMutation(card)
+    assert.equal(h.listenerCounts().total, 6)
+    card.remove()
+    h.triggerMutation(seat)
+    assert.deepEqual(h.listenerCounts(), { doc: 0, win: 0, vv: 0, total: 0 }, '0 listeners after card unmount')
+
+    // Remount and run 2x dispose() -> idempotent and zero leaked listeners.
+    seat.appendChild(card)
+    h.triggerMutation(seat)
+    assert.equal(h.listenerCounts().total, 6)
+    disposeQuestion()
+    assert.deepEqual(h.listenerCounts(), { doc: 0, win: 0, vv: 0, total: 0 }, '0 listeners after 1st dispose')
+    disposeQuestion()
+    assert.deepEqual(h.listenerCounts(), { doc: 0, win: 0, vv: 0, total: 0 }, '0 listeners after 2nd dispose')
+    assert.equal(card.querySelector('[data-mobile-nav="question-expand"]'), null)
+  } finally {
+    h.cleanup()
+  }
 })

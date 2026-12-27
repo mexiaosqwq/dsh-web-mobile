@@ -763,7 +763,7 @@ export function installSidebarSwipe(ctx: ClientContext, filesToggle: () => boole
       if (state.consumedEl === null) return
       if (!(event.target instanceof Element)) return
       const overlay = event.target.closest(
-        '[data-mobile-nav="hit"], [data-mobile-nav="fab"]',
+        '[data-mobile-nav="hit"], [data-mobile-nav="fab"], [data-shell-leading]',
       )
       if (overlay !== null && !overlay.contains(state.consumedEl)) return
       if (!consumeIfGestured(event)) return

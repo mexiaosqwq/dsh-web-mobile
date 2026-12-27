@@ -67,7 +67,7 @@ export const BASE_CSS = `
   position: relative;
   -webkit-tap-highlight-color: transparent;
 }
-/* 44px high hit box; -6px left toward brand button, -4px right to tile the 8px gap with gesture-toggle. */
+/* 44px high hit box; -6px left toward brand button, -4px right to preserve the 8px gap boundary. */
 [data-mobile-nav="session-log"]::after {
   content: '';
   position: absolute;
@@ -83,59 +83,6 @@ export const BASE_CSS = `
 }
 [data-mobile-nav="session-log"][aria-expanded="true"]:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, .06));
-}
-
-/* Drawer brand-row swipe-gesture toggle (issue #297). */
-[data-mobile-nav="gesture-toggle-wrap"] {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-}
-[data-mobile-nav="gesture-toggle"] {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--dsw-radius-md, 8px);
-  background: transparent;
-  color: var(--dsw-alias-label-secondary, inherit);
-  cursor: pointer;
-  position: relative;
-  -webkit-tap-highlight-color: transparent;
-}
-/* 4px toward session-log so the pair tiles the 8px gap cleanly. */
-[data-mobile-nav="gesture-toggle"]::after {
-  content: '';
-  position: absolute;
-  inset: -8px -4px;
-}
-@media (hover: hover) {
-  [data-mobile-nav="gesture-toggle"]:hover {
-    background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, .06));
-  }
-}
-[data-mobile-nav="gesture-toggle"]:active {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, .06));
-}
-/* ::after is taken by the hit box, so the slash lives on ::before. */
-[data-mobile-nav="gesture-toggle"][data-state="off"] > svg {
-  opacity: .45;
-}
-[data-mobile-nav="gesture-toggle"][data-state="off"]::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  top: 50%;
-  height: 1.5px;
-  border-radius: 1px;
-  background: currentColor;
-  transform: rotate(-45deg);
-  pointer-events: none;
 }
 
 /* Drawer quick-settings gear (align right edge with account launcher content). */
@@ -442,10 +389,10 @@ html[data-mobile-nav-quick-pending] [role="menu"] > [role="presentation"] > :fir
   }
 }
 
-/* Floating fallback button (hero / blank phases without a session header). */
+/* Floating fallback button (panel-root exit when no session header is present). */
 [data-mobile-nav="fab"] {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  top: calc(var(--dsha-safe-area-inset-top, env(safe-area-inset-top, 0px)) + 12px);
   left: 10px;
   z-index: 21;
   display: inline-flex;

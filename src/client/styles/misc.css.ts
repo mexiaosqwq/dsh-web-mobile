@@ -67,17 +67,14 @@ export const MISC_CSS = `@media (width < 768px) and (pointer: coarse) {
 
   /* @patch
      id: ios-webkit-focus-zoom-floor
-     for: iOS WebKit / Safari 对小于 16px 文本输入域（含 Lexical contenteditable / input-mirror / input-backdrop）的聚焦自动放大行为
+     for: iOS WebKit / Safari 对小于 16px 文本输入域（含 Lexical contenteditable）的聚焦自动放大行为
      why: 宿主聊天壳不失焦且部分输入框小于 16px，iOS Safari 聚焦后整页放大无法自动恢复；只能在 html[data-mobile-nav-ios] 门控下统一抬到 16px（select 与按钮型 input 除外）
      until: iOS WebKit 不再对小于 16px 输入框聚焦放大，或宿主所有文本输入域默认 >=16px——届时删本块
      test: tests/ios-zoom-guard.test.ts
   */
-  /* Composer textarea / mirror / backdrop move together so caret stays aligned;
-     contenteditable excludes false decorator nodes. */
+  /* contenteditable excludes false decorator nodes. */
   html[data-mobile-nav-ios] textarea,
   html[data-mobile-nav-ios] [contenteditable]:not([contenteditable="false"]),
-  html[data-mobile-nav-ios] [data-input-mirror],
-  html[data-mobile-nav-ios] [data-input-backdrop],
   html[data-mobile-nav-ios] input:not([type="button"]):not([type="checkbox"]):not([type="color"]):not([type="file"]):not([type="hidden"]):not([type="image"]):not([type="radio"]):not([type="range"]):not([type="reset"]):not([type="submit"]) {
     font-size: 16px !important;
   }
@@ -122,8 +119,7 @@ export const MISC_CSS = `@media (width < 768px) and (pointer: coarse) {
   [data-mobile-nav="hit"],
   [data-mobile-nav="session-log"],
   [data-mobile-nav="session-log-wrap"],
-  [data-mobile-nav="gesture-toggle"],
-  [data-mobile-nav="gesture-toggle-wrap"],
+  [data-mobile-nav="gesture-setting"],
   [data-mobile-nav="quick-settings"],
   [data-mobile-nav="quick-settings-wrap"],
   [data-mobile-nav="question-expand"],
@@ -182,7 +178,7 @@ export const MISC_CSS = `@media (width < 768px) and (pointer: coarse) {
   }
 
   /* Tablet settings sheet: top-anchored card; content column shrinks for scroll. */
-  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] {
+  [data-shortcut-modal="settings"] {
     position: absolute !important;
     left: 8px !important;
     top: calc(env(safe-area-inset-top, 0px) + 12px) !important;
@@ -193,21 +189,21 @@ export const MISC_CSS = `@media (width < 768px) and (pointer: coarse) {
     flex-direction: column !important;
     border-radius: 14px !important;
   }
-  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :last-child {
+  [data-shortcut-modal="settings"] > :last-child {
     flex: 1 1 auto;
     min-height: 0;
   }
-  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child {
+  [data-shortcut-modal="settings"] > :first-child {
     width: 100%;
     flex-direction: row !important;
     align-items: center;
     gap: 6px;
     padding: 10px 12px 8px;
   }
-  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child > :first-child {
+  [data-shortcut-modal="settings"] > :first-child > :first-child {
     display: none !important;
   }
-  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"] {
+  [data-shortcut-modal="settings"] > :first-child [class*="_navList"] {
     flex: 1 1 auto;
     min-width: 0;
     flex-direction: row !important;
@@ -216,7 +212,7 @@ export const MISC_CSS = `@media (width < 768px) and (pointer: coarse) {
     gap: 6px;
     margin-right: 42px;
   }
-  [data-mobile-nav-modal][data-mobile-nav-settings-sheet] > :first-child [class*="_navCell"] {
+  [data-shortcut-modal="settings"] > :first-child [class*="_navCell"] {
     flex: 0 0 auto !important;
     white-space: nowrap !important;
     padding: 6px 8px !important;
