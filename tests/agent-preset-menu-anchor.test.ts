@@ -16,7 +16,7 @@ const markers = await readFile(new URL('../src/client/effects/has-gate-markers.t
 test('agent-preset bottom sheet anchors the 0.3.0 item class', () => {
   assert.match(markers, /PRESET_MENU_ITEM\s*=\s*'\[class\*="_5cW4aa_item"\]'/, 'marker producer must anchor the 0.3.0 item class')
   const single = '[role="menu"][data-mobile-nav-preset-menu]'
-  assert.ok(compat.split(single).length - 1 >= 6, 'all sheet rules (menu + handle + viewport) must use the O(1) preset menu marker')
+  assert.ok(compat.split(single).length - 1 >= 2, 'sheet rules (menu + handle) must use the O(1) preset menu marker')
   assert.ok(!compat.includes('cubgiG_item') && !markers.includes('cubgiG_item'), '0.2.x cubgiG_item anchor is back')
 })
 

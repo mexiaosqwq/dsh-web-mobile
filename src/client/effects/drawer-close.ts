@@ -7,7 +7,7 @@ import { installMobileEffect, PHONE_DRAWER_QUERY } from '../platform/breakpoints
 import { foreignModalOpen, getDrawer, getFrame, getRightDrawer } from '../platform/frame.ts'
 import { drawerOpening, openDrawerAfterKeyboard } from '../platform/drawer-open.ts'
 import { consumeIfGestured, isStrokeLocked } from '../platform/gesture-guard.ts'
-import { isTapWithinSlop } from './session-row-fiber.ts'
+import { isTapWithinSlop } from '../core/tap-slop.ts'
 import { closeDrawerAnimated } from './sidebar-swipe.ts'
 
 /** Finger-down to finger-up travel that still counts as a tap on a session row
@@ -104,7 +104,9 @@ export function installOverlayInteractions(ctx: ClientContext): void {
     // the menu and the drawer. Only visible popups count: menus can stay
     // mounted, hidden, inside the drawer subtree.
     const openMenuOpen = (): boolean => {
-      for (const menu of document.querySelectorAll<HTMLElement>('[data-menu-popup], [role="menu"]')) {
+      for (const menu of document.querySelectorAll<HTMLElement>(
+        '[data-menu-popup], [role="menu"], [data-trigger-menu], [data-composer-card] [role="listbox"], body > [role="listbox"]',
+      )) {
         if (menu.closest('[hidden]') === null && menu.getClientRects().length > 0) return true
       }
       return false
@@ -115,8 +117,13 @@ export function installOverlayInteractions(ctx: ClientContext): void {
       || openMenuOpen()
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
+      if (event.defaultPrevented) return
       if (escapeShouldYield()) return
-      if (drawerOpen()) toggleSidebar()
+      if (drawerOpen()) {
+        event.preventDefault?.()
+        event.stopPropagation?.()
+        toggleSidebar()
+      }
     }
     // Capture phase: run before the shell or a plugin processes the click,
     // so takeover panels never render under the open drawer.

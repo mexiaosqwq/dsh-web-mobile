@@ -22,7 +22,7 @@
   │     ├─ components/       ← MobileNavToggle / ComposerFileButton / open-files-panel.ts / file-share-*（分享按钮·纯核·文案）
   │     ├─ core/             ← reconciler-core.ts（零 import）+ swipe-core.ts（手势纯数学）· sessions-compat.ts · attachment-mention-core.ts · plugin-card-tap-core.ts · image-zoom-core.ts · chat-jump.ts · composer-clearance.ts · question-fullscreen.ts
   │     ├─ platform/         ← 跨效果共享浏览器基础设施（无特性语义；effects/components 只许依赖它）：frame.ts · breakpoints.ts（MOBILE_QUERY/DESKTOP_QUERY/TABLET_TOUCH_QUERY/TOUCH_QUERY）· device.ts · composer-anchor.ts · drawer-open.ts · visible-band.ts · gesture-guard.ts · viewport-bus.ts
-  │     ├─ effects/          ← 37 个效果模块（背景在各文件文档块；跨模块契约见同目录 AGENTS.md）
+  │     ├─ effects/          ← 35 个效果模块（背景在各文件文档块；跨模块契约见同目录 AGENTS.md）
   │     │     契约关键：reconciler-adapter（全树观察器）· viewport-meta · panel-exit · sidebar-swipe · gesture-guard · stats-line
   │     ├─ styles/           ← index.ts（base→layout→compat→misc 承载顺序）+ 4 个 .css.ts
   │     └─ i18n/locales.ts
@@ -111,7 +111,7 @@ dsh web
 
 - Host/client split is load-bearing. 浏览器行为全在 `src/client/`——实现契约（slot 注册、reconciler 分层、样式、选择器与 DOM 标记、资源纪律、代码风格）见 **`src/client/AGENTS.md`**（披露层：改该目录文件时自动进入上下文）。宿主半区只做会话删除端点（纯核 `src/delete-session.ts`，按宿主代际适配）。
 - **依赖方向 `index.tsx → effects → platform → core`**，`tests/architecture.test.ts` 逐条强制（运行时环、层方向、`core/` DOM 纯净、行预算、模块级状态、entry inline 查询），台账只许缩不许涨——新增环或超行文件是红 CI。
-- **Effects（37 个模块）** — 逐模块背景写在各文件自己的文档块里；跨模块形状约束与源码装不下的细节见 **`src/client/effects/AGENTS.md`**。本文件只留三条跨模块契约：①分层不可破；②全树 `MutationObserver` 在 `reconciler-adapter.ts`（不是 `phone-chrome.ts`），任务注册面 `addReconcilerTask`；③形状禁令三则——`viewport-meta.ts` 的三个函数保持「返回 disposer 的普通函数」（改成各自 `installMobileEffect` 会让外层每次重武装多注册三个收不到的子 effect）、武装顺序 viewport meta → iOS 标记 → 稳定视口高度是行为、`panel-exit.ts` 退场先动画后提交。
+- **Effects（35 个模块）** — 逐模块背景写在各文件自己的文档块里；跨模块形状约束与源码装不下的细节见 **`src/client/effects/AGENTS.md`**。本文件只留三条跨模块契约：①分层不可破；②全树 `MutationObserver` 在 `reconciler-adapter.ts`（不是 `phone-chrome.ts`），任务注册面 `addReconcilerTask`；③形状禁令三则——`viewport-meta.ts` 的三个函数保持「返回 disposer 的普通函数」（改成各自 `installMobileEffect` 会让外层每次重武装多注册三个收不到的子 effect）、武装顺序 viewport meta → iOS 标记 → 稳定视口高度是行为、`panel-exit.ts` 退场先动画后提交。
 - Third-party compatibility is implemented through scoped DOM markers, stable `data-*` attributes, `MutationObserver`, and carefully scoped class/text anchors. Never modify third-party source packages.
 - Authoritative design docs: `docs/specs/2026-08-27-sidebar-swipe-gestures.md` (gesture parameters/state machine).
 
@@ -137,6 +137,7 @@ dsh web
 - **热装载前必须过四道自检**：①`src/client` 内 `error TS1xxx`（语法类）= 0（`.css.ts` 是模板字符串，注释里一律用「」不用反引号）；②`node scripts/client-bundle-smoke.mjs` 过（桩 `__ModuleLoader__` 加载 `lib/client.js` 并执行 entry factory）；③emit 日志里 `src/client` 内 **`error TS2304`/`TS2552`（未定义名）= 0**；④`node --test tests/client-inject-surface.test.ts`——`src/client` 里任何 `ctx.<service>` 读取都必须在 `export const inject` 名单内，跨 `inject` 取服务一律走 `ctx.get(name)`。**连续重载也要克制**：每次 hot-load 都会重载页面，别在用户正在使用或 App 在后台时连续触发。
 - **简单活派子代理、主会话只做设计与终审（用户要求）**：读宿主包/查选择器、整理候选 CSS、补测试与文档、跑门禁复跑这类可独立完成的活先派 `subagent`；主会话保留几何决策、真机读数、构建与热载、最终 diff 复核。任务书写全「文件、目标、验收命令」（一次性 `subagent` 不可寻址，事后无补救通道）。**按任务复杂度三档配模**：机械清理 `flash_lite` / 清晰改动与 QA `flash` / 架构状态机与盲审 `inherit`（High）；派令须写死「计划与现实冲突立即停报 `BLOCKED`」。
 - **团队与审查流程**（审查路线与两层验收、审查规模与改动成正比、三岗分离 SOP、lead 终审铁律、成员完工落盘交接文档）见 **`docs/maintenance/collaboration-rules.md`**——拉起团队或做审查前先读它。
+- **多地图/多视角审计先交叉吵架质证再合并（用户要求）**：多份并行侦察/对账报告汇总前，不能只「一问一答」对齐口径，须开对抗质证轮——由 lead 先挖跨报告矛盾与过度推断议题，成员拿源码行号或真机读数 P2P 互怼；认错必须改报告正文（不只在附注标注），吵完写质证实录并交叉读完答辩才定稿放行下游。
 - **成员掉线必须当场告知用户（用户要求）**：`spawn_teammate`/`subagent` 失败、静默失联或零产出时，内部重派照旧，但**当轮回复里必须点名**（哪个岗、失败在哪、有没有落盘产出、如何处置）——用户看不到成员的状态通道，只在回复里看得到（2026-11-08 实测：侦察岗中途失败零产出，用户是回头才发现「它掉了」）。
 
 ## Conventions

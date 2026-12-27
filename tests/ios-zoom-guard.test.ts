@@ -64,12 +64,10 @@ test('the 16px floor is scoped to the iOS marker and to text-entry fields', () =
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
-  assert.ok(selectors.length >= 5)
+  assert.ok(selectors.length >= 3)
   for (const selector of selectors) assert.match(selector, /^html\[data-mobile-nav-ios\] /)
-  // The composer trio must move together or the caret drifts off the text.
+  // The remaining live iOS 16px floor covers textarea, contenteditable, and text-like inputs.
   assert.ok(selectors.some((selector) => selector.endsWith('textarea')))
-  assert.ok(selectors.some((selector) => selector.endsWith('[data-input-mirror]')))
-  assert.ok(selectors.some((selector) => selector.endsWith('[data-input-backdrop]')))
   const inputSelector = selectors.find((selector) => selector.includes('input:not('))
   assert.ok(inputSelector)
   for (const type of ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']) {

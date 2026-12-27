@@ -10,13 +10,15 @@ import {
   findHorizontalScroller,
   openStateStartMode,
   closedStateStrokeMode,
+  openArmReady,
+  type SwipeThresholds,
+  type SwipeChainNode,
+} from '../src/client/core/swipe-core.ts'
+import {
   selectionOwnsStroke,
   filesPanelOpen,
   findFloatingWidget,
-  openArmReady,
   takeoverActive,
-  type SwipeThresholds,
-  type SwipeChainNode,
 } from '../src/client/effects/sidebar-swipe.ts'
 import {
   markGestureConsumed,

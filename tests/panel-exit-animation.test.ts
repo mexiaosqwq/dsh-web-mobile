@@ -562,3 +562,134 @@ test('ensure reuses the panel-open read instead of querying the active row twice
     panelExit.dispose()
   }
 })
+
+test('popstate pops 1 layer at a time across modal -> composer-plus listbox -> panel', () => {
+  const dom = installHarness()
+  const panelExit = createPanelExit(dom.layout)
+  dom.subpageBack.remove()
+  const doc = (globalThis as unknown as {
+    document: {
+      body: FakeElement
+      activeElement: unknown
+      querySelector: (s: string) => FakeElement | null
+      querySelectorAll: (s: string) => FakeElement[]
+    }
+  }).document
+  const win = (globalThis as unknown as {
+    window: { addEventListener: (t: string, fn: () => void) => void; removeEventListener: (t: string, fn: () => void) => void }
+  }).window
+  const g = globalThis as unknown as Record<string, unknown>
+  const prevHistory = g.history
+  const prevGetComputedStyle = g.getComputedStyle
+  const prevKeyboardEvent = g.KeyboardEvent
+
+  let popListener: (() => void) | null = null
+  const pushed: unknown[] = []
+  let backs = 0
+  win.addEventListener = (type, fn) => { if (type === 'popstate') popListener = fn }
+  win.removeEventListener = (type, fn) => { if (type === 'popstate' && popListener === fn) popListener = null }
+  g.history = {
+    pushState: (state: unknown) => { pushed.push(state) },
+    back: () => { backs += 1 },
+  }
+  g.getComputedStyle = (el: FakeElement) => ({ position: el.getAttribute('data-pos') ?? 'static' })
+  class FakeKeyboardEvent {
+    type: string
+    key: string
+    constructor(type: string, init: { key: string }) { this.type = type; this.key = init.key }
+  }
+  g.KeyboardEvent = FakeKeyboardEvent
+
+  // Build composer card + trigger menu wrapping role="listbox" + modal + ordinary inline listbox
+  const composerCard = new FakeElement('div')
+  composerCard.setAttribute('data-composer-card', '')
+  const editor = new FakeElement('div')
+  editor.setAttribute('data-composer-input', '')
+  const editorEvents: string[] = []
+  ;(editor as unknown as { dispatchEvent: (e: { key: string }) => boolean }).dispatchEvent = (e) => {
+    editorEvents.push(e.key)
+    return true
+  }
+  const triggerMenu = new FakeElement('div')
+  triggerMenu.setAttribute('data-trigger-menu', '')
+  const listbox = new FakeElement('div')
+  listbox.setAttribute('role', 'listbox')
+  triggerMenu.append(listbox)
+  composerCard.append(editor, triggerMenu)
+
+  // Ordinary static inline listbox outside popovers — must NOT count as a back layer
+  const inlineList = new FakeElement('div')
+  inlineList.setAttribute('role', 'listbox')
+
+  // Topmost native modal dialog
+  const modal = new FakeElement('div')
+  modal.setAttribute('role', 'dialog')
+  modal.setAttribute('aria-modal', 'true')
+  const modalEvents: string[] = []
+  ;(doc as unknown as { dispatchEvent: (e: { key: string }) => boolean }).dispatchEvent = (e) => {
+    modalEvents.push(e.key)
+    return true
+  }
+  doc.activeElement = modal
+  ;(modal as unknown as { dispatchEvent: (e: { key: string }) => boolean }).dispatchEvent = (e) => {
+    modalEvents.push(e.key)
+    return true
+  }
+
+  dom.frame.append(composerCard, inlineList)
+  doc.body.append(modal)
+
+  // Enhance FakeElement with closest() and getClientRects() for this test
+  const proto = FakeElement.prototype as unknown as {
+    closest?: (s: string) => FakeElement | null
+    getClientRects?: () => unknown[]
+  }
+  const prevClosest = proto.closest
+  const prevRects = proto.getClientRects
+  proto.closest = function (this: FakeElement, s: string): FakeElement | null {
+    let cur: FakeElement | null = this
+    while (cur !== null) {
+      if (fakeMatches(cur, s)) return cur
+      cur = cur.parentElement
+    }
+    return null
+  }
+  proto.getClientRects = function (this: FakeElement): unknown[] {
+    return this.parentElement !== null ? [{}] : []
+  }
+
+  try {
+    // Panel + modal + triggerMenu(with inner listbox deduplicated to 1) = 3 entries; inlineList ignored
+    panelExit.task.ensure()
+    assert.equal(pushed.length, 3, 'panel + triggerMenu(deduped listbox) + modal = 3 entries')
+    assert.ok(popListener !== null)
+
+    // 1st popstate: closes native modal only (Escape dispatched on activeElement=modal)
+    popListener!()
+    assert.deepEqual(modalEvents, ['Escape'])
+    assert.deepEqual(editorEvents, [])
+    assert.equal(dom.selectPanelCalls(), 0)
+    modal.remove()
+    doc.activeElement = doc.body
+    panelExit.task.ensure()
+
+    // 2nd popstate: closes composer-plus listbox only (Escape dispatched on editor)
+    popListener!()
+    assert.deepEqual(editorEvents, ['Escape'])
+    assert.equal(dom.selectPanelCalls(), 0)
+    triggerMenu.remove()
+    panelExit.task.ensure()
+
+    // 3rd popstate: exits panel
+    popListener!()
+    assert.equal(dom.selectPanelCalls(), 1)
+    assert.equal(backs, 0)
+  } finally {
+    proto.closest = prevClosest
+    proto.getClientRects = prevRects
+    g.history = prevHistory
+    g.getComputedStyle = prevGetComputedStyle
+    g.KeyboardEvent = prevKeyboardEvent
+    panelExit.dispose()
+  }
+})

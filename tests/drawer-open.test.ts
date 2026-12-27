@@ -150,9 +150,9 @@ test('non-text focus is left alone', () => {
   assert.equal(env.blurs, 0)
 })
 
-test('openers are wired: header toggle via toggleDrawer, gesture arm blurs before the flip', () => {
-  assert.match(ENTRY, /toggleSidebar: \(\) => toggleDrawer\(ctx\)/)
-  assert.doesNotMatch(ENTRY, /toggleSidebar: \(\) => ctx\.layout\.toggleSidebar\(\)/)
+test('openers are wired: drawer layer via toggleDrawer, gesture arm blurs before the flip', () => {
+  assert.match(ENTRY, /createDrawerLayerTask\(t, \(\) => toggleDrawer\(ctx\), panelExit\)/)
+  assert.doesNotMatch(ENTRY, /createDrawerLayerTask\([^)]*ctx\.layout\.toggleSidebar\(\)/)
   const arm = SWIPE.slice(SWIPE.indexOf('function armOpenFollow('), SWIPE.indexOf('\n}', SWIPE.indexOf('function armOpenFollow(')))
   assert.ok(arm.indexOf('releaseTextFocus()') !== -1 && arm.indexOf('releaseTextFocus()') < arm.indexOf('ctx.layout.toggleSidebar()'))
   // The gesture never waits: no deferred open on the arm path.

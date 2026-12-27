@@ -131,6 +131,7 @@ test('drives the real host entry points, not plugin imitations', () => {
 
 test('the entry injects it next to the swipe layer that shares the same toggle', () => {
   assert.match(entry, /import \{ installDrawerPrewarm \} from '\.\/effects\/drawer-prewarm\.ts'/)
+  assert.match(entry, /installSidebarSwipe\(ctx, openFilesPanel\)/, '手势层必须注入可开可关的宿主右栏入口')
   assert.match(entry, /installDrawerPrewarm\(ctx, openFilesPanel\)/, '必须注入同一个宿主右栏入口')
 })
 

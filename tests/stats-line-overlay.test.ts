@@ -1,6 +1,5 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pickTpsReadout } from '../src/client/effects/stats-line.ts'
 import { readFile } from 'node:fs/promises'
 
 // Issue #104: relocating a React-owned node (the context ring, the TPS
@@ -26,21 +25,20 @@ test('stats-line never relocates a host node (issue #104 contract)', () => {
   assert.doesNotMatch(src, /createElement\('(?!span)/)
   // Host nodes are overlaid where React rendered them, not parked elsewhere.
   assert.match(src, /measureOverlay\(ring, reserve\)/)
-  assert.match(src, /measureOverlay\(el, reserve\)/)
 })
 
 test('overlay markers exist in source and stylesheet', () => {
-  const markers = ['stats-ring-reserve', 'stats-tps-reserve', 'stats-ring-dock', 'stats-tps-row', 'stats-tps']
+  const markers = ['stats-ring-reserve', 'stats-ring-dock', 'stats-ring']
   for (const marker of markers) {
     assert.ok(src.includes(marker), `stats-line.ts: ${marker}`)
     assert.ok(css.includes(`"${marker}"`), `compat.css.ts: ${marker}`)
   }
   // The ring overlay resolves against a positioned container and the
-  // reserves stay invisible (they only hold the slot).
+  // reserve stays invisible (it only holds the slot).
   assert.match(css, /\[data-mobile-nav="stats-ring"\]\s*\{[^}]*position: absolute !important/)
   assert.match(
     css,
-    /\[data-mobile-nav="stats-ring-reserve"\],\s*\[data-mobile-nav="stats-tps-reserve"\]\s*\{[^}]*visibility: hidden/,
+    /\[data-mobile-nav="stats-ring-reserve"\]\s*\{[^}]*visibility: hidden/,
   )
 })
 
@@ -75,58 +73,8 @@ test('the enlarged ring keeps a visible track (issue #140 spinner look)', () => 
   assert.doesNotMatch(trackRule[0], /rgba\(0,\s*0,\s*0,\s*0?\.25\)/)
 })
 
-test('pickTpsReadout keeps an already-marked readout selectable (#194 repair)', () => {
-  // Why THIS is the check that matters: the marker is written on the FIRST fold,
-  // so from the second pass on every readout carries `data-mobile-nav="stats-tps"`.
-  // If the scan treated "already marked" as "nothing left to do", locateTps would
-  // report "no readout" forever after, and both fold inputs would be lost at once
-  // — the reading drops out of the pass key, AND writeTps stops running, so
-  // maxWidth keeps the width measured before the reading (or the slot) changed.
-  // Three leaks were measured on that path (in-place text change, anchor resize,
-  // removed placeholder); the previous assertion here only compared source
-  // strings and could not fail on any of them.
-  // See docs/handover/2026-10-10-issue194-closer.md §4.
-  const row = (text: string, opts: { children?: number; marked?: boolean; parent?: boolean } = {}) =>
-    ({
-      textContent: text,
-      children: { length: opts.children ?? 0 },
-      parentElement: opts.parent === false ? null : ({} as Element),
-      getAttribute: (name: string) => (name === 'data-mobile-nav' && opts.marked ? 'stats-tps' : null),
-    })
-
-  // The regression case, first: a marked readout is still THE readout.
-  assert.deepEqual(pickTpsReadout([row('TPS 88.4 tok/s', { marked: true })]), {
-    index: 0,
-    mark: false,
-  })
-  // First fold — same row, marker not written yet.
-  assert.deepEqual(pickTpsReadout([row('TPS 88.4 tok/s')]), { index: 0, mark: true })
-  // Not readouts: other rows, wrappers with children, rows mid-teardown.
-  assert.deepEqual(pickTpsReadout([row('steps 12')]), { index: -1, mark: false })
-  assert.deepEqual(pickTpsReadout([row('TPS 88.4 tok/s', { children: 2 })]), {
-    index: -1,
-    mark: false,
-  })
-  assert.deepEqual(pickTpsReadout([row('TPS 88.4 tok/s', { parent: false })]), {
-    index: -1,
-    mark: false,
-  })
-  // A rejected row must not hide the live one behind it.
-  assert.deepEqual(
-    pickTpsReadout([row('TPS 1.0 tok/s', { parent: false }), row('TPS 2.0 tok/s', { marked: true })]),
-    { index: 1, mark: false },
-  )
-  assert.deepEqual(pickTpsReadout([]), { index: -1, mark: false })
-})
-
 test('the skip key still re-folds when the ring is rebuilt (#194 guard)', () => {
-  // The 4 liveness guards cannot be driven through the pure core (they read
-  // isConnected/attribute), so they stay pinned structurally — but the point of
-  // this one is narrow and real: dropping any guard would leave a rebuilt
-  // readout unfolded, because the old fast path used to re-fold unconditionally.
   for (const guard of [
-    "stillFolded(foldedTps, 'stats-tps')",
-    "stillFolded(foldedTpsReserve, 'stats-tps-reserve')",
     "stillFolded(foldedRing, 'stats-ring')",
     "stillFolded(foldedRingReserve, 'stats-ring-reserve')",
   ]) {
@@ -135,7 +83,7 @@ test('the skip key still re-folds when the ring is rebuilt (#194 guard)', () => 
 })
 
 test('dispose hands the official layout back', () => {
-  for (const key of ['stats', 'stats-ring', 'stats-ring-dock', 'stats-tps', 'stats-tps-row']) {
+  for (const key of ['stats', 'stats-ring', 'stats-ring-dock']) {
     assert.ok(src.includes(`'${key}'`), key)
   }
   assert.match(src, /removeEventListener\('resize', viewportHandler\)/)
@@ -167,13 +115,13 @@ test('ring reserve box participates in both skip keys (stale-offset regression)'
   assert.match(src, /const ringReserveBoxKey = \(reserve: Element \| null\): string =>/,
     '缺了取占位槽盒子的辅助函数')
   // 快路径：key 必须带上已缓存的环形占位槽（不查询，沿用上一趟折过的节点）
-  assert.match(src, /const key = `\$\{box\}\|\$\{located === null \? 'none' : located\.live\}\|\$\{ringReserveBoxKey\(foldedRingReserve\)\}`/,
+  assert.match(src, /const key = `\$\{box\}\|\$\{ringReserveBoxKey\(foldedRingReserve\)\}`/,
     '快路径的跳过 key 没把环形占位槽算进去，环会停在旧坐标')
   // 视口重排路径：同一条 key 也要带占位槽（这条路径没有缓存，允许查询）
   assert.match(src, /Math\.round\(rect\.height\)\}\|\$\{ringReserveBoxKey\(document\.querySelector\('\[data-mobile-nav="stats-ring-reserve"\]'\)\)\}/,
     '视口重排的 key 没把环形占位槽算进去')
   // 折叠后必须用「已知的占位槽」重新记 key，否则下一趟会白折一次
-  assert.match(src, /fastKey = `\$\{box\}\|\$\{located === null \? 'none' : located\.live\}\|\$\{ringReserveBoxKey\(foldedRingReserve\)\}`/,
+  assert.match(src, /fastKey = `\$\{box\}\|\$\{ringReserveBoxKey\(foldedRingReserve\)\}`/,
     '折叠后没有重建 key —— 下一趟未变化也会重新折叠')
 })
 
@@ -187,4 +135,226 @@ test('dark conversation header blends into the page background (issue #176)', ()
     '缺了深色头部同色的规则（body/html 两个深色标记都要覆盖）')
   assert.match(layout, /background-color: var\(--dsw-alias-bg-base, #151517\) !important/,
     '头部底色必须取页面底色的同一个 token，写死颜色会在换主题时失真')
+})
+
+test('createStatsLineTask handles hero/empty, active, streaming, error states and 2x dispose', async () => {
+  const keys = [
+    'document', 'window', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
+  ] as const
+  const prev = new Map<string, unknown>(keys.map((k) => [k, (globalThis as Record<string, unknown>)[k]]))
+
+  class FakeEl {
+    tagName: string
+    children: FakeEl[] = []
+    parentElement: FakeEl | null = null
+    attributes = new Map<string, string>()
+    textContent = ''
+    style: Record<string, string> = { left: '', top: '' }
+    rect = { left: 0, top: 0, width: 320, height: 20 }
+    clientLeft = 0
+    clientTop = 0
+    constructor(tag = 'div', attrs: Record<string, string> = {}) {
+      this.tagName = tag.toUpperCase()
+      for (const [k, v] of Object.entries(attrs)) this.attributes.set(k, v)
+    }
+    get isConnected(): boolean {
+      let cur: FakeEl | null = this
+      while (cur !== null) {
+        if (cur.attributes.get('data-root') === '1') return true
+        cur = cur.parentElement
+      }
+      return false
+    }
+    get lastElementChild(): FakeEl | null { return this.children[this.children.length - 1] ?? null }
+    get nextElementSibling(): FakeEl | null {
+      if (this.parentElement === null) return null
+      const idx = this.parentElement.children.indexOf(this)
+      return idx >= 0 ? this.parentElement.children[idx + 1] ?? null : null
+    }
+    setAttribute(k: string, v: string): void { this.attributes.set(k, v) }
+    getAttribute(k: string): string | null { return this.attributes.get(k) ?? null }
+    hasAttribute(k: string): boolean { return this.attributes.has(k) }
+    removeAttribute(k: string): void { this.attributes.delete(k) }
+    appendChild(child: FakeEl): FakeEl {
+      child.remove(); child.parentElement = this; this.children.push(child); return child
+    }
+    insertBefore(node: FakeEl, ref: FakeEl | null): FakeEl {
+      node.remove(); node.parentElement = this
+      const idx = ref === null ? -1 : this.children.indexOf(ref)
+      if (idx === -1) this.children.push(node)
+      else this.children.splice(idx, 0, node)
+      return node
+    }
+    remove(): void {
+      if (this.parentElement === null) return
+      const idx = this.parentElement.children.indexOf(this)
+      if (idx >= 0) this.parentElement.children.splice(idx, 1)
+      this.parentElement = null
+    }
+    contains(other: FakeEl | null): boolean {
+      for (let cur = other; cur !== null; cur = cur.parentElement) if (cur === this) return true
+      return false
+    }
+    matches(selector: string): boolean {
+      return selector.split(',').some((raw) => {
+        const s = raw.trim().replace(/^:scope > /, '')
+        if (s === 'svg circle') return this.tagName === 'CIRCLE' && this.parentElement?.tagName === 'SVG'
+        if (s === '[data-mobile-nav]:not([data-mobile-nav="stats-ring"])') {
+          return this.attributes.has('data-mobile-nav') && this.attributes.get('data-mobile-nav') !== 'stats-ring'
+        }
+        const eq = /^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/.exec(s)
+        if (eq) return this.attributes.get(eq[1]!) === eq[2]
+        const has = /^\[([a-zA-Z0-9_-]+)\]$/.exec(s)
+        if (has) return this.attributes.has(has[1]!)
+        const sub = /^\[class\*="([^"]*)"\]$/.exec(s)
+        if (sub) return (this.attributes.get('class') ?? '').includes(sub[1]!)
+        return this.tagName.toLowerCase() === s.toLowerCase()
+      })
+    }
+    closest(selector: string): FakeEl | null {
+      for (let cur: FakeEl | null = this; cur !== null; cur = cur.parentElement) {
+        if (cur.matches(selector)) return cur
+      }
+      return null
+    }
+    querySelector(selector: string): FakeEl | null {
+      const parts = selector.split(' ').filter(Boolean)
+      if (parts.length > 1 && !selector.startsWith(':scope')) {
+        let scopes: FakeEl[] = [this]
+        for (const p of parts) {
+          scopes = scopes.flatMap((s) => s.querySelectorAll(p))
+        }
+        return scopes[0] ?? null
+      }
+      const list = selector.startsWith(':scope > ') ? this.children : null
+      if (list) return list.find((c) => c.matches(selector)) ?? null
+      for (const child of this.children) {
+        if (child.matches(selector)) return child
+        const nested = child.querySelector(selector)
+        if (nested !== null) return nested
+      }
+      return null
+    }
+    querySelectorAll(selector: string): FakeEl[] {
+      const out: FakeEl[] = []
+      for (const child of this.children) {
+        if (child.matches(selector)) out.push(child)
+        out.push(...child.querySelectorAll(selector))
+      }
+      return out
+    }
+    getBoundingClientRect() { return this.rect }
+  }
+
+  const winListeners = new Map<string, Set<unknown>>()
+  const vvListeners = new Map<string, Set<unknown>>()
+  const body = new FakeEl('body', { 'data-root': '1' })
+  const phase = new FakeEl('div', { 'data-phase': 'active' })
+  const stack = new FakeEl('div', { class: 'uV2eYG_composerStack' })
+  const card = new FakeEl('div', { 'data-composer-card': 'true' })
+  const row = new FakeEl('div', { class: 'uV2eYG_row' })
+  const trailing = new FakeEl('div', { class: 'uV2eYG_trailing' })
+  const primary = new FakeEl('button', { class: 'uV2eYG_primary' })
+  const dock = new FakeEl('div', { 'data-composer-dock': 'true' })
+  dock.rect = { left: 10, top: 700, width: 340, height: 24 }
+  const statsSlot = new FakeEl('div', { 'data-slot': 'conversation.composer.dock' })
+  statsSlot.rect = { left: 10, top: 700, width: 280, height: 20 }
+  const ring = new FakeEl('span')
+  ring.rect = { left: 320, top: 700, width: 20, height: 20 }
+  const svg = new FakeEl('svg')
+  const circle = new FakeEl('circle')
+  svg.appendChild(circle)
+  ring.appendChild(svg)
+
+  trailing.appendChild(primary)
+  row.appendChild(trailing)
+  card.appendChild(row)
+  dock.appendChild(statsSlot)
+  dock.appendChild(ring)
+  stack.appendChild(card)
+  stack.appendChild(dock)
+  phase.appendChild(stack)
+  body.appendChild(phase)
+
+  const g = globalThis as Record<string, unknown>
+  g.document = {
+    body,
+    createElement: (tag: string) => new FakeEl(tag),
+    querySelector: (sel: string) => body.querySelector(sel),
+    querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+  }
+  g.window = {
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+    addEventListener: (t: string, fn: unknown) => {
+      let s = winListeners.get(t); if (!s) { s = new Set(); winListeners.set(t, s) } s.add(fn)
+    },
+    removeEventListener: (t: string, fn: unknown) => winListeners.get(t)?.delete(fn),
+    visualViewport: {
+      addEventListener: (t: string, fn: unknown) => {
+        let s = vvListeners.get(t); if (!s) { s = new Set(); vvListeners.set(t, s) } s.add(fn)
+      },
+      removeEventListener: (t: string, fn: unknown) => vvListeners.get(t)?.delete(fn),
+    },
+  }
+  g.getComputedStyle = (el: FakeEl) => ({
+    position: el.getAttribute('data-mobile-nav') === 'stats-ring-dock' ? 'relative' : 'static',
+    strokeDasharray: el === circle ? '20px 20px' : 'none',
+  })
+  g.requestAnimationFrame = () => 1
+  g.cancelAnimationFrame = () => {}
+
+  try {
+    const { createStatsLineTask } = await import('../src/client/effects/stats-line.ts')
+    const task = createStatsLineTask()
+
+    // Hero / empty state (no turns/steps/LLM text): leaves dock and trailing untouched.
+    statsSlot.textContent = ''
+    task.ensure()
+    assert.equal(statsSlot.getAttribute('data-mobile-nav'), null)
+    assert.equal(ring.getAttribute('data-mobile-nav'), null)
+
+    // Active state: stats marked, ring stays in dock (not moved), reserve placed before _primary.
+    statsSlot.textContent = '1 turn · LLM 1.2s'
+    task.ensure()
+    const reserve = trailing.querySelector(':scope > [data-mobile-nav="stats-ring-reserve"]')
+    assert.ok(reserve !== null)
+    reserve.rect = { left: 290, top: 650, width: 18, height: 18 }
+    // Re-run with realistic reserve rect -> overlay centers ring over reserve inside dock.
+    task.ensure()
+    assert.equal(statsSlot.getAttribute('data-mobile-nav'), 'stats')
+    assert.equal(ring.getAttribute('data-mobile-nav'), 'stats-ring')
+    assert.equal(ring.parentElement, dock, 'React-owned ring must remain inside dock')
+    assert.equal(dock.getAttribute('data-mobile-nav'), 'stats-ring-dock')
+    assert.equal(reserve.nextElementSibling, primary, 'reserve stays immediately before _primary')
+    assert.equal(ring.style.left, '280px')
+    assert.equal(ring.style.top, '-51px')
+
+    // Streaming state (reserve shifts left when Stop+Steer widens _primary): re-aligns cleanly.
+    reserve.rect = { left: 255, top: 650, width: 18, height: 18 }
+    task.ensure()
+    assert.equal(ring.style.left, '245px')
+
+    // Error state text keeps stats + ring working.
+    statsSlot.textContent = '2 steps · error'
+    task.ensure()
+    assert.equal(statsSlot.getAttribute('data-mobile-nav'), 'stats')
+    assert.equal(ring.getAttribute('data-mobile-nav'), 'stats-ring')
+
+    // 2x dispose cleans up markers, inline styles, reserve element, and viewport listeners.
+    task.dispose()
+    task.dispose()
+    assert.equal(statsSlot.getAttribute('data-mobile-nav'), null)
+    assert.equal(ring.getAttribute('data-mobile-nav'), null)
+    assert.equal(dock.getAttribute('data-mobile-nav'), null)
+    assert.equal(ring.style.left, '')
+    assert.equal(ring.style.top, '')
+    assert.equal(trailing.querySelector('[data-mobile-nav="stats-ring-reserve"]'), null)
+    assert.equal([...winListeners.values(), ...vvListeners.values()].reduce((n, s) => n + s.size, 0), 0)
+  } finally {
+    for (const [k, v] of prev) {
+      if (v === undefined) delete g[k]
+      else g[k] = v
+    }
+  }
 })

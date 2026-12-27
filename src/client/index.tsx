@@ -4,6 +4,7 @@ import type { SlotCore, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MobileNavToggle } from './components/MobileNavToggle.tsx'
 import { ComposerFileButton } from './components/ComposerFileButton.tsx'
 import { openFilesPanel } from './components/open-files-panel.ts'
+import type { SidebarRightFilesService } from './components/open-files-panel.ts'
 import { MOBILE_CSS } from './styles/index.ts'
 
 import { installFrameController, installPhoneChrome } from './effects/phone-chrome.ts'
@@ -12,7 +13,7 @@ import { createStatsLineTask } from './effects/stats-line.ts'
 import { createDrawerLayerTask } from './effects/drawer-layer.ts'
 import { createDrawerSessionLogTask } from './effects/drawer-session-log.ts'
 import { createDrawerQuickSettingsTask } from './effects/drawer-quick-settings.ts'
-import { createGestureToggleTask } from './effects/gesture-toggle.ts'
+import { installGestureSetting } from './effects/gesture-toggle.ts'
 import { createHasGateMarkersTask } from './effects/has-gate-markers.ts'
 import { createImageLightboxZoomTask } from './effects/image-lightbox-zoom.ts'
 import { installDrawerOpenMarker, installRightDrawerMarker } from './effects/drawer-markers.ts'
@@ -27,7 +28,6 @@ import { installDocumentScrollLock } from './effects/document-scroll-lock.ts'
 import { installQuestionFullscreen } from './effects/question-fullscreen.ts'
 import { installChatJump } from './effects/chat-jump.ts'
 import { installComposerPlusToggle } from './effects/composer-plus-toggle.ts'
-import { installPluginCardTap } from './effects/plugin-card-tap.ts'
 import { installPluginHeaderIntro } from './effects/plugin-header-intro.ts'
 import { installTabletQuickSettings } from './effects/tablet-quick-settings.ts'
 import { installComposerPasteGuard } from './effects/composer-paste-guard.ts'
@@ -193,6 +193,13 @@ export function apply(ctx: ClientContext): void {
   // 宽屏触屏（平板 ≥768）：只补一颗一键设置齿轮，布局仍交给宿主原生。
   installTabletQuickSettings(ctx)
 
+  // 侧滑手势总开关（issue #297）：迁移至官方 settings.general.group.interaction.item 槽。
+  installGestureSetting(ctx)
+
+  // 优先走宿主 sidebarRight.openTab('files')（保持已开面板不误关），无 surface/抛错时回退 DOM。
+  const openFiles = (): boolean =>
+    openFilesPanel(undefined, ctx.get('sidebarRight') as SidebarRightFilesService | undefined)
+
 
   // Leaving a sidebar panel. The host's panels replace the main area and ship
   // no way back, so every exit route (system back, re-tapping the selected
@@ -212,7 +219,6 @@ export function apply(ctx: ClientContext): void {
       addReconcilerTask(panelExit.task),
       addReconcilerTask(createDrawerSessionLogTask(ctx)),
       addReconcilerTask(createDrawerQuickSettingsTask(ctx)),
-      addReconcilerTask(createGestureToggleTask(t)),
       addReconcilerTask(createHasGateMarkersTask()),
       addReconcilerTask(createImageLightboxZoomTask()),
       // Last: stop the tasks before releasing the exit instance they drive.
@@ -260,11 +266,14 @@ export function apply(ctx: ClientContext): void {
   // opens the files panel via openFilesPanel, rightward closes whatever is
   // on top — the panel or the drawer); a leftward stroke never collapses
   // anything.
+  // Must pass bare openFilesPanel (toggle semantics), not openFiles: openTab('files')
+  // keeps an already-open panel open and breaks rightward swipe-to-close.
   installSidebarSwipe(ctx, openFilesPanel)
 
   // Idle prewarm: one invisible open→close per drawer during the first idle
   // window, so the first REAL open is warm instead of a ~1s main-thread mount.
-  // Same host entry points as a real open (toggleSidebar / openFilesPanel).
+  // Prewarm MUST receive bare openFilesPanel (toggle semantics) so the second
+  // call closes the right drawer instead of keeping it open via openTab('files').
   installDrawerPrewarm(ctx, openFilesPanel)
 
   // iOS: tapping the composer's send/stop/+ buttons must not re-raise the
@@ -287,7 +296,6 @@ export function apply(ctx: ClientContext): void {
   // the live tail through the host's own control.
   installChatJump(ctx)
   installComposerPlusToggle(ctx)
-  installPluginCardTap(ctx)
   // 插件管理页滚动收起时，标题和简介要一起移动（见 plugin-header-intro.ts 的说明）。
   installPluginHeaderIntro(ctx)
 
@@ -334,6 +342,7 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => ({
       toggleSidebar: () => toggleDrawer(ctx),
+      openFiles,
     }),
   }, MobileNavToggle))
 

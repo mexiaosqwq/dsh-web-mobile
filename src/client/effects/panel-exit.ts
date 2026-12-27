@@ -450,12 +450,25 @@ const BACK_LAYER_SELECTOR = [
   'body > [role="dialog"]:not([aria-modal="true"])',
   '[data-menu-popup]',
   '[role="menu"]',
+  '[data-trigger-menu]',
+  '[role="listbox"]',
 ].join(', ')
 
 function visibleBackLayer(element: HTMLElement): boolean {
   if (typeof element.closest === 'function' && element.closest('[hidden]') !== null) return false
   if (element.getAttribute('aria-hidden') === 'true') return false
   return typeof element.getClientRects === 'function' ? element.getClientRects().length > 0 : true
+}
+
+function isPopoverListbox(element: HTMLElement): boolean {
+  if (element.getAttribute('role') !== 'listbox') return true
+  if (element.getAttribute('aria-modal') === 'true') return true
+  if (element.parentElement === document.body) return true
+  if (
+    typeof element.closest === 'function'
+    && element.closest('[data-trigger-menu], [data-composer-card], [data-menu-popup]') !== null
+  ) return true
+  return typeof getComputedStyle === 'function' && /^(?:fixed|absolute)$/.test(getComputedStyle(element).position)
 }
 
 /**
@@ -544,18 +557,18 @@ export function createPanelBackExitTask(
     const seen = new Set<Element>()
     for (const element of document.querySelectorAll(BACK_LAYER_SELECTOR)) {
       if (!(element instanceof HTMLElement) || seen.has(element) || !visibleBackLayer(element)) continue
+      if (!isPopoverListbox(element)) continue
+      const triggerMenu = element.getAttribute('role') === 'listbox' && typeof element.closest === 'function'
+        ? element.closest('[data-trigger-menu]')
+        : null
+      if (triggerMenu !== null && seen.has(triggerMenu)) continue
       seen.add(element)
       out.push(element)
     }
     return out
   }
 
-  /**
-   * The number of history entries this page's layers should hold: one per
-   * overlay layer, plus the panel root and its pre-armed subpage levels. Host
-   * dialogs/menus sit above the panel but the count is enough to decide push/pop;
-   * the DOM decides which layer a back closes.
-   */
+  /** Number of history entries held: one per overlay layer + panel root + subpages. */
   function targetEntries(panelOpen: boolean): number {
     const overlays = backLayers().length
     if (!supported || panelLeaving || !panelOpen) return overlays
@@ -568,15 +581,18 @@ export function createPanelBackExitTask(
     return control.className.includes('_moreBack') ? 1 : 2
   }
 
-  /**
-   * Close the topmost layer through the host's own close path. Escape is the
-   * common vocabulary (useModalLayer, ImageLightbox, ContextMeter, menus, the
-   * plugin's own delete / file-picker dialogs, drawer-close); `isTrusted` is
-   * irrelevant to those handlers. Dispatch on the active element so element-level
-   * handlers and document/window listeners both see it.
-   */
+  /** Close the topmost layer via Escape (covers modals, menus, trigger-menu listbox, drawer). */
   function closeTopOverlay(): void {
-    const target = document.activeElement instanceof Element ? document.activeElement : document.body
+    const layers = backLayers()
+    const top = layers[layers.length - 1]
+    const isTriggerMenu = top !== undefined && (
+      top.hasAttribute('data-trigger-menu')
+      || (top.getAttribute('role') === 'listbox' && typeof top.closest === 'function' && top.closest('[data-composer-card]') !== null)
+    )
+    const editor = isTriggerMenu ? document.querySelector('[data-composer-input]') : null
+    const target = editor !== null && typeof editor.dispatchEvent === 'function'
+      ? editor
+      : (document.activeElement !== null && typeof document.activeElement.dispatchEvent === 'function' ? document.activeElement : document.body)
     if (target === null) return
     target.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
@@ -584,38 +600,19 @@ export function createPanelBackExitTask(
   }
 
   function onPopState(): void {
-    if (selfBackPending) {
-      clearSelfBack()
-      return
-    }
+    if (selfBackPending) { clearSelfBack(); return }
     if (armed <= 0) return
     armed -= 1
-    if (backLayers().length > 0) {
-      pending += 1
-      closeTopOverlay()
-      return
-    }
+    if (backLayers().length > 0) { pending += 1; closeTopOverlay(); return }
     if (supported && panelViewOpen()) {
       pending += 1
-      if (subpageControl() !== null) {
-        backOneLevel()
-        return
-      }
+      if (subpageControl() !== null) { backOneLevel(); return }
       exitPanel()
     }
   }
 
-  function listen(): void {
-    if (listening) return
-    window.addEventListener('popstate', onPopState)
-    listening = true
-  }
-
-  function unlisten(): void {
-    if (!listening) return
-    window.removeEventListener('popstate', onPopState)
-    listening = false
-  }
+  function listen(): void { if (!listening) { window.addEventListener('popstate', onPopState); listening = true } }
+  function unlisten(): void { if (listening) { window.removeEventListener('popstate', onPopState); listening = false } }
 
   const task: ReconcilerTask = {
     name: 'panel-back-exit',

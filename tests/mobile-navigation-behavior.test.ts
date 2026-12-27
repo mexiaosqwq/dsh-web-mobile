@@ -7,7 +7,8 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import ts from 'typescript'
-import { isTapWithinSlop } from '../src/client/effects/session-row-fiber.ts'
+import { isTapWithinSlop } from '../src/client/core/tap-slop.ts'
+import { installComposerPlusToggle } from '../src/client/effects/composer-plus-toggle.ts'
 import { LAYOUT_CSS } from '../src/client/styles/layout.css.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -323,4 +324,235 @@ test('getDrawer resolves the sidebar column instead of the 0.2.2 drawer mask', (
   assert.equal(getDrawer(), sidebar, 'the column wins even though the mask is first')
   column = null
   assert.equal(getDrawer(), null, 'no first-child fallback: the mask must never be taken for the drawer')
+})
+
+test('Esc priority stack: native menu/modal first; composer-plus listbox stops propagation & never bubbles to sidebar', () => {
+  const g = globalThis as unknown as Record<string, unknown>
+  const saved = {
+    document: g.document,
+    window: g.window,
+    Element: g.Element,
+    HTMLElement: g.HTMLElement,
+    KeyboardEvent: g.KeyboardEvent,
+  }
+
+  class FakeEl {
+    tagName: string
+    attrs = new Map<string, string>()
+    children: FakeEl[] = []
+    parentElement: FakeEl | null = null
+    listeners = new Map<string, Array<(e: unknown) => void>>()
+    rect = { width: 100, height: 40 }
+    constructor(tag = 'div', attrs: Record<string, string> = {}) {
+      this.tagName = tag
+      for (const [k, v] of Object.entries(attrs)) this.attrs.set(k, v)
+    }
+    append(...nodes: FakeEl[]): void {
+      for (const n of nodes) { n.parentElement = this; this.children.push(n) }
+    }
+    getAttribute(k: string): string | null { return this.attrs.get(k) ?? null }
+    hasAttribute(k: string): boolean { return this.attrs.has(k) }
+    getBoundingClientRect() { return this.rect }
+    getClientRects() { return this.rect.width > 0 ? [this.rect] : [] }
+    blur() {}
+    contains(other: unknown): boolean {
+      let cur = other as FakeEl | null
+      while (cur !== null) {
+        if (cur === this) return true
+        cur = cur.parentElement
+      }
+      return false
+    }
+    matches(sel: string): boolean {
+      return sel.split(',').some((chain) => {
+        const parts = chain.trim().split(/\s+/)
+        const selfMatch = (el: FakeEl, compound: string): boolean => {
+          let rest = compound
+          if (rest.startsWith('body')) rest = rest.slice(4)
+          if (rest === '>') return false
+          while (rest.length > 0) {
+            const m = /^\[([\w-]+)(?:([*^]?)=?"?([^"\]]*)"?)?\]/.exec(rest)
+            if (!m) return false
+            const [, name, op, val] = m
+            const actual = el.attrs.get(name!)
+            if (op === undefined) { if (actual === undefined) return false }
+            else if (op === '*') { if (!actual?.includes(val ?? '')) return false }
+            else if (actual !== val) return false
+            rest = rest.slice(m[0].length)
+          }
+          return true
+        }
+        if (parts.length === 1) return selfMatch(this, parts[0]!)
+        if (parts.length === 2 && selfMatch(this, parts[1]!)) {
+          let anc = this.parentElement
+          while (anc !== null) {
+            if (selfMatch(anc, parts[0]!)) return true
+            anc = anc.parentElement
+          }
+        }
+        return false
+      })
+    }
+    closest(sel: string): FakeEl | null {
+      let cur: FakeEl | null = this
+      while (cur !== null) {
+        if (cur.matches(sel)) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    querySelectorAll(sel: string): FakeEl[] {
+      const out: FakeEl[] = []
+      const walk = (n: FakeEl): void => {
+        for (const c of n.children) {
+          if (c.matches(sel)) out.push(c)
+          walk(c)
+        }
+      }
+      walk(this)
+      return out
+    }
+    querySelector(sel: string): FakeEl | null { return this.querySelectorAll(sel)[0] ?? null }
+    addEventListener(type: string, fn: (e: unknown) => void, capture = false): void {
+      const key = `${type}:${capture ? 'cap' : 'bub'}`
+      const list = this.listeners.get(key) ?? []
+      list.push(fn)
+      this.listeners.set(key, list)
+    }
+    removeEventListener(type: string, fn: (e: unknown) => void, capture = false): void {
+      const key = `${type}:${capture ? 'cap' : 'bub'}`
+      this.listeners.set(key, (this.listeners.get(key) ?? []).filter((f) => f !== fn))
+    }
+    dispatchEvent(event: FakeKeyEvent): boolean {
+      if (event.target === undefined) event.target = this
+      const path: FakeEl[] = []
+      let cur: FakeEl | null = this
+      while (cur !== null) { path.unshift(cur); cur = cur.parentElement }
+      for (const fn of [...(docListeners.get(`${event.type}:cap`) ?? [])]) {
+        if (event.stopped) break
+        fn(event)
+      }
+      for (const node of path) {
+        if (event.stopped) break
+        for (const fn of [...(node.listeners.get(`${event.type}:cap`) ?? [])]) {
+          if (event.stopped) break
+          fn(event)
+        }
+      }
+      for (let i = path.length - 1; i >= 0; i -= 1) {
+        if (event.stopped) break
+        for (const fn of [...(path[i]!.listeners.get(`${event.type}:bub`) ?? [])]) {
+          if (event.stopped) break
+          fn(event)
+        }
+      }
+      if (!event.stopped) {
+        for (const fn of [...(docListeners.get(`${event.type}:bub`) ?? [])]) {
+          if (event.stopped) break
+          fn(event)
+        }
+      }
+      return !event.defaultPrevented
+    }
+  }
+
+  class FakeKeyEvent {
+    type: string
+    key: string
+    target?: unknown
+    defaultPrevented = false
+    stopped = false
+    constructor(type: string, init: { key: string }) { this.type = type; this.key = init.key }
+    preventDefault() { this.defaultPrevented = true }
+    stopPropagation() { this.stopped = true }
+  }
+
+  const docListeners = new Map<string, Array<(e: unknown) => void>>()
+  const body = new FakeEl('body')
+  const frame = new FakeEl('div', { 'data-mobile-nav': 'frame' })
+  const sidebar = new FakeEl('div', { class: 'hHd-Xa_sidebarCol' })
+  const card = new FakeEl('div', { 'data-composer-card': '' })
+  const addBtn = new FakeEl('button', { class: 'uV2eYG_add' })
+  const editor = new FakeEl('div', { 'data-composer-input': '' })
+  const triggerMenu = new FakeEl('div', { 'data-trigger-menu': '' })
+  const listbox = new FakeEl('div', { role: 'listbox' })
+  triggerMenu.append(listbox)
+  card.append(addBtn, editor, triggerMenu)
+  frame.append(sidebar, card)
+  body.append(frame)
+
+  let editorEscapes = 0
+  let sidebarEscapes = 0
+  editor.addEventListener('keydown', (e) => {
+    if ((e as FakeKeyEvent).key === 'Escape') {
+      editorEscapes += 1
+      triggerMenu.rect = { width: 0, height: 0 }
+    }
+  }, false)
+  // Simulate host sidebar Esc listener on document bubble
+  docListeners.set('keydown:bub', [(e) => {
+    if ((e as FakeKeyEvent).key === 'Escape' && !(e as FakeKeyEvent).defaultPrevented) sidebarEscapes += 1
+  }])
+
+  g.Element = FakeEl
+  g.HTMLElement = FakeEl
+  g.KeyboardEvent = FakeKeyEvent
+  g.window = {
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+  }
+  g.document = {
+    body,
+    activeElement: body,
+    querySelector: (sel: string) => body.querySelector(sel),
+    querySelectorAll: (sel: string) => body.querySelectorAll(sel),
+    addEventListener: (type: string, fn: (e: unknown) => void, capture = false) => {
+      const key = `${type}:${capture ? 'cap' : 'bub'}`
+      const list = docListeners.get(key) ?? []
+      list.push(fn)
+      docListeners.set(key, list)
+    },
+    removeEventListener: (type: string, fn: (e: unknown) => void, capture = false) => {
+      const key = `${type}:${capture ? 'cap' : 'bub'}`
+      docListeners.set(key, (docListeners.get(key) ?? []).filter((f) => f !== fn))
+    },
+  }
+
+  const cleanups: Array<() => void> = []
+  try {
+    installComposerPlusToggle({
+      effect: (fn: () => (() => void) | undefined) => {
+        const c = fn()
+        if (c) cleanups.push(c)
+      },
+    } as never)
+
+    // 1. Native Menu/Modal open above composer-plus listbox: Esc yields to native Menu/Modal first
+    const nativeMenu = new FakeEl('div', { role: 'menu' })
+    body.append(nativeMenu)
+    const ev1 = new FakeKeyEvent('keydown', { key: 'Escape' })
+    body.dispatchEvent(ev1)
+    assert.equal(ev1.defaultPrevented, false, 'composer-plus must yield when native menu is open')
+    assert.equal(editorEscapes, 0)
+    nativeMenu.parentElement = null
+    body.children = [frame]
+
+    // 2. Only composer-plus listbox is open: Esc calls BOTH preventDefault + stopPropagation,
+    // closes via editor, and NEVER bubbles to close host sidebar
+    sidebarEscapes = 0
+    const ev2 = new FakeKeyEvent('keydown', { key: 'Escape' })
+    body.dispatchEvent(ev2)
+    assert.equal(ev2.defaultPrevented, true, 'Esc must call preventDefault')
+    assert.equal(ev2.stopped, true, 'Esc must call stopPropagation')
+    assert.equal(editorEscapes, 1, 'Esc closes composer-plus menu on editor')
+    assert.equal(sidebarEscapes, 0, 'Esc must NEVER bubble to close host sidebar')
+
+    // 3. Second click on + closes menu via synthetic Esc on editor without bubbling to sidebar
+    triggerMenu.rect = { width: 100, height: 40 }
+    addBtn.dispatchEvent(new FakeKeyEvent('click', { key: '' }))
+    assert.equal(editorEscapes, 2, 'second click closes trigger menu via editor Escape')
+    assert.equal(sidebarEscapes, 0, 'synthetic Escape must NEVER bubble to close host sidebar')
+  } finally {
+    for (const c of cleanups.splice(0)) c()
+    Object.assign(globalThis, saved)
+  }
 })
