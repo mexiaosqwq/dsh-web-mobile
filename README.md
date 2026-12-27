@@ -155,12 +155,6 @@
 dsh plugin --profile web add dsh-web-mobile
 ```
 
-> ⚠️ npm 的 `latest` 当前指向 **3.4.0-alpha.1**（预发行；3.4.1 未走 npm）。要本版请用下面的 GitHub 直装；想从 npm 装稳定版请显式指定：
-
-```sh
-dsh plugin --profile web add dsh-web-mobile@3.3.6
-```
-
 GitHub 直装：`dsh plugin --profile web add github:mexiaosqwq/dsh-web-mobile`
 
 本地开发：
