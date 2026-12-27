@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconFolderOpenOutlineRegular, IconPanelLeftOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { NS } from '../i18n/locales.ts'
@@ -7,6 +8,8 @@ import { openFilesPanel } from './open-files-panel.ts'
 export interface MobileNavToggleProps extends PropsRuntime<'conversation.session.header.actions'>, PropsLocale<typeof NS> {
   /** Bound ctx.layout.toggleSidebar(). */
   toggleSidebar: () => void
+  /** Optional override for opening/toggling the files panel (defaults to openFilesPanel). */
+  openFiles?: () => boolean
 }
 
 /**
@@ -17,11 +20,11 @@ export interface MobileNavToggleProps extends PropsRuntime<'conversation.session
  *   sheet) is decided in open-files-panel.ts. The hero/blank phases have no
  *   session header, so this control is absent there; the files entry in those
  *   phases is the right-edge leftward swipe (sidebar-swipe.ts).
- * Hidden entirely on wide screens (CSS media query).
+ * Hidden entirely on desktop / non-touch windows (CSS media query).
  */
-export function MobileNavToggle({ toggleSidebar, t }: MobileNavToggleProps) {
+export function MobileNavToggle({ toggleSidebar, openFiles = openFilesPanel, t }: MobileNavToggleProps): ReactElement {
   const toggleExplorer = (): void => {
-    openFilesPanel()
+    openFiles()
   }
   return (
     <>

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { acceptForKind } from '../src/client/effects/composer-file-picker.ts'
+import { acceptForKind, installComposerFilePicker } from '../src/client/effects/composer-file-picker.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const SRC = readFileSync(join(ROOT, 'src/client/effects/composer-file-picker.ts'), 'utf8')
@@ -147,5 +147,400 @@ test('#259: the wide-touch tier shows the paperclip and fits the settings sheet 
   assert.match(tablet, /\[data-composer-card\] \[data-mobile-nav="file-upload"\] \{[^}]*display: inline-grid !important/)
   assert.match(tablet, /\[data-composer-card\]:not\(:has\(input\[type=file\]\)\) \[data-mobile-nav="file-upload"\] \{[^}]*display: none !important/)
   // ① 设置 sheet：panel 纵向 flex 后，内容列必须可收缩，宿主 options 才能滚。
-  assert.match(tablet, /\[data-mobile-nav-modal\]\[data-mobile-nav-settings-sheet\] > :last-child \{\s*flex: 1 1 auto;\s*min-height: 0;\s*\}/)
+  assert.match(tablet, /\[data-shortcut-modal="settings"\] > :last-child \{\s*flex: 1 1 auto;\s*min-height: 0;\s*\}/)
+})
+
+// ── Menu contract behavioral tests (2026-12-27) ───────────────────────────────
+
+function installMenuHarness() {
+  const prevDoc = (globalThis as { document?: unknown }).document
+  const prevWin = (globalThis as { window?: unknown }).window
+  const prevRaf = (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame
+  const prevCancelRaf = (globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame
+
+  type Listener = (event: FakeEvent) => void
+  class FakeEvent {
+    type: string
+    target: unknown
+    bubbles: boolean
+    cancelable: boolean
+    defaultPrevented = false
+    propagationStopped = false
+    key = ''
+    shiftKey = false
+    ctrlKey = false
+    altKey = false
+    metaKey = false
+    repeat = false
+    isComposing = false
+    keyCode = 0
+    constructor(type: string, init: Record<string, unknown> = {}) {
+      this.type = type
+      this.bubbles = Boolean(init.bubbles ?? true)
+      this.cancelable = Boolean(init.cancelable ?? true)
+      Object.assign(this, init)
+    }
+    preventDefault(): void { if (this.cancelable) this.defaultPrevented = true }
+    stopPropagation(): void { this.propagationStopped = true }
+  }
+
+  class FakeEl {
+    tagName: string
+    type = ''
+    disabled = false
+    textContent = ''
+    innerHTML = ''
+    dataset: Record<string, string> = {}
+    attrs: Record<string, string> = {}
+    style: Record<string, string> = {}
+    children: FakeEl[] = []
+    parentElement: FakeEl | null = null
+    isConnected = false
+    clicked = 0
+    rect = { top: 600, right: 80, bottom: 632, left: 48, width: 160, height: 80 }
+    private cap = new Map<string, Listener[]>()
+    private bub = new Map<string, Listener[]>()
+
+    constructor(tagName: string) {
+      this.tagName = tagName.toLowerCase()
+    }
+    setAttribute(k: string, v: string): void {
+      this.attrs[k] = v
+      if (k === 'disabled') this.disabled = true
+    }
+    getAttribute(k: string): string | null { return this.attrs[k] ?? null }
+    hasAttribute(k: string): boolean { return k in this.attrs }
+    removeAttribute(k: string): void {
+      delete this.attrs[k]
+      if (k === 'disabled') this.disabled = false
+    }
+    append(...nodes: FakeEl[]): void { for (const n of nodes) this.appendChild(n) }
+    appendChild(child: FakeEl): FakeEl {
+      if (child.parentElement !== null) child.parentElement.removeChild(child)
+      child.parentElement = this
+      child.isConnected = this.isConnected
+      for (const desc of child.walk()) desc.isConnected = this.isConnected
+      this.children.push(child)
+      return child
+    }
+    removeChild(child: FakeEl): void {
+      this.children = this.children.filter((c) => c !== child)
+      if (child.parentElement === this) {
+        child.parentElement = null
+        for (const desc of child.walk()) desc.isConnected = false
+      }
+    }
+    remove(): void { this.parentElement?.removeChild(this) }
+    *walk(): Generator<FakeEl> {
+      yield this
+      for (const c of this.children) yield* c.walk()
+    }
+    contains(node: unknown): boolean {
+      let cur = node as FakeEl | null
+      while (cur != null) {
+        if (cur === this) return true
+        cur = cur.parentElement
+      }
+      return false
+    }
+    matches(sel: string): boolean {
+      for (const part of sel.split(',').map((s) => s.trim())) {
+        if (part === '[data-mobile-nav="file-upload"]' && this.dataset.mobileNav === 'file-upload') return true
+        if (part === '[data-mobile-nav="file-picker-backdrop"]' && this.dataset.mobileNav === 'file-picker-backdrop') return true
+        if (part === '[data-composer-card]' && this.hasAttribute('data-composer-card')) return true
+        if (part === 'input[type=file]' && this.tagName === 'input' && this.type === 'file') return true
+        if (part === '[aria-haspopup]' && this.hasAttribute('aria-haspopup')) return true
+      }
+      return false
+    }
+    closest(sel: string): FakeEl | null {
+      let cur: FakeEl | null = this
+      while (cur !== null) {
+        if (cur.matches(sel)) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    querySelector(sel: string): FakeEl | null {
+      for (const node of this.walk()) {
+        if (node !== this && node.matches(sel)) return node
+      }
+      return null
+    }
+    getBoundingClientRect() { return this.rect }
+    focus(): void {
+      if (this.disabled || !this.isConnected) return
+      doc.activeElement = this
+    }
+    click(): void {
+      this.clicked += 1
+      dispatch(this, new FakeEvent('click'))
+    }
+    addEventListener(type: string, fn: Listener, capture = false): void {
+      const map = capture ? this.cap : this.bub
+      const list = map.get(type) ?? []
+      list.push(fn)
+      map.set(type, list)
+    }
+    removeEventListener(type: string, fn: Listener, capture = false): void {
+      const map = capture ? this.cap : this.bub
+      map.set(type, (map.get(type) ?? []).filter((f) => f !== fn))
+    }
+    listeners(type: string, capture: boolean): Listener[] {
+      return [...((capture ? this.cap : this.bub).get(type) ?? [])]
+    }
+  }
+
+  const docCap = new Map<string, Listener[]>()
+  const docBub = new Map<string, Listener[]>()
+  const body = new FakeEl('body')
+  body.isConnected = true
+  const doc = {
+    body,
+    activeElement: body as unknown,
+    createElement: (tag: string) => new FakeEl(tag),
+    querySelector: (sel: string) => body.querySelector(sel),
+    contains: (node: unknown) => body.contains(node),
+    addEventListener: (type: string, fn: Listener, capture = false) => {
+      const map = capture ? docCap : docBub
+      const list = map.get(type) ?? []
+      list.push(fn)
+      map.set(type, list)
+    },
+    removeEventListener: (type: string, fn: Listener, capture = false) => {
+      const map = capture ? docCap : docBub
+      map.set(type, (map.get(type) ?? []).filter((f) => f !== fn))
+    },
+  }
+
+  function dispatch(target: FakeEl, event: FakeEvent): FakeEvent {
+    event.target = target
+    const path: FakeEl[] = []
+    for (let cur: FakeEl | null = target; cur !== null; cur = cur.parentElement) path.unshift(cur)
+    for (const fn of [...(docCap.get(event.type) ?? [])]) {
+      fn(event)
+      if (event.propagationStopped) return event
+    }
+    for (const node of path) {
+      for (const fn of node.listeners(event.type, true)) {
+        fn(event)
+        if (event.propagationStopped) return event
+      }
+    }
+    for (let i = path.length - 1; i >= 0; i -= 1) {
+      for (const fn of path[i].listeners(event.type, false)) {
+        fn(event)
+        if (event.propagationStopped) return event
+      }
+      if (!event.bubbles) return event
+    }
+    if (event.bubbles) {
+      for (const fn of [...(docBub.get(event.type) ?? [])]) {
+        fn(event)
+        if (event.propagationStopped) return event
+      }
+    }
+    return event
+  }
+
+  const rafQueue = new Map<number, () => void>()
+  let nextRaf = 1
+  const timers = new Map<number, () => void>()
+  let nextTimer = 1
+  const winListeners = new Map<string, Listener[]>()
+  const mql = {
+    matches: true,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }
+  const win = {
+    innerWidth: 390,
+    innerHeight: 844,
+    visualViewport: null,
+    matchMedia: () => mql,
+    setTimeout: (fn: () => void) => {
+      const id = nextTimer++
+      timers.set(id, fn)
+      return id
+    },
+    clearTimeout: (id: number) => { timers.delete(id) },
+    addEventListener: (type: string, fn: Listener) => {
+      const list = winListeners.get(type) ?? []
+      list.push(fn)
+      winListeners.set(type, list)
+    },
+    removeEventListener: (type: string, fn: Listener) => {
+      winListeners.set(type, (winListeners.get(type) ?? []).filter((f) => f !== fn))
+    },
+  }
+
+  ;(globalThis as { document?: unknown }).document = doc
+  ;(globalThis as { window?: unknown }).window = win
+  ;(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (fn: () => void) => {
+    const id = nextRaf++
+    rafQueue.set(id, fn)
+    return id
+  }
+  ;(globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = (id: number) => {
+    rafQueue.delete(id)
+  }
+
+  const card = new FakeEl('div')
+  card.setAttribute('data-composer-card', '')
+  const input = new FakeEl('input')
+  input.type = 'file'
+  const trigger = new FakeEl('button')
+  trigger.type = 'button'
+  trigger.dataset.mobileNav = 'file-upload'
+  card.append(input, trigger)
+  body.append(card)
+
+  const disposers: Array<() => void> = []
+  const ctx = {
+    effect: (fn: () => () => void) => { disposers.push(fn()) },
+    locale: { bind: () => (k: string) => k },
+    sessions: { list: { getSnapshot: () => ({ byId: { s1: { id: 's1', retainedBy: { mainView: 1 } } } }) } },
+  }
+
+  installComposerFilePicker(ctx as never)
+
+  return {
+    doc,
+    body,
+    input,
+    trigger,
+    FakeEl,
+    FakeEvent,
+    dispatch,
+    flushRaf: (count = 1) => {
+      for (let i = 0; i < count; i += 1) {
+        const entries = [...rafQueue.entries()]
+        rafQueue.clear()
+        for (const [, fn] of entries) fn()
+      }
+    },
+    dispose: () => {
+      for (const d of disposers) d()
+      ;(globalThis as { document?: unknown }).document = prevDoc
+      ;(globalThis as { window?: unknown }).window = prevWin
+      ;(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = prevRaf
+      ;(globalThis as { cancelAnimationFrame?: unknown }).cancelAnimationFrame = prevCancelRaf
+    },
+  }
+}
+
+test('Menu contract: role="menu" + role="menuitem", Arrow/Home/End navigation, Tab, and Esc stopPropagation', async () => {
+  const h = installMenuHarness()
+  try {
+    h.trigger.focus()
+    h.trigger.click()
+
+    const backdrop = h.body.children.find((el) => el.dataset.mobileNav === 'file-picker-backdrop')
+    assert.ok(backdrop !== undefined, 'backdrop mounted on body')
+    const sheet = backdrop.children[0]
+    assert.equal(sheet.dataset.mobileNav, 'file-picker')
+    assert.equal(sheet.getAttribute('role'), 'menu')
+    assert.equal(sheet.getAttribute('aria-modal'), null)
+    assert.equal(sheet.getAttribute('aria-label'), 'fileUploadAttachment')
+    assert.equal(h.trigger.getAttribute('aria-expanded'), 'true')
+
+    const items = sheet.children
+    assert.equal(items.length, 2)
+    assert.equal(items[0].getAttribute('role'), 'menuitem')
+    assert.equal(items[1].getAttribute('role'), 'menuitem')
+    assert.equal(items[0].children[0].getAttribute('aria-hidden'), 'true')
+
+    // Stabilize placement across 2 rAFs so reveal() runs and focuses item 0.
+    h.flushRaf(3)
+    assert.equal(sheet.style.visibility, '')
+    assert.equal(h.doc.activeElement, items[0])
+
+    // ArrowDown / ArrowUp / Home / End wrap cleanly.
+    h.dispatch(items[0], new h.FakeEvent('keydown', { key: 'ArrowDown' }))
+    assert.equal(h.doc.activeElement, items[1])
+    h.dispatch(items[1], new h.FakeEvent('keydown', { key: 'ArrowDown' }))
+    assert.equal(h.doc.activeElement, items[0])
+    h.dispatch(items[0], new h.FakeEvent('keydown', { key: 'ArrowUp' }))
+    assert.equal(h.doc.activeElement, items[1])
+    h.dispatch(items[1], new h.FakeEvent('keydown', { key: 'Home' }))
+    assert.equal(h.doc.activeElement, items[0])
+    h.dispatch(items[0], new h.FakeEvent('keydown', { key: 'End' }))
+    assert.equal(h.doc.activeElement, items[1])
+
+    // Composing / modified Esc must not dismiss.
+    const composed = h.dispatch(items[1], new h.FakeEvent('keydown', { key: 'Escape', isComposing: true }))
+    assert.equal(composed.defaultPrevented, false)
+    assert.ok(h.body.children.includes(backdrop))
+
+    // Real Esc closes, restores focus to trigger, and stops propagation before bubble listeners (host drawer).
+    let bubbledToDrawer = 0
+    h.doc.addEventListener('keydown', () => { bubbledToDrawer += 1 }, false)
+    const esc = h.dispatch(items[1], new h.FakeEvent('keydown', { key: 'Escape' }))
+    assert.equal(esc.defaultPrevented, true)
+    assert.equal(esc.propagationStopped, true)
+    assert.equal(bubbledToDrawer, 0, 'handled Esc must never bubble to host drawer')
+    assert.equal(h.body.children.includes(backdrop), false)
+    assert.equal(h.trigger.getAttribute('aria-expanded'), 'false')
+    assert.equal(h.doc.activeElement, h.trigger)
+
+    // Re-open and verify Shift+Tab closes & refocuses trigger; Tab on focused item activates image route.
+    h.trigger.click()
+    const sheet2 = h.body.children.find((el) => el.dataset.mobileNav === 'file-picker-backdrop')!.children[0]
+    h.flushRaf(3)
+    const shiftTab = h.dispatch(sheet2.children[0], new h.FakeEvent('keydown', { key: 'Tab', shiftKey: true }))
+    assert.equal(shiftTab.defaultPrevented, true)
+    assert.equal(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'), false)
+    assert.equal(h.doc.activeElement, h.trigger)
+
+    h.trigger.click()
+    const sheet3 = h.body.children.find((el) => el.dataset.mobileNav === 'file-picker-backdrop')!.children[0]
+    h.flushRaf(3)
+    const beforeClicks = h.input.clicked
+    h.dispatch(sheet3.children[0], new h.FakeEvent('keydown', { key: 'Tab' }))
+    assert.equal(h.input.clicked, beforeClicks + 1)
+    assert.equal(h.input.hasAttribute('accept'), false)
+    assert.equal(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'), false)
+    await Promise.resolve()
+    assert.equal(h.doc.activeElement, h.trigger)
+  } finally {
+    h.dispose()
+  }
+})
+
+test('Menu contract: outside pointerdown, backdrop click, other popup trigger, and trigger re-click dismiss', () => {
+  const h = installMenuHarness()
+  try {
+    const outside = new h.FakeEl('div')
+    const otherTrigger = new h.FakeEl('button')
+    otherTrigger.setAttribute('aria-haspopup', 'menu')
+    h.body.append(outside, otherTrigger)
+
+    // 1. Backdrop click dismisses without yanking focus back to trigger.
+    h.trigger.click()
+    const backdrop = h.body.children.find((el) => el.dataset.mobileNav === 'file-picker-backdrop')!
+    h.doc.activeElement = outside
+    h.dispatch(backdrop, new h.FakeEvent('click'))
+    assert.equal(h.body.children.includes(backdrop), false)
+    assert.equal(h.doc.activeElement, outside)
+
+    // 2. Outside pointerdown dismisses.
+    h.trigger.click()
+    assert.ok(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'))
+    h.dispatch(outside, new h.FakeEvent('pointerdown'))
+    assert.equal(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'), false)
+
+    // 3. Another [aria-haspopup] trigger click dismisses.
+    h.trigger.click()
+    assert.ok(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'))
+    h.dispatch(otherTrigger, new h.FakeEvent('click'))
+    assert.equal(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'), false)
+
+    // 4. Re-clicking trigger while open toggles closed.
+    h.trigger.click()
+    assert.ok(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'))
+    h.trigger.click()
+    assert.equal(h.body.children.some((el) => el.dataset.mobileNav === 'file-picker-backdrop'), false)
+  } finally {
+    h.dispose()
+  }
 })

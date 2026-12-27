@@ -2,13 +2,13 @@
 // 「打开如图里面的功能，需要点击那些加黑字体才行」）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { decidePluginCardTap } from '../src/client/core/plugin-card-tap-core.ts'
 
-const CORE = readFileSync(fileURLToPath(new URL('../src/client/core/plugin-card-tap-core.ts', import.meta.url)), 'utf8')
-const EFFECT = readFileSync(fileURLToPath(new URL('../src/client/effects/plugin-card-tap.ts', import.meta.url)), 'utf8')
+const EFFECT_PATH = fileURLToPath(new URL('../src/client/effects/plugin-card-tap.ts', import.meta.url))
 const ENTRY = readFileSync(fileURLToPath(new URL('../src/client/index.tsx', import.meta.url)), 'utf8')
+const LAYOUT_CSS = readFileSync(fileURLToPath(new URL('../src/client/styles/layout.css.ts', import.meta.url)), 'utf8')
 const HEADER_INTRO = readFileSync(fileURLToPath(new URL('../src/client/effects/plugin-header-intro.ts', import.meta.url)), 'utf8')
 
 test('a tap on the description/icon/blank forwards to the host open button', () => {
@@ -25,18 +25,19 @@ test('the switch and any other control keep their own clicks', () => {
   assert.equal(decidePluginCardTap({ insideOpen: false, onInteractive: true }), 'ignore')
 })
 
-test('the effect targets the host entry roots and forwards in the capture phase', () => {
-  // 三种根都要在。2026-10-08 店主截图定位：宿主「官方」组 = 包卡片（有开关）+ item 卡（无开关），
-  // 第一版只写了前两种，于是 `li[data-plugin-item]` 那四张（终端 / Agent 循环 / 子智能体 /
-  // 网页搜索）仍然只有加黑标题能点。
-  assert.match(EFFECT, /const CARD = 'li\[data-plugin-package\], li\[data-plugin-row\], li\[data-plugin-item\]'/, '三种条目根（包卡片 / 行式 / item 卡）都锚稳定标记')
-  assert.match(EFFECT, /li\[data-plugin-item\]/, 'item 卡根必须在选择器里')
-  assert.match(EFFECT, /const OPEN = 'button\[class\*="_cardOpen"\], button\[class\*="_rowOpen"\]'/, '打开按钮锚语义化 class 子串（item 卡的标题按钮同样是 CardHead 的 cardOpen）')
-  assert.match(EFFECT, /role="switch"/, '开关必须在放过清单里')
-  assert.match(EFFECT, /document\.addEventListener\('click', onClick, true\)/, '捕获期监听')
-  assert.match(EFFECT, /event\.preventDefault\(\)\s*\n\s*open\.click\(\)/, '转发前先掐掉本次点击的默认行为')
-  assert.match(EFFECT, /installMobileEffect\(ctx, 'dsh-web-mobile: plugin card tap'/, '手机档门控（桌面零影响）')
-  assert.match(ENTRY, /installPluginCardTap\(ctx\)/, '已接进客户端入口')
+test('JS click forwarding is retired from index.tsx while CSS overlay z-index stays intact', () => {
+  assert.equal(existsSync(EFFECT_PATH), false, 'effects/plugin-card-tap.ts 已退场删除')
+  assert.doesNotMatch(ENTRY, /installPluginCardTap|plugin-card-tap/, '客户端入口不再引用或调用 installPluginCardTap')
+  assert.match(
+    LAYOUT_CSS,
+    /li\[data-plugin-package\] button\[class\*="_cardOpen"\]::after,[\s\S]*?li\[data-plugin-row\] button\[class\*="_rowOpen"\]::after,[\s\S]*?li\[data-plugin-item\] button\[class\*="_cardOpen"\]::after\s*\{[^}]*z-index:\s*1;/,
+    'layout.css.ts 保留 _cardOpen::after / _rowOpen::after 的 z-index: 1 覆盖层',
+  )
+  assert.match(
+    LAYOUT_CSS,
+    /li\[data-plugin-package\] :is\(button:not\(\[class\*="_cardOpen"\]\), a, input\),[\s\S]*?li\[data-plugin-row\] :is\(button:not\(\[class\*="_rowOpen"\]\), a, input\),[\s\S]*?li\[data-plugin-item\] :is\(button:not\(\[class\*="_cardOpen"\]\), a, input\)\s*\{[^}]*z-index:\s*2;/,
+    'layout.css.ts 保留卡片内开关与链接的 z-index: 2 抬升',
+  )
 })
 
 test('the plugin-manager header intro stays interactive while the title scrolls (2026-12-20)', () => {

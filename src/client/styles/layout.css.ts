@@ -1308,7 +1308,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     animation: dsh-web-mobile-fade .18s var(--ds-ease-out, ease-in-out);
   }
   @media (prefers-reduced-motion: reduce) {
-    [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet],
     [data-mobile-nav-modal-overlay="settings"] > [class*="_mask"] {
       animation: none !important;
     }
@@ -1333,41 +1332,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     margin-right: 0 !important;
     touch-action: none !important;
   }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"] {
-    flex: 1 1 auto;
-    min-width: 0;
-    flex-direction: row !important;
-    flex-wrap: nowrap !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    gap: 6px;
-    margin-right: 42px;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"]::-webkit-scrollbar {
-    height: 2px !important;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"]::-webkit-scrollbar-thumb {
-    background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .22)) !important;
-    border-radius: 1px !important;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navList"]::-webkit-scrollbar-track {
-    background: transparent !important;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navCell"] {
-    flex: 0 0 auto !important;
-    white-space: nowrap !important;
-    padding: 6px 8px !important;
-    gap: 6px !important;
-    font-size: 13px !important;
-    justify-content: flex-start !important;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :first-child [class*="_navCell"] svg {
-    width: 14px !important;
-    height: 14px !important;
-    flex: none !important;
-  }
   [data-shortcut-modal="settings"] [data-slot="settings.action"] {
     display: none !important;
   }
@@ -1391,13 +1355,6 @@ export const LAYOUT_CSS = `/* ---------- mobile-only layout (narrow viewport AND
     gap: 6px;
     padding: 10px 8px;
     min-height: 0;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :last-child {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  [data-shortcut-modal="settings"][data-mobile-nav-settings-sheet] > :last-child > :last-child {
-    padding: 0 12px 24px;
   }
   /* Shortcuts modal: top-anchored sheet sized off --dsh-web-mobile-vh (no keyboard resize jump),
      no fade animation, and search row hidden on phones to prevent autofocus IME flash. */

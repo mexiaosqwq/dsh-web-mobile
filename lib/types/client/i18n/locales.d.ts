@@ -24,8 +24,6 @@ export declare const zh: {
     readonly fileUpload: "添加文件";
     readonly fileUploadImage: "上传图片";
     readonly fileUploadAttachment: "上传附件";
-    readonly previewFullscreen: "全屏预览";
-    readonly previewExitFullscreen: "退出全屏";
     readonly questionExpand: "展开回答";
     readonly questionCollapse: "收起回答";
     readonly deleteSession: "删除会话";

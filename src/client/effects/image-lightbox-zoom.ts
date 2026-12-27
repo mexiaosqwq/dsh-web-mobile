@@ -288,6 +288,10 @@ export function createImageLightboxZoomTask(): ReconcilerTask {
           clearImage()
           image = found.image
           zoom = identityZoom()
+          pointers.clear()
+          pan = null
+          pinch = null
+          lastTap = null
           image.style.transformOrigin = '50% 50%'
           image.style.willChange = 'transform'
         }

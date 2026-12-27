@@ -172,13 +172,10 @@ export const COMPAT_CSS = `@media (width < 768px) and (pointer: coarse) {
   [data-mobile-nav="stats-ring"] [class*="_track"] {
     stroke: color-mix(in srgb, var(--dsw-alias-label-primary, #000) 25%, transparent) !important;
   }
-  /* Plugin-owned reserves hold space while host React nodes stay in place (#104). */
-  [data-mobile-nav="stats-ring-reserve"],
-  [data-mobile-nav="stats-tps-reserve"] {
+  /* Plugin-owned reserve holds space while host React node stays in place (#104). */
+  [data-mobile-nav="stats-ring-reserve"] {
     visibility: hidden !important;
     pointer-events: none !important;
-  }
-  [data-mobile-nav="stats-ring-reserve"] {
     flex: 0 0 auto !important;
     display: inline-block !important;
     width: 18px !important;
@@ -186,28 +183,7 @@ export const COMPAT_CSS = `@media (width < 768px) and (pointer: coarse) {
     margin: 0 2px 0 0 !important;
     padding: 0 !important;
   }
-  [data-mobile-nav="stats-tps"] {
-    display: flex !important;
-    flex-flow: row nowrap !important;
-    align-items: center !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    font-size: 10px !important;
-    line-height: 18px !important;
-    white-space: nowrap !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-  }
-  [data-mobile-nav="stats-tps"] * {
-    white-space: nowrap !important;
-  }
-  [data-mobile-nav="stats-tps"] span {
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    min-width: 0 !important;
-  }
-  [data-mobile-nav="stats-ring-dock"],
-  [data-mobile-nav="stats-tps-row"] {
+  [data-mobile-nav="stats-ring-dock"] {
     position: relative;
   }
 
@@ -271,20 +247,6 @@ export const COMPAT_CSS = `@media (width < 768px) and (pointer: coarse) {
     border-radius: 999px;
     background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .22)) !important;
     pointer-events: none;
-  }
-  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"] {
-    scrollbar-width: thin !important;
-    scrollbar-color: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, .3)) transparent !important;
-  }
-  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"]::-webkit-scrollbar {
-    width: 4px !important;
-  }
-  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"]::-webkit-scrollbar-thumb {
-    background: var(--dsw-alias-label-tertiary, rgba(0, 0, 0, .3)) !important;
-    border-radius: 999px !important;
-  }
-  [role="menu"][data-mobile-nav-preset-menu] [class*="_viewport_"]::-webkit-scrollbar-track {
-    background: transparent !important;
   }
 
   /* ---------- File share (effects/file-share.ts) ---------- */

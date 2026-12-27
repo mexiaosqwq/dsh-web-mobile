@@ -64,6 +64,30 @@ const DOWNLOADS_SVG = '<svg width="16" height="16" viewBox="0 0 16 16" fill="non
   + '<path d="M8 4.6V8l2.2 1.6" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>'
   + '</svg>'
 
+function asElement(value: unknown): Element | null {
+  if (value === null || typeof value !== 'object') return null
+  if (typeof Element !== 'undefined') return value instanceof Element ? value : null
+  return typeof (value as { closest?: unknown }).closest === 'function' ? (value as Element) : null
+}
+
+function isNodeLike(value: unknown): value is Node {
+  if (value === null || typeof value !== 'object') return false
+  return typeof Node === 'undefined' || value instanceof Node
+}
+
+function containsTarget(container: Element | null, target: unknown): boolean {
+  if (container === null || target === null || target === undefined) return false
+  return container === target || (typeof container.contains === 'function' && container.contains(target as Node))
+}
+
+function focusEl(target: unknown): void {
+  if (target === null || target === undefined || typeof target !== 'object') return
+  const el = target as { disabled?: boolean; focus?: (opts?: FocusOptions) => void }
+  if (el.disabled === true) return
+  if (typeof document.contains === 'function' && !document.contains(target as Node)) return
+  el.focus?.({ preventScroll: true })
+}
+
 /**
  * The drawer's brand-row download menu (replaces the footer pill; issue #225).
  *
@@ -85,27 +109,14 @@ export function createDrawerSessionLogTask(ctx: ClientContext): ReconcilerTask {
   let unsubscribe: (() => void) | null = null
   let menu: HTMLDivElement | null = null
   let exportItem: HTMLButtonElement | null = null
-  let onDocPointerDown: ((event: PointerEvent) => void) | null = null
-  let onKeyDown: ((event: KeyboardEvent) => void) | null = null
-  let frameObserver: MutationObserver | null = null
-  let onViewportChange: (() => void) | null = null
+  const menuTeardown: Array<() => void> = []
 
   /** Close the menu and drop every listener it installed. Safe to call twice. */
   const closeMenu = (): void => {
+    for (const off of menuTeardown.splice(0)) off()
     menu?.remove()
     menu = null
     exportItem = null
-    if (onDocPointerDown !== null) document.removeEventListener('pointerdown', onDocPointerDown, true)
-    onDocPointerDown = null
-    if (onKeyDown !== null) document.removeEventListener('keydown', onKeyDown, true)
-    onKeyDown = null
-    frameObserver?.disconnect()
-    frameObserver = null
-    if (onViewportChange !== null) {
-      window.removeEventListener('resize', onViewportChange)
-      window.removeEventListener('orientationchange', onViewportChange)
-    }
-    onViewportChange = null
     button?.setAttribute('aria-expanded', 'false')
   }
 
@@ -136,20 +147,35 @@ export function createDrawerSessionLogTask(ctx: ClientContext): ReconcilerTask {
       closeMenu()
       return
     }
+    const trigger = button
     const panel = document.createElement('div')
     panel.dataset.mobileNav = 'session-log-menu'
     panel.setAttribute('role', 'menu')
     panel.setAttribute('aria-label', t('downloadMenu'))
+
+    const items: HTMLButtonElement[] = []
+    let walkIndex: number | null = null
+    const enabledItems = (): HTMLButtonElement[] =>
+      items.filter((item) => !item.disabled && item.getAttribute('aria-disabled') !== 'true')
+    const refocusAfterSelection = (): void => {
+      queueMicrotask(() => {
+        if (typeof document === 'undefined') return
+        const active = document.activeElement ?? null
+        if (active === null || active === document.body || containsTarget(panel, active)) focusEl(trigger)
+      })
+    }
 
     const exportButton = makeItem(t('sessionLog'), 'session-log-export', DOWNLOAD_SVG)
     exportButton.disabled = sessionId() === undefined
     exportButton.addEventListener('click', () => {
       const id = sessionId()
       closeMenu()
+      refocusAfterSelection()
       if (id === undefined) return
       ctx.sessionLogDownload.download(id as unknown as DownloadSessionId)
     })
     panel.appendChild(exportButton)
+    items.push(exportButton)
     exportItem = exportButton
 
     const bridge = (window as DshaWindow).DSHA
@@ -158,47 +184,128 @@ export function createDrawerSessionLogTask(ctx: ClientContext): ReconcilerTask {
       downloadsButton.addEventListener('click', () => {
         const pending = bridge?.openDownloads?.()
         closeMenu()
+        refocusAfterSelection()
         if (pending !== undefined) void pending.catch(() => {})
       })
       panel.appendChild(downloadsButton)
+      items.push(downloadsButton)
     }
 
     document.body.appendChild(panel)
     menu = panel
     placeMenu()
-    button.setAttribute('aria-expanded', 'true')
+    trigger.setAttribute('aria-expanded', 'true')
 
-    onDocPointerDown = (event: PointerEvent): void => {
+    const onDocPointerDown = (event: PointerEvent): void => {
       const target = event.target
-      if (!(target instanceof Node)) return
-      if (panel.contains(target)) return
-      if (button !== null && (target === button || button.contains(target))) return
+      if (!isNodeLike(target) || containsTarget(panel, target) || containsTarget(trigger, target)) return
       closeMenu()
     }
-    document.addEventListener('pointerdown', onDocPointerDown, true)
-
-    onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
+    const onOtherTrigger = (event: MouseEvent): void => {
+      const other = asElement(event.target)?.closest('[aria-haspopup]') ?? null
+      if (other === null || containsTarget(panel, other) || containsTarget(trigger, other)) return
+      closeMenu()
+    }
+    const onWindowBlur = (): void => {
+      if (typeof HTMLIFrameElement !== 'undefined' && document.activeElement instanceof HTMLIFrameElement) closeMenu()
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+      if (event.key === 'Escape' && !event.shiftKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (event.repeat) return
+        closeMenu()
+        focusEl(trigger)
+        return
+      }
+      const focused = document.activeElement ?? null
+      const insideMenu = focused !== null && containsTarget(panel, focused)
+      const anchored = insideMenu || (focused !== null && containsTarget(trigger, focused)) || focused === null || focused === document.body
+      if (!anchored) return
+      const enabled = enabledItems()
+      if (event.key === 'Tab') {
+        if (event.shiftKey) {
+          event.preventDefault()
+          event.stopPropagation()
+          closeMenu()
+          focusEl(trigger)
+          return
+        }
+        const focusedItem = items.find((item) => item === focused)
+        if (focusedItem !== undefined) {
+          event.preventDefault()
+          event.stopPropagation()
+          if (focusedItem.disabled || focusedItem.getAttribute('aria-disabled') === 'true') {
+            closeMenu()
+            focusEl(trigger)
+          } else focusedItem.click()
+          return
+        }
+        if (enabled.length > 0) {
+          event.preventDefault()
+          event.stopPropagation()
+          walkIndex = 0
+          focusEl(enabled[0])
+        }
+        return
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || enabled.length === 0) return
+      const index = focused !== null ? enabled.indexOf(focused as HTMLButtonElement) : -1
+      const from = index >= 0 ? index : walkIndex
+      const next = event.key === 'Home' ? 0
+        : event.key === 'End' ? enabled.length - 1
+          : from === null
+            ? (event.key === 'ArrowDown' ? 0 : enabled.length - 1)
+            : (from + (event.key === 'ArrowDown' ? 1 : -1) + enabled.length) % enabled.length
       event.preventDefault()
-      closeMenu()
+      event.stopPropagation()
+      walkIndex = next
+      focusEl(enabled[next])
     }
+
+    document.addEventListener('pointerdown', onDocPointerDown, true)
+    document.addEventListener('click', onOtherTrigger, true)
     document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('blur', onWindowBlur)
+    menuTeardown.push(
+      () => document.removeEventListener('pointerdown', onDocPointerDown, true),
+      () => document.removeEventListener('click', onOtherTrigger, true),
+      () => document.removeEventListener('keydown', onKeyDown, true),
+      () => window.removeEventListener('blur', onWindowBlur),
+    )
 
     // A drawer close must take the menu with it (it is a body portal and
     // would otherwise be left floating over the conversation).
     const frame = getFrame()
     if (frame !== null) {
-      frameObserver = new MutationObserver((): void => {
+      const frameObserver = new MutationObserver((): void => {
         if (frame.hasAttribute('data-sidebar-collapsed')) closeMenu()
       })
       frameObserver.observe(frame, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] })
+      menuTeardown.push(() => frameObserver.disconnect())
     }
 
-    onViewportChange = (): void => { placeMenu() }
+    const onViewportChange = (): void => { placeMenu() }
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('orientationchange', onViewportChange)
+    menuTeardown.push(() => {
+      window.removeEventListener('resize', onViewportChange)
+      window.removeEventListener('orientationchange', onViewportChange)
+    })
 
-    window.setTimeout(() => { exportButton.focus({ preventScroll: true }) }, 0)
+    let focusDone = false
+    const focusTimer = window.setTimeout(() => {
+      focusDone = true
+      const first = enabledItems()[0]
+      if (first !== undefined && !containsTarget(panel, document.activeElement ?? null)) {
+        walkIndex = 0
+        focusEl(first)
+      }
+    }, 0)
+    menuTeardown.push(() => {
+      if (!focusDone) (window.clearTimeout ?? clearTimeout)(focusTimer)
+    })
   }
 
   /** Keep the export row's disabled state in step with the current session. */

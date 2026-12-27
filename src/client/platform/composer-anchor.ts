@@ -68,6 +68,14 @@ export function isRingCandidate(child: Element, stats: Element): boolean {
   return hasProgressRing(child)
 }
 
+function isForeignPluginNode(element: Element): boolean {
+  const matcher = (element as Element).matches
+  if (typeof matcher === 'function') {
+    return matcher.call(element, '[data-mobile-nav]:not([data-mobile-nav="stats-ring"])')
+  }
+  return typeof element.hasAttribute === 'function' && element.hasAttribute('data-mobile-nav')
+}
+
 /**
  * Locate the ring by HIERARCHY first, geometry only as a tie-break.
  *
@@ -90,7 +98,7 @@ export function locateRing(stats: Element): { dock: Element; ring: Element } | n
   const dock = stats.closest('[data-composer-dock]')
   if (dock !== null) {
     const siblings = [...dock.children].filter((child) =>
-      !child.contains(stats) && !carriesComposer(child) && !child.hasAttribute('data-mobile-nav'),
+      !child.contains(stats) && !carriesComposer(child) && !isForeignPluginNode(child),
     )
     const ring = siblings.find(hasProgressRing) ?? (siblings.length === 1 ? siblings[0] : undefined)
     if (ring !== undefined) return { dock, ring }

@@ -42,17 +42,10 @@ const ALL_MARKERS = [
   'data-mobile-nav-preset-menu',
   'data-mobile-nav-has-stat',
   'data-mobile-nav-ring-host',
-  'data-mobile-nav-settings-sheet',
   'data-mobile-nav-plain-modal',
   'data-mobile-nav-modal-overlay',
   'data-mobile-nav-foreign-overlay',
 ] as const
-
-const isSheetShaped = (node: Element, hasCloseBtn: boolean): boolean =>
-  hasCloseBtn &&
-  node.querySelector('[role="navigation"]') === null &&
-  node.querySelector('[class*="ZuhsRW"]') === null &&
-  node.getAttribute('data-shortcut-modal') !== 'shortcuts'
 
 export function createHasGateMarkersTask(): ReconcilerTask {
   const stamped = new Map<string, Set<Element>>()
@@ -193,10 +186,10 @@ export function createHasGateMarkersTask(): ReconcilerTask {
     const drawer = getDrawer()
     for (const modal of document.querySelectorAll('[aria-modal="true"]')) {
       if (drawer !== null && drawer.contains(modal)) continue
-      const hasCloseBtn = modal.querySelector(':scope > :first-child > :last-child > button') !== null
-      if (isSheetShaped(modal, hasCloseBtn)) mark('data-mobile-nav-settings-sheet', modal)
-      else if (!hasCloseBtn) mark('data-mobile-nav-plain-modal', modal)
       const kind = modal.getAttribute('data-shortcut-modal')
+      if (kind !== 'settings' && kind !== 'shortcuts') {
+        mark('data-mobile-nav-plain-modal', modal)
+      }
       if ((kind === 'settings' || kind === 'shortcuts') && modal.parentElement !== null) {
         bucket('data-mobile-nav-modal-overlay').add(modal.parentElement)
         if (modal.parentElement.getAttribute('data-mobile-nav-modal-overlay') !== kind) {

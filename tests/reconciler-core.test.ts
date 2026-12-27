@@ -10,6 +10,7 @@ import {
   TREE_MUTATION_SCOPE,
 } from '../src/client/core/reconciler-core.ts'
 import type { FrameRequest, ReconcilerCore, ReconcilerTask } from '../src/client/core/reconciler-core.ts'
+import { addReconcilerTask, installReconciler } from '../src/client/effects/reconciler-adapter.ts'
 
 interface Harness {
   core: ReconcilerCore
@@ -284,9 +285,6 @@ const EXPECTED_SCOPES: Record<string, string[]> = {
   'drawer-session-log': ['*'],
   // 2026-10-20：抽屉一键设置齿轮（宿主 React 重建账户行后幂等重挂）。
   'drawer-quick-settings': ['*'],
-  // 2026-11-15：抽屉品牌行的手势开关（issue #297）。与上一行同型——宿主重建
-  // logo 行后幂等重挂，按钮状态由 ensure() 重新读一次偏好再发布，故只吃树键。
-  'gesture-toggle': ['*'],
   'stats-line': ['*', TEXT_MUTATION_SCOPE],
   'drawer-layer': ['*', 'data-sidebar-collapsed', 'data-phase'],
   'panel-back-exit': ['*', 'class', 'data-sidebar-collapsed'],
@@ -435,5 +433,238 @@ test('coverage routing: a text-only burst still wakes every text reader', () => 
     'header-metrics reads structure (its geometry runs on ResizeObserver), so a text burst must not wake it')
   for (const key of attributeKeys(table)) {
     assert.deepEqual(burst(key), tasksDeclaring(key), `${key} must wake exactly its declared tasks`)
+  }
+})
+
+// ---------------------------------------------------------------------------
+// 5A: Scoped per-root observers (frame, dock/stats, body portal) + rebind + 2x teardown
+// ---------------------------------------------------------------------------
+
+test('adapter 5A: never observes documentElement; binds per-root local observers with clean 2x teardown', () => {
+  const adapter = readFileSync(ADAPTER, 'utf8')
+  assert.doesNotMatch(adapter, /observe\(\s*document\.documentElement/)
+
+  const g = globalThis as unknown as Record<string, unknown>
+  const saved = {
+    document: g.document,
+    window: g.window,
+    Element: g.Element,
+    MutationObserver: g.MutationObserver,
+    requestAnimationFrame: g.requestAnimationFrame,
+    cancelAnimationFrame: g.cancelAnimationFrame,
+  }
+
+  class MiniElement {
+    tagName: string
+    attrs = new Map<string, string>()
+    children: MiniElement[] = []
+    parentElement: MiniElement | null = null
+    constructor(tag = 'div', attrs: Record<string, string> = {}) {
+      this.tagName = tag
+      for (const [k, v] of Object.entries(attrs)) this.attrs.set(k, v)
+    }
+    get isConnected(): boolean {
+      let cur: MiniElement | null = this
+      while (cur !== null) {
+        if (cur === docEl) return true
+        cur = cur.parentElement
+      }
+      return false
+    }
+    append(...nodes: MiniElement[]): void {
+      for (const n of nodes) {
+        n.parentElement = this
+        this.children.push(n)
+      }
+    }
+    replaceWith(next: MiniElement): void {
+      if (this.parentElement === null) return
+      const idx = this.parentElement.children.indexOf(this)
+      if (idx >= 0) this.parentElement.children.splice(idx, 1, next)
+      next.parentElement = this.parentElement
+      this.parentElement = null
+    }
+    matches(sel: string): boolean {
+      return sel.split(',').some((part) => {
+        const s = part.trim()
+        const m = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(s)
+        if (m === null) return false
+        const actual = this.attrs.get(m[1]!)
+        return m[2] === undefined ? actual !== undefined : actual === m[2]
+      })
+    }
+    closest(sel: string): MiniElement | null {
+      let cur: MiniElement | null = this
+      while (cur !== null) {
+        if (cur.matches(sel)) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    querySelector(sel: string): MiniElement | null {
+      for (const child of this.children) {
+        if (child.matches(sel)) return child
+        const deep = child.querySelector(sel)
+        if (deep !== null) return deep
+      }
+      return null
+    }
+  }
+
+  interface RecordedObserver {
+    cb: (records: MutationRecord[]) => void
+    target: unknown
+    options: MutationObserverInit | null
+    active: boolean
+  }
+  const observers: RecordedObserver[] = []
+  const disconnectedTargets: unknown[] = []
+  class FakeMutationObserver {
+    rec: RecordedObserver
+    constructor(cb: (records: MutationRecord[]) => void) {
+      this.rec = { cb, target: null, options: null, active: false }
+      observers.push(this.rec)
+    }
+    observe(target: unknown, options?: MutationObserverInit): void {
+      this.rec.target = target
+      this.rec.options = options ?? null
+      this.rec.active = true
+    }
+    disconnect(): void {
+      if (this.rec.active) disconnectedTargets.push(this.rec.target)
+      this.rec.active = false
+    }
+  }
+
+  const docEl = new MiniElement('html')
+  const body = new MiniElement('body')
+  docEl.append(body)
+  let frame = new MiniElement('div', { 'data-mobile-nav': 'frame' })
+  const chatFlow = new MiniElement('div', { 'data-chat-flow': '' })
+  const chatText = { parentElement: chatFlow } as unknown as Node
+  const dock = new MiniElement('div', { 'data-composer-dock': '' })
+  const stats = new MiniElement('span', { 'data-mobile-nav': 'stats' })
+  const statsText = { parentElement: stats } as unknown as Node
+  dock.append(stats)
+  frame.append(chatFlow, dock)
+  body.append(frame)
+
+  let rafQueue: Array<() => void> = []
+  let rafId = 1
+  const flushRaf = (): void => {
+    const batch = rafQueue
+    rafQueue = []
+    for (const fn of batch) fn()
+  }
+
+  g.Element = MiniElement
+  g.MutationObserver = FakeMutationObserver
+  g.requestAnimationFrame = (fn: () => void) => { rafQueue.push(fn); return rafId++ }
+  g.cancelAnimationFrame = () => { rafQueue = [] }
+  g.window = {
+    matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }),
+  }
+  g.document = {
+    documentElement: docEl,
+    body,
+    querySelector: (sel: string) => docEl.querySelector(sel),
+  }
+
+  const statsRuns: number[] = []
+  const headerRuns: number[] = []
+  const portalRuns: number[] = []
+  let statsDisposes = 0
+  const removeStats = addReconcilerTask({
+    name: 'test-stats',
+    scopes: ['*', TEXT_MUTATION_SCOPE],
+    ensure: () => { statsRuns.push(statsRuns.length) },
+    dispose: () => { statsDisposes += 1 },
+  })
+  const removeHeader = addReconcilerTask({
+    name: 'test-header',
+    scopes: ['*'],
+    ensure: () => { headerRuns.push(headerRuns.length) },
+    dispose: () => {},
+  })
+  const removePortal = addReconcilerTask({
+    name: 'test-portal',
+    scopes: ['*'],
+    ensure: () => { portalRuns.push(portalRuns.length) },
+    dispose: () => {},
+  })
+
+  try {
+    const makeCtx = () => {
+      const cleanups: Array<() => void> = []
+      return {
+        ctx: { effect: (fn: () => (() => void) | undefined) => { const c = fn(); if (c) cleanups.push(c) } },
+        teardown: () => { for (const c of cleanups.splice(0).reverse()) c() },
+      }
+    }
+
+    // Cycle 1
+    const c1 = makeCtx()
+    const stop1 = installReconciler(c1.ctx as never)
+    const activeObs = () => observers.filter((o) => o.active)
+    assert.equal(activeObs().some((o) => o.target === docEl), false, 'never observes documentElement')
+    const frameObs1 = activeObs().find((o) => o.target === frame)
+    const bodyObs1 = activeObs().find((o) => o.target === body)
+    const textObs1 = activeObs().find((o) => o.target === dock)
+    assert.ok(frameObs1 !== undefined, 'frameObserver bound to frame')
+    assert.equal(frameObs1.options?.characterData ?? false, false, 'frameObserver must not watch characterData')
+    assert.ok(bodyObs1 !== undefined && bodyObs1.options?.subtree === false, 'bodyObserver must use subtree: false')
+    assert.ok(textObs1 !== undefined && textObs1.options?.characterData === true, 'textObserver scoped to dock')
+
+    // characterData on dock wakes stats ONLY (not header)
+    const statsBeforeText = statsRuns.length
+    const headerBeforeText = headerRuns.length
+    textObs1.cb([{ type: 'characterData', target: statsText, attributeName: null } as unknown as MutationRecord])
+    flushRaf()
+    assert.equal(statsRuns.length, statsBeforeText + 1)
+    assert.equal(headerRuns.length, headerBeforeText, 'text mutation on dock must not wake tree-only tasks')
+
+    // chat-flow mutations on frame are dropped
+    const headerBeforeFlow = headerRuns.length
+    frameObs1.cb([{ type: 'childList', target: chatFlow, attributeName: null } as unknown as MutationRecord])
+    frameObs1.cb([{ type: 'characterData', target: chatText, attributeName: null } as unknown as MutationRecord])
+    flushRaf()
+    assert.equal(headerRuns.length, headerBeforeFlow, 'chat-flow mutations must not wake tasks')
+
+    // Portal added directly under body wakes portal task
+    const portalBefore = portalRuns.length
+    bodyObs1.cb([{ type: 'childList', target: body, attributeName: null } as unknown as MutationRecord])
+    flushRaf()
+    assert.equal(portalRuns.length, portalBefore + 1)
+
+    // Frame replaced under body -> bodyObserver automatically re-binds frameObserver & textObserver
+    const newFrame = new MiniElement('div', { 'data-sidebar-drawer': '' })
+    const newDock = new MiniElement('div', { 'data-composer-dock': '' })
+    newFrame.append(newDock)
+    frame.replaceWith(newFrame)
+    bodyObs1.cb([{ type: 'childList', target: body, attributeName: null } as unknown as MutationRecord])
+    flushRaf()
+    assert.ok(disconnectedTargets.includes(frame), 'old frameObserver disconnected on frame replacement')
+    assert.ok(activeObs().some((o) => o.target === newFrame), 'new frame bound automatically')
+    assert.ok(activeObs().some((o) => o.target === newDock), 'new dock bound automatically')
+
+    // Unmount 1
+    c1.teardown()
+    stop1()
+    assert.equal(activeObs().length, 0, 'unmount 1 disconnects every observer')
+    assert.equal(statsDisposes, 1)
+
+    // Cycle 2
+    const c2 = makeCtx()
+    const stop2 = installReconciler(c2.ctx as never)
+    assert.ok(activeObs().some((o) => o.target === newFrame), 'mount 2 re-arms observers')
+    c2.teardown()
+    stop2()
+    assert.equal(activeObs().length, 0, 'unmount 2 disconnects every observer cleanly')
+    assert.equal(statsDisposes, 2)
+  } finally {
+    removeStats()
+    removeHeader()
+    removePortal()
+    Object.assign(globalThis, saved)
   }
 })
