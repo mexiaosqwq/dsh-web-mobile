@@ -84,7 +84,10 @@ test('the 16px floor is scoped to the iOS marker and to text-entry fields', () =
   assert.equal(editable, 'html[data-mobile-nav-ios] [contenteditable]:not([contenteditable="false"])')
   // The floor lives inside the mobile branch, like every other mobile rule.
   assert.match(MISC_CSS, /^@media \(width < 768px\) and \(pointer: coarse\) \{/)
-  assert.ok(MISC_CSS.indexOf('data-mobile-nav-ios') < MISC_CSS.indexOf('@media (width >= 768px)'))
+  const uncommentedMisc = MISC_CSS.replace(/\/\*[\s\S]*?\*\//g, '')
+  const iosAt = uncommentedMisc.indexOf('html[data-mobile-nav-ios]')
+  const desktopAt = uncommentedMisc.indexOf('@media (width >= 768px)')
+  assert.ok(iosAt >= 0 && desktopAt > iosAt)
 })
 
 test('root and drawer keep pinch-zoom while still refusing horizontal pan', () => {

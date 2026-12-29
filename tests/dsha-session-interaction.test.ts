@@ -55,7 +55,7 @@ test('长按不再是交互：改名只走常显的 ⋯ 菜单，pointerdown 不
   assert.equal(CHROME.includes('LONG_PRESS_MS'), false)
   // 重命名的入口 = 常显的 ⋯ 菜单（layout.css），一步可达。
   assert.match(
-    readFileSync(join(ROOT, 'src/client/styles/layout.css.ts'), 'utf8'),
+    LAYOUT_CSS,
     /\[class\*="_rowActions"\] \{\s*display: inline-flex !important;/,
   )
 })

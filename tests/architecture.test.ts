@@ -159,22 +159,30 @@ test('R4 core 纯度：不得出现 DOM 全局', () => {
 })
 
 test('R5/R6/R7 债务只许缩短：模块级状态、文件行数、入口内联业务', () => {
+  const stateCounts = new Map<string, number>()
   const overState = []
   for (const file of FILES) {
-    const count = (source.get(file).match(/^(?:let|var)\s+\w+/gm) ?? []).length
+    const count = (source.get(file).match(/^(?:export\s+)?(?:let|var)\s+\w+/gm) ?? []).length
+    stateCounts.set(rel(file), count)
     const allowed = DEBT.moduleState[rel(file)] ?? 0
     if (count > allowed) overState.push(`${rel(file)}: ${count} > ${allowed}`)
   }
   assert.deepEqual(overState, [], '新增模块级可变状态——改为每次 apply 拥有的实例对象（见架构标准 §2）')
+  const staleState = Object.keys(DEBT.moduleState).filter((f) => (stateCounts.get(f) ?? 0) === 0)
+  assert.deepEqual(staleState, [], 'DEBT.moduleState 台账过期：这些文件已零模块级状态，请从台账删除')
 
+  const lineCounts = new Map<string, number>()
   const overSize = []
   for (const file of FILES) {
     if (/styles\/.*\.css\.ts$/.test(rel(file))) continue
     const lines = source.get(file).split('\n').length
+    lineCounts.set(rel(file), lines)
     const allowed = DEBT.bigFiles[rel(file)] ?? LINE_BUDGET
     if (lines > allowed) overSize.push(`${rel(file)}: ${lines} > ${allowed}`)
   }
   assert.deepEqual(overSize, [], `非 CSS 模块不得超过 ${LINE_BUDGET} 行（拆到 platform/ 或按职责分文件）`)
+  const staleBig = Object.keys(DEBT.bigFiles).filter((f) => (lineCounts.get(f) ?? 0) <= LINE_BUDGET)
+  assert.deepEqual(staleBig, [], `DEBT.bigFiles 台账过期：这些文件已 ≤ ${LINE_BUDGET} 行，请从台账删除`)
 
   const entry = source.get(join(SRC, 'client/index.tsx'))
   const inline = (entry.match(/querySelectorAll|querySelector\(/g) ?? []).length

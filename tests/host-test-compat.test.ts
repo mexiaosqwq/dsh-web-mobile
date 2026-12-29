@@ -1,7 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import vm from 'node:vm'
 import ts from 'typescript'
 import { createStatsLineTask } from '../src/client/effects/stats-line.ts'
 import { installFocusGestureGuard } from '../src/client/effects/focus-gesture-guard.ts'
@@ -51,7 +50,6 @@ function statsFixture(initialRing = true) {
     counts, task,
     moveReserve: dx => { reserveRect = { ...reserveRect, left: reserveRect.left + dx } },
     replaceRing: () => { dock.children = [holder, makeRing()] },
-    removeRing: () => { dock.children = [holder] },
     restore: () => Object.assign(globalThis, before),
   }
 }
@@ -150,7 +148,9 @@ test('DSHA shortcut guard only suppresses first automatic focus and releases on 
       querySelectorAll: () => [],
       querySelector: () => null,
       addEventListener: (type: string, fn: (e: Event) => void) => listeners.set(type, fn),
-      removeEventListener: (type: string) => listeners.delete(type),
+      removeEventListener: (type: string, fn: (e: Event) => void) => {
+        if (listeners.get(type) === fn) listeners.delete(type)
+      },
     },
   })
 

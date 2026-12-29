@@ -156,7 +156,9 @@ function withFakeDom(
       return null
     },
     addEventListener: (type: string, fn: EventListener) => listeners.set(type, fn),
-    removeEventListener: (type: string) => listeners.delete(type),
+    removeEventListener: (type: string, fn: EventListener) => {
+      if (listeners.get(type) === fn) listeners.delete(type)
+    },
   }
 
   const cleanups: Array<() => void> = []

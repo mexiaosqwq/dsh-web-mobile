@@ -58,7 +58,7 @@ function scopedRules(source: string): ScopedRule[] {
   return out
 }
 
-const inPhone = (r: ScopedRule) => r.scopes.length >= 2 && r.scopes.includes(PHONE_SCOPE)
+const inPhone = (r: ScopedRule) => r.scopes.filter((s) => s === PHONE_SCOPE).length >= 2
 const inSharedMobile = (r: ScopedRule) => r.scopes.length === 1 && r.scopes[0] === MOBILE_SCOPE
 
 function phoneDecl(rules: ScopedRule[], selNeedle: string, declNeedle: string): boolean {
@@ -444,9 +444,9 @@ test('the phone tab row keeps the host "more views" launcher reachable', () => {
   const hidesMore = (r: ScopedRule) =>
     (r.sel.includes('viewsMore') || r.sel.includes('viewsMoreAnchor')) && r.body.includes('display: none !important')
   assert.deepEqual(
-    misc.filter((r) => hidesMore(r) && r.scopes.some((s) => s.includes('width < 768px'))).map((r) => r.sel),
+    misc.filter((r) => hidesMore(r) && (r.scopes.length === 0 || r.scopes.some((s) => s.includes('width < 768px')))).map((r) => r.sel),
     [],
-    'the mobile tier must not hide the ⋯ launcher (third-party views have no other entry)',
+    'the mobile tier (and top-level scope) must not hide the ⋯ launcher (third-party views have no other entry)',
   )
   assert.ok(
     misc.some((r) => hidesMore(r) && r.scopes.every((s) => s.includes('pointer: coarse') && s.includes('width >= 768px'))),
@@ -468,7 +468,10 @@ test('corner buttons centre on the title row via their static position, not a fi
 // 真机 2026-11-05「状态栏下隔太开」：手机档标题行按内容高——簇与动作行的地板都清零；共用档（平板）不变。
 test('phone title row hugs its content: cluster and actions floors are cleared on phones only', () => {
   const rules = scopedRules(layoutSource())
-  assert.ok(phoneDecl(rules, '[class*="_titleCluster"] {', 'min-height: 0 !important') || phoneRule(rules, '[class*="_titleCluster"]')?.includes('min-height: 0 !important'))
+  assert.ok(
+    rules.some((r) => inPhone(r) && r.sel.trim().endsWith('[class*="_titleCluster"]') && r.body.includes('min-height: 0 !important')),
+    'phone _titleCluster itself must clear min-height to 0',
+  )
   assert.ok(phoneDecl(rules, '[class*="_titleCluster"] > [class*="_headerActions"]', 'min-height: 0 !important'))
   assert.ok(sharedDecl(rules, '[class*="_titleCluster"]', 'min-height: 40px !important'))
   assert.ok(sharedDecl(rules, '[class*="_headerActions"]', 'min-height: 36px !important'))

@@ -87,6 +87,7 @@ test('lifecycle: register / activate / unregister / deactivate / reactivate', ()
   core.deactivate()
   assert.equal(b.disposes, 1)
   assert.equal(c.disposes, 1)
+  core.deactivate()
   assert.equal(b.disposes, 1, 'deactivate must not dispose twice')
 
   core.activate()
@@ -381,9 +382,11 @@ test('wiring: the observer observes text changes and drops body records first', 
 
 test('the observed attribute filter covers exactly the attribute keys tasks declare', () => {
   const declared = attributeKeys(declaredScopes())
-  const block = readFileSync(ADAPTER, 'utf8').match(/attributeFilter:\s*\[([^\]]*)\]/)
-  assert.ok(block !== null, 'the observer must keep an explicit attributeFilter')
-  const observed = sorted([...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]))
+  const blocks = [...readFileSync(ADAPTER, 'utf8').matchAll(/attributeFilter:\s*\[([^\]]*)\]/g)]
+  assert.ok(blocks.length >= 1, 'the observer must keep explicit attributeFilter lists')
+  const observed = sorted([
+    ...new Set(blocks.flatMap((block) => [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1]))),
+  ])
   assert.deepEqual(sorted(observed), declared,
     'every attribute key a task declares must be observed, and every observed attribute needs a declared consumer')
 })
@@ -625,10 +628,12 @@ test('adapter 5A: never observes documentElement; binds per-root local observers
 
     // chat-flow mutations on frame are dropped
     const headerBeforeFlow = headerRuns.length
+    const statsBeforeFlow = statsRuns.length
     frameObs1.cb([{ type: 'childList', target: chatFlow, attributeName: null } as unknown as MutationRecord])
     frameObs1.cb([{ type: 'characterData', target: chatText, attributeName: null } as unknown as MutationRecord])
     flushRaf()
-    assert.equal(headerRuns.length, headerBeforeFlow, 'chat-flow mutations must not wake tasks')
+    assert.equal(headerRuns.length, headerBeforeFlow, 'chat-flow mutations must not wake tree tasks')
+    assert.equal(statsRuns.length, statsBeforeFlow, 'chat-flow characterData must not wake text tasks')
 
     // Portal added directly under body wakes portal task
     const portalBefore = portalRuns.length

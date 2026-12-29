@@ -44,17 +44,22 @@ test('the band value sits between the composer seat and the overlay layer', () =
 test('no panel z-index rule applies to a closed panel', () => {
   // A rule keyed on the form value alone would lift the closed fullscreen box
   // (which spans the viewport) into a sheet and mask the conversation.
-  // Only selector lines count: the @patch metadata mentions "z-index" in prose.
-  const selectors = layout
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.endsWith('{') && !line.startsWith('/*') && !line.startsWith('@'))
-  for (const selector of selectors) {
+  // Strip comments first so @patch metadata prose mentioning "z-index" is ignored.
+  const uncommented = layout.replace(/\/\*[\s\S]*?\*\//g, '')
+  const ruleRe = /([^{}@]+)\{([^{}]*)\}/g
+  let checked = 0
+  for (const match of uncommented.matchAll(ruleRe)) {
+    const selector = match[1].trim()
+    const body = match[2]
     if (!selector.includes('data-sidebar-right-panel="fullscreen"')) continue
-    if (!selector.includes('z-index')) continue
+    // Only non-auto z-index rules can lift a closed fullscreen box over the chat.
+    const zMatch = /\bz-index\s*:\s*([^;]+)/.exec(body)
+    if (zMatch === null || /^auto(\s+!important)?\s*$/.test(zMatch[1].trim())) continue
+    checked += 1
     assert.ok(
       selector.includes('[data-sidebar-right-open]'),
       'panel z-index rule without the open gate: ' + selector,
     )
   }
+  assert.ok(checked > 0, 'expected at least one fullscreen panel z-index rule')
 })

@@ -24,7 +24,10 @@ test('statsAnchorAlive decision table', () => {
 
 test('快路径形状：先建 key 再比 key，身份校验排在最后且零查询，已移除死 TPS 折叠', () => {
   const src = readFileSync(new URL('../src/client/effects/stats-line.ts', import.meta.url), 'utf8')
-  const fast = src.slice(src.indexOf('const rect = anchor.getBoundingClientRect()'), src.indexOf('// Stale marker on a node that left'))
+  const fastStart = src.indexOf('const rect = anchor.getBoundingClientRect()')
+  const fastEnd = src.indexOf('// Stale marker on a node that left', fastStart)
+  assert.ok(fastStart >= 0 && fastEnd > fastStart, '快路径切片锚点缺失')
+  const fast = src.slice(fastStart, fastEnd)
   const keyAt = fast.indexOf('const key = ')
   const skipAt = fast.indexOf('key === fastKey')
   assert.ok(keyAt > 0 && skipAt > keyAt, '顺序必须是：建 key → 比 key')
@@ -34,11 +37,16 @@ test('快路径形状：先建 key 再比 key，身份校验排在最后且零�
   )
   // 身份校验（零查询）排在最后：前两条都过了才需要扫 dock 的 children，流式那种
   // key 每趟都变的路不该白跑这一趟。
+  const stillAt = fast.indexOf('stillFolded(foldedRing')
+  const settledAt = fast.indexOf('ringIdentitySettled(anchor)')
   assert.ok(
-    fast.indexOf('ringIdentitySettled(anchor)') > fast.indexOf('stillFolded(foldedRing'),
+    stillAt >= 0 && settledAt > stillAt,
     '身份校验必须是最后一道（短路顺序 = 花费顺序）',
   )
-  const witness = src.slice(src.indexOf('const ringIdentitySettled ='), src.indexOf('const mark = '))
+  const witnessStart = src.indexOf('const ringIdentitySettled =')
+  const witnessEnd = src.indexOf('const mark = ', witnessStart)
+  assert.ok(witnessStart >= 0 && witnessEnd > witnessStart, 'ringIdentitySettled 切片锚点缺失')
+  const witness = src.slice(witnessStart, witnessEnd)
   assert.doesNotMatch(witness, /querySelector/, '身份校验必须零查询（只扫 dock 的 children）')
   assert.match(witness, /locateRing\(stats\)/, '与 measureRing 共用同一条选取判据')
   const anchor = readFileSync(new URL('../src/client/platform/composer-anchor.ts', import.meta.url), 'utf8')

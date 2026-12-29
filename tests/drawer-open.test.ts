@@ -1,7 +1,7 @@
 // platform/drawer-open.ts — the shared drawer-open entry (2026-11-05 drawer-jank report, R2).
 // Behavior is exercised against stub globals: focus release, the keyboard wait,
 // the cap, and the cancel-on-second-call rule.
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -25,6 +25,11 @@ interface Env {
   winListeners: Set<Listener>
 }
 
+const cleanups: Array<() => void> = []
+afterEach(() => {
+  while (cleanups.length > 0) cleanups.pop()!()
+})
+
 function installEnv(): Env {
   const env: Env = {
     stableVh: 800, visible: 800, active: null, blurs: 0,
@@ -33,6 +38,14 @@ function installEnv(): Env {
   let nextId = 1
   class HTMLElementStub {}
   const g = globalThis as unknown as Record<string, unknown>
+  const keys = ['HTMLElement', 'document', 'window'] as const
+  const saved = keys.map((k) => [k, Object.prototype.hasOwnProperty.call(g, k), g[k]] as const)
+  cleanups.push(() => {
+    for (const [k, had, val] of saved) {
+      if (had) g[k] = val
+      else delete g[k]
+    }
+  })
   g.HTMLElement = HTMLElementStub
   g.document = {
     get activeElement() { return env.active },
@@ -153,8 +166,12 @@ test('non-text focus is left alone', () => {
 test('openers are wired: drawer layer via toggleDrawer, gesture arm blurs before the flip', () => {
   assert.match(ENTRY, /createDrawerLayerTask\(t, \(\) => toggleDrawer\(ctx\), panelExit\)/)
   assert.doesNotMatch(ENTRY, /createDrawerLayerTask\([^)]*ctx\.layout\.toggleSidebar\(\)/)
-  const arm = SWIPE.slice(SWIPE.indexOf('function armOpenFollow('), SWIPE.indexOf('\n}', SWIPE.indexOf('function armOpenFollow(')))
-  assert.ok(arm.indexOf('releaseTextFocus()') !== -1 && arm.indexOf('releaseTextFocus()') < arm.indexOf('ctx.layout.toggleSidebar()'))
+  const arm = SWIPE.match(/function armOpenFollow\([\s\S]*?\n\}/)?.[0]
+  assert.ok(arm, 'gesture opener must exist')
+  const blur = arm.indexOf('releaseTextFocus()')
+  const hook = arm.indexOf('drawerOpening()')
+  const flip = arm.indexOf('ctx.layout.toggleSidebar()')
+  assert.ok(blur >= 0 && blur < hook && hook < flip, 'gesture must blur, start the dim, then open')
   // The gesture never waits: no deferred open on the arm path.
   assert.doesNotMatch(arm, /openDrawerAfterKeyboard/)
   // Platform stays effect-free.
@@ -208,6 +225,7 @@ async function overlayHarness() {
   doc.querySelector = (sel: string) => (sel === '[data-mobile-nav="frame"]' ? frame : sel === '[data-phase="active"]' ? {} : null)
   const { createDrawerLayerTask } = await import('../src/client/effects/drawer-layer.ts')
   const task = createDrawerLayerTask(((k: string) => k) as never, () => {}, null)
+  cleanups.push(() => { task.dispose() })
   task.ensure()
   const backdrops = (): FakeNode[] => frame.children.filter((c) => c.dataset.mobileNav === 'hit')
   return { env, frame, task, backdrops }
@@ -310,10 +328,20 @@ test('opening hook is a no-op while the drawer already reads open', async () => 
   assert.equal(backdrops().length, 0, 'dispose unregisters the hook')
 })
 
-test('both openers fire the hook right before the flip', () => {
-  const DRAWER_CLOSE = readFileSync(join(ROOT, 'src/client/effects/drawer-close.ts'), 'utf8')
-  const open = DRAWER_CLOSE.slice(DRAWER_CLOSE.indexOf('openDrawerAfterKeyboard(() => {'))
-  assert.ok(open.indexOf('drawerOpening()') < open.indexOf('ctx.layout.toggleSidebar()'))
-  const arm = SWIPE.slice(SWIPE.indexOf('function armOpenFollow('), SWIPE.indexOf('\n}', SWIPE.indexOf('function armOpenFollow(')))
-  assert.ok(arm.indexOf('drawerOpening()') !== -1 && arm.indexOf('drawerOpening()') < arm.indexOf('ctx.layout.toggleSidebar()'))
+test('tap opener starts the dim after keyboard dismissal and before the host flip', async () => {
+  const { toggleDrawer } = await import('../src/client/effects/drawer-close.ts')
+  const { env, frame, task } = await overlayHarness()
+  const dimAtFlip: (string | null)[] = []
+  const layout = { toggleSidebar: () => { dimAtFlip.push(frame.getAttribute('data-mobile-nav-dim')) } }
+  try {
+    env.visible = 450
+    focusText(env)
+    toggleDrawer({ layout } as unknown as Parameters<typeof toggleDrawer>[0])
+    assert.deepEqual(dimAtFlip, [])
+    assert.equal(frame.getAttribute('data-mobile-nav-dim'), '0')
+    env.visible = 800
+    resize(env)
+    advance(env, 70)
+    assert.deepEqual(dimAtFlip, ['1'])
+  } finally { task.dispose() }
 })

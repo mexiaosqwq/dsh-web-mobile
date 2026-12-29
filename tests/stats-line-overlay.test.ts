@@ -130,10 +130,16 @@ test('ring reserve box participates in both skip keys (stale-offset regression)'
 // ⇒ 三段断层。规则必须：① 只在手机档（本文件读的 LAYOUT_CSS 移动块内）；
 // ② 只在深色标记下生效；③ 用同一个 bg-base token 取色，跟着主题走。
 test('dark conversation header blends into the page background (issue #176)', () => {
-  assert.match(layout,
-    new RegExp('body\\[data-ds-dark-theme\\] \\[data-mobile-nav="frame"\\] \\[data-phase\\] ' + HEADER_RE + ',\\s*\\n\\s*html\\[data-ds-dark-theme\\] \\[data-mobile-nav="frame"\\] \\[data-phase\\] ' + HEADER_RE + ' \\{'),
-    '缺了深色头部同色的规则（body/html 两个深色标记都要覆盖）')
-  assert.match(layout, /background-color: var\(--dsw-alias-bg-base, #151517\) !important/,
+  const darkHeader = new RegExp(
+    'body\\[data-ds-dark-theme\\] \\[data-mobile-nav="frame"\\] \\[data-phase\\] ' + HEADER_RE
+      + ',\\s*\\n\\s*html\\[data-ds-dark-theme\\] \\[data-mobile-nav="frame"\\] \\[data-phase\\] ' + HEADER_RE
+      + ' \\{([^}]*)\\}',
+  ).exec(layout)
+  assert.ok(
+    darkHeader !== null,
+    '缺了深色头部同色的规则（body/html 两个深色标记都要覆盖）',
+  )
+  assert.match(darkHeader[1], /background-color: var\(--dsw-alias-bg-base, #151517\) !important/,
     '头部底色必须取页面底色的同一个 token，写死颜色会在换主题时失真')
 })
 

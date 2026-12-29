@@ -64,12 +64,12 @@ test('the gear is a scoped reconciler task on the drawer account row', () => {
 test('the click chain opens the account menu and takes its first item', () => {
   // The host AccountMenu has no readable item id in the DOM, so the chain is
   // "open the launcher, then take the first menuitem" — keep both halves pinned.
-  assert.match(SOURCE, /\[role="menu"\]/)
-  assert.match(SOURCE, /\[role="menuitem"\]/)
-  assert.match(SOURCE, /requestAnimationFrame\(/)
+  assert.match(CODE, /\[role="menu"\]/)
+  assert.match(CODE, /\[role="menuitem"\]/)
+  assert.match(CODE, /requestAnimationFrame\(/)
   // The intermediate menu stays unpainted through the html marker.
-  assert.match(SOURCE, /setAttribute\('data-mobile-nav-quick', ''\)/)
-  assert.match(SOURCE, /removeAttribute\('data-mobile-nav-quick'\)/)
+  assert.match(CODE, /setAttribute\('data-mobile-nav-quick', ''\)/)
+  assert.match(CODE, /removeAttribute\('data-mobile-nav-quick'\)/)
 })
 
 test('the styles carry the connection-chip guard and the desktop hide list', () => {
@@ -91,7 +91,7 @@ test('the gear box is 30px and sits 6px off the row edge', () => {
   assert.match(BASE_CSS, /\[data-mobile-nav="quick-settings"\] \{[^}]*width: 30px/)
   assert.match(BASE_CSS, /\[data-mobile-nav="quick-settings"\] \{[^}]*height: 30px/)
   assert.match(BASE_CSS, /\[data-mobile-nav="quick-settings-wrap"\] \{[^}]*margin-right: 6px/)
-  assert.match(SOURCE, /<svg width="17" height="17" viewBox="0 0 16 16"/)
+  assert.match(CODE, /<svg width="17" height="17" viewBox="0 0 16 16"/)
   // 「包含 width: 30px」不是层叠判据：同一规则里后面再写一条 `width: 31px`
   // 渲染值就变了，而先出现的那条仍在。同规则内后者胜，故读最后一条声明。
   const gear = declarationsOf('[data-mobile-nav="quick-settings"]')
@@ -106,7 +106,7 @@ test('the account menu folds its first row (Settings) away only while the gear i
     BASE_CSS,
     /\[data-mobile-nav-quick-menu\] > \[role="presentation"\] > :first-child > \[role="menuitem"\]/,
   )
-  assert.match(SOURCE, /MENU_ENTRY_ATTR = 'data-mobile-nav-quick-menu'/)
+  assert.match(CODE, /MENU_ENTRY_ATTR = 'data-mobile-nav-quick-menu'/)
 })
 
 test('both dictionaries carry the label', () => {
@@ -288,7 +288,9 @@ function installHarness(menu: FakeMenu | null): Harness {
       for (const fn of pending) fn()
     },
     runTimer: () => {
-      const pending = harness.timers.splice(0)
+      const pending = [...timerMap.values()]
+      timerMap.clear()
+      harness.timers.length = 0
       for (const fn of pending) fn()
     },
     fireDocument: (name: string, event: unknown) => {
@@ -323,12 +325,23 @@ function installHarness(menu: FakeMenu | null): Harness {
     },
     createElement: (tagName: string) => new FakeElement(tagName),
   }
+  let nextTimerId = 1
+  const timerMap = new Map<number, () => void>()
   ;(globalThis as { window?: unknown }).window = {
     setTimeout: (fn: () => void) => {
+      const id = nextTimerId++
+      timerMap.set(id, fn)
       harness.timers.push(fn)
-      return harness.timers.length
+      return id
     },
-    clearTimeout: () => {},
+    clearTimeout: (id: number) => {
+      const fn = timerMap.get(id)
+      if (fn !== undefined) {
+        timerMap.delete(id)
+        const idx = harness.timers.indexOf(fn)
+        if (idx >= 0) harness.timers.splice(idx, 1)
+      }
+    },
   }
   ;(globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (fn: () => void) => {
     harness.frames.push(fn)
@@ -524,13 +537,12 @@ test('pressing the gear itself does not arm the row pre-marker', () => {
 test('the gear paints a pressed state from pointerdown, not only from :active', () => {
   const harness = installHarness(null)
   try {
-    const task = createDrawerQuickSettingsTask({ locale: { bind: () => (key: string) => key } } as unknown as ClientContext)
-    task.ensure()
     const gear = mount(harness).button
     assert.equal(gear.dataset.mobileNav, 'quick-settings')
     gear.fire('pointerdown')
     assert.equal(gear.attrs['data-mobile-nav-quick-pressed'], '', 'pointerdown 当帧就要有按下态')
     gear.fire('pointerup')
+    assert.equal(gear.attrs['data-mobile-nav-quick-pressed'], '', 'pointerup 后未到最短可见时长前应保持按下态')
     harness.runTimer()
     assert.equal(gear.attrs['data-mobile-nav-quick-pressed'], undefined, '最短可见时长过后摘掉')
   } finally {
@@ -548,6 +560,7 @@ test('the account row paints a pressed state from pointerdown too', () => {
     harness.fireDocument('pointerdown', { target: Object.assign(harness.row, { closest: () => null }) })
     assert.ok(harness.row.hasAttribute('data-mobile-nav-row-pressed'), 'pointerdown 当帧就要有按下态')
     harness.fireDocument('pointerup', {})
+    assert.ok(harness.row.hasAttribute('data-mobile-nav-row-pressed'), 'pointerup 后未到最短可见时长前应保持按下态')
     harness.runTimer()
     assert.equal(harness.row.hasAttribute('data-mobile-nav-row-pressed'), false, '最短可见时长过后摘掉')
   } finally {

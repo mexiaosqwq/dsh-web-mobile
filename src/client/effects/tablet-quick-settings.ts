@@ -25,8 +25,10 @@ export function installTabletQuickSettings(ctx: ClientContext): void {
       task.ensure()
 
       let queued = false
+      let rafId: number | undefined
       const run = (): void => {
         queued = false
+        rafId = undefined
         try {
           task.ensure()
         } catch (error) {
@@ -51,12 +53,17 @@ export function installTabletQuickSettings(ctx: ClientContext): void {
         }
         if (!relevant) return
         queued = true
-        requestAnimationFrame(run)
+        rafId = requestAnimationFrame(run)
       })
       observer.observe(document.documentElement, { childList: true, subtree: true })
 
       return () => {
         observer.disconnect()
+        if (rafId !== undefined) {
+          cancelAnimationFrame(rafId)
+          rafId = undefined
+        }
+        queued = false
         task.dispose()
       }
     },

@@ -37,6 +37,7 @@ test('the delete endpoint enforces same-origin and a 1 MiB body cap', () => {
   const originGate = source.indexOf('if (!sameOrigin(req))')
   const bodyRead = source.indexOf('await readBody(req)')
   const methodCheck = source.indexOf("req.method !== 'POST'")
+  assert.notEqual(methodCheck, -1)
   assert.notEqual(originGate, -1)
   assert.notEqual(bodyRead, -1)
   assert.ok(methodCheck < originGate && originGate < bodyRead)

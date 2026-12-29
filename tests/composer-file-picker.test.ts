@@ -76,8 +76,10 @@ test('it is an anchored popover, not a full-width bottom sheet (owner feedback 2
   assert.match(SRC, /sheet\.getBoundingClientRect\(\)/)
   assert.match(SRC, /sheet\.style\.top = /)
   assert.match(SRC, /sheet\.style\.left = /)
+  const appendAt = SRC.indexOf('document.body.append(backdrop)')
+  const measureAt = SRC.indexOf('const own = sheet.getBoundingClientRect()')
   assert.ok(
-    SRC.indexOf('document.body.append(backdrop)') < SRC.indexOf('const own = sheet.getBoundingClientRect()'),
+    appendAt >= 0 && measureAt > appendAt,
     'measure the sheet only after it is mounted',
   )
   // 没有独立「取消」行：点浮层外或返回键关闭。
@@ -142,6 +144,7 @@ test('#259: the wide-touch tier shows the paperclip and fits the settings sheet 
   const start = MISC_CSS.indexOf('@media (width >= 768px) and (pointer: coarse) {')
   assert.ok(start >= 0, '平板档媒体块在位')
   const end = MISC_CSS.indexOf('\n}\n', start)
+  assert.ok(end > start, '平板档媒体块闭合缺失')
   const tablet = MISC_CSS.slice(start, end)
   // ② 回形针：桌面隐藏块藏了它，平板档要按粗指针放回来（rc 代无 hidden input 时仍藏）。
   assert.match(tablet, /\[data-composer-card\] \[data-mobile-nav="file-upload"\] \{[^}]*display: inline-grid !important/)

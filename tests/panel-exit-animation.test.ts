@@ -14,7 +14,7 @@
 // 「更多」列表与三种详情根都带宿主自己的返回控件（moreBack / crumb），子页只是
 // 宿主的组件状态、不产生 history entry。所以 back() 必须只点那个控件，根页才
 // 整层退出；系统返回在子页要补回刚 pop 掉的 entry（backOneLevel() 后紧跟 arm()）。
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -25,19 +25,26 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const EXIT = readFileSync(join(ROOT, 'src/client/effects/panel-exit.ts'), 'utf8')
 const CSS = readFileSync(join(ROOT, 'src/client/styles/layout.css.ts'), 'utf8')
 
+function sliceBetween(source: string, startMarker: string, endMarker: string): string {
+  const start = source.indexOf(startMarker)
+  assert.ok(start >= 0, `missing start anchor: ${startMarker}`)
+  const end = source.indexOf(endMarker, start + startMarker.length)
+  assert.ok(end > start, `missing end anchor: ${endMarker}`)
+  return source.slice(start, end)
+}
+
 test('the outgoing panel is frozen into a snapshot and the swap happens on the same tick', () => {
   assert.match(EXIT, /const PANEL_GHOST_VALUE = 'panel-ghost'/)
   assert.match(EXIT, /ghost\.append\(panel\.cloneNode\(true\)\)/)
   assert.match(EXIT, /document\.body\.append\(ghost\)/)
   // 关键不变量：selectPanel() 必须在同一 tick 同步提交，不得被搬进任何帧回调
   // （上一版「先动画后提交」把会话重挂推迟了 220ms，店主立刻感觉到空档）。
-  const exitBody = EXIT.slice(
-    EXIT.indexOf('const exit = (): void => {'),
-    EXIT.indexOf('function dispose(): void {'),
-  )
+  const exitBody = sliceBetween(EXIT, 'const exit = (): void => {', 'function dispose(): void {')
   assert.ok(exitBody.includes('selectPanel()'), 'the swap must happen in exit()')
+  const swapAt = exitBody.indexOf('selectPanel()')
+  const rafAt = exitBody.indexOf('requestAnimationFrame')
   assert.ok(
-    exitBody.indexOf('selectPanel()') < exitBody.indexOf('requestAnimationFrame'),
+    swapAt >= 0 && rafAt > swapAt,
     'the swap must commit before the sampling frame, never inside it',
   )
   // 旧的「动真面板」标记必须彻底消失。
@@ -52,7 +59,7 @@ test('the completion signal is the running animation, never a hardcoded name', (
   assert.match(EXIT, /animation\.finished\.then\(/)
   assert.match(EXIT, /if \(animations\.length === 0\) \{/)
   // 没有动画时（reduce）必须当场收尾，而不是等一个永不发生的 animationend。
-  const armBody = EXIT.slice(EXIT.indexOf('function armExit('), EXIT.indexOf('const exit = (): void => {'))
+  const armBody = sliceBetween(EXIT, 'function armExit(', 'const exit = (): void => {')
   assert.ok(armBody.includes('finishMain()'), 'no-animation path must finish immediately')
   // JS 侧出现的任何动画名字面量都必须是 CSS 里真实存在的 keyframe。
   const cssKeyframes = new Set([...CSS.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]))
@@ -62,7 +69,7 @@ test('the completion signal is the running animation, never a hardcoded name', (
 })
 
 test('the main timeline and the snapshot timeline clean up separately', () => {
-  const mainBody = EXIT.slice(EXIT.indexOf('function finishMain(): void {'), EXIT.indexOf('function finishGhost(): void {'))
+  const mainBody = sliceBetween(EXIT, 'function finishMain(): void {', 'function finishGhost(): void {')
   // 主清理绝不能顺手删快照：reveal 约 180ms 结束，而 ghost 要滑满 280ms。
   assert.doesNotMatch(mainBody, /removeGhosts\(\)/)
   assert.doesNotMatch(mainBody, /ghost\.remove\(\)/)
@@ -89,9 +96,11 @@ test('teardown releases the marker, the timers and any leftover snapshot', () =>
   // 的清理（那种写法让旧实例的 disposer 删掉新实例刚挂上的快照），
   // finishMain 里也不得有无条件 removeAttribute。
   assert.doesNotMatch(EXIT, /querySelectorAll\(\s*`\[data-mobile-nav="\$\{PANEL_GHOST_VALUE\}"\]`\s*\)/)
-  const mainBody = EXIT.slice(EXIT.indexOf('function finishMain(): void {'), EXIT.indexOf('function finishGhost(): void {'))
+  const mainBody = sliceBetween(EXIT, 'function finishMain(): void {', 'function finishGhost(): void {')
+  const ownerAt = mainBody.indexOf('panelLeavingOwner === owner')
+  const removeAt = mainBody.indexOf('removeAttribute(PANEL_EXIT_ATTR)')
   assert.ok(
-    mainBody.indexOf('panelLeavingOwner === owner') < mainBody.indexOf('removeAttribute(PANEL_EXIT_ATTR)'),
+    ownerAt >= 0 && removeAt > ownerAt,
     'removeAttribute 必须在归属判断之内',
   )
   // index.tsx 必须真的把 dispose 接进 owning effect，否则它永远不会跑。
@@ -259,6 +268,11 @@ interface Harness {
   selectPanelCalls: () => number
 }
 
+const harnessCleanups: Array<() => void> = []
+afterEach(() => {
+  while (harnessCleanups.length > 0) harnessCleanups.pop()!()
+})
+
 function installHarness(): Harness {
   const documentElement = new FakeElement('html')
   const body = new FakeElement('body')
@@ -297,6 +311,14 @@ function installHarness(): Harness {
 
   const documentEvents: Event[] = []
   const globals = globalThis as unknown as Record<string, unknown>
+  const patchedKeys = ['document', 'HTMLElement', 'window', 'requestAnimationFrame', 'cancelAnimationFrame'] as const
+  const saved = patchedKeys.map((k) => [k, Object.prototype.hasOwnProperty.call(globals, k), globals[k]] as const)
+  harnessCleanups.push(() => {
+    for (const [k, had, val] of saved) {
+      if (had) globals[k] = val
+      else delete globals[k]
+    }
+  })
   globals.document = {
     body,
     documentElement,
@@ -322,7 +344,6 @@ function installHarness(): Harness {
   globals.cancelAnimationFrame = (id: number) => { frameQueue = frameQueue.filter((frame) => frame.id !== id) }
 
   let selectPanelCalls = 0
-  ;(globalThis as unknown as Record<string, unknown>).__documentEvents = documentEvents
   return {
     frame,
     panel,
@@ -463,24 +484,15 @@ test('back entries are pre-armed for every layer, never pushed in popstate', () 
   )
   assert.doesNotMatch(popBody, /pushEntry\(\)/, 'popstate 里不得再 push entry')
   assert.match(popBody, /backOneLevel\(\)/, '子页返回仍然只升一级')
-  const ensureBody = EXIT.slice(
-    EXIT.indexOf('ensure: (): void => {'),
-    EXIT.indexOf('dispose: (): void => {'),
-  )
+  const ensureBody = sliceBetween(EXIT, 'ensure: (): void => {', 'dispose: (): void => {')
   assert.match(ensureBody, /const target = targetEntries\(panelOpen\)/, '每帧按当前层数计算目标条目')
   assert.match(ensureBody, /while \(armed < wanted\)/, '打开层时预推补足，不等到 back 才补')
   assert.match(ensureBody, /armed \+= 1/, '预推成功后必须记账')
   assert.match(ensureBody, /armed > wanted/, '层被按钮关闭时要归还多出来的条目')
   assert.match(EXIT, /let pending = 0/, 'pending 覆盖 popstate 到 React 提交的窗口')
-  const levelBody = EXIT.slice(
-    EXIT.indexOf('function levelOf('),
-    EXIT.indexOf('function closeTopOverlay(): void {'),
-  )
+  const levelBody = sliceBetween(EXIT, 'function levelOf(', 'function closeTopOverlay(')
   assert.match(levelBody, /_moreBack/, '「更多」列表算第 1 级')
-  const targetBody = EXIT.slice(
-    EXIT.indexOf('function targetEntries(panelOpen: boolean): number {'),
-    EXIT.indexOf('function levelOf('),
-  )
+  const targetBody = sliceBetween(EXIT, 'function targetEntries(panelOpen: boolean): number {', 'function levelOf(')
   assert.match(targetBody, /backLayers\(\)\.length/, '宿主弹层/菜单/抽屉都计入目标条目')
   assert.match(targetBody, /panelLeaving \|\| !panelOpen/, '面板根页仍占一条')
   assert.match(targetBody, /levelOf\(subpageControl\(true\)\)/, '子页层数同样预推')
@@ -494,23 +506,16 @@ test('exit() no longer broadcasts the removed focus-guard event', () => {
 })
 
 test('the system back closes the top layer: overlays first, then subpage, then panel', () => {
-  const popBody = EXIT.slice(
-    EXIT.indexOf('function onPopState(): void {'),
-    EXIT.indexOf('function listen(): void {'),
-  )
+  const popBody = sliceBetween(EXIT, 'function onPopState(): void {', 'function listen(): void {')
   assert.ok(popBody.includes('armed -= 1'), '消费一条预置 entry')
   assert.ok(popBody.includes('closeTopOverlay('), '宿主弹层/菜单/抽屉由 Escape 关闭')
-  assert.ok(
-    popBody.indexOf('closeTopOverlay(') < popBody.indexOf('backOneLevel()'),
-    '弹层在最上层，先于面板子页')
-  assert.ok(
-    popBody.indexOf('subpageControl()') < popBody.indexOf('backOneLevel()'),
-    '子页分支必须先判定子页在场',
-  )
-  assert.ok(
-    popBody.indexOf('backOneLevel()') < popBody.indexOf('exitPanel()'),
-    '子页分支必须在 exitPanel() 之前 return（否则整层退出）',
-  )
+  const closeAt = popBody.indexOf('closeTopOverlay(')
+  const subpageAt = popBody.indexOf('subpageControl()')
+  const backOneAt = popBody.indexOf('backOneLevel()')
+  const exitPanelAt = popBody.indexOf('exitPanel()')
+  assert.ok(closeAt >= 0 && backOneAt > closeAt, '弹层在最上层，先于面板子页')
+  assert.ok(subpageAt >= 0 && backOneAt > subpageAt, '子页分支必须先判定子页在场')
+  assert.ok(backOneAt >= 0 && exitPanelAt > backOneAt, '子页分支必须在 exitPanel() 之前 return（否则整层退出）')
   // 宿主弹层的统一词汇是 Escape：useModalLayer / ImageLightbox / ContextMeter /
   // 菜单 / 插件自己的 delete / file-picker 都吃它；画在最上的宿主 dialog、
   // 菜单与抽屉都要被识别为层。

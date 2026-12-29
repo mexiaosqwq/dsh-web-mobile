@@ -276,7 +276,7 @@ test('the contract sweep reports where each row landed', { skip: noTreeReason },
     const reason = result.verdict === 'skip-lazy'
       ? 'lazy' + (result.contract.state ? '; ' + result.contract.state : '')
       : result.verdict === 'miss'
-        ? 'owner installed at ' + result.where.length + ' site(s) but the needle is absent'
+        ? 'owner installed at ' + resolveOwner(result.contract.owner).length + ' site(s) but the needle is absent'
           + '; the owner published it elsewhere — manual audit: ' + (result.contract.note ?? '(no note)')
         : 'owner ' + result.contract.owner + ' is not installed in ' + liveTrees.length + ' tree(s)'
     console.log(`contract ${result.contract.id} ${result.verdict} (${result.contract.owner}) — ${reason}`)

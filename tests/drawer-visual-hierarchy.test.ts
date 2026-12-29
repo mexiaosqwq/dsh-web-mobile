@@ -228,7 +228,7 @@ test('right marker mirrors the visible host panel in a microtask, not a rAF', ()
 
 test('the card treatment does not clip overlays inside the drawer subtree', () => {
   const block = phone()
-  const sidebarRules = block.match(/\[data-mobile-nav="frame"\][^{]*_sidebarCol[^{]*\{[^}]*\}/g) ?? []
+  const sidebarRules = block.match(/\[data-mobile-nav="frame"\][^{]*(?:_sidebarCol|\[data-mobile-nav="sidebar"\])[^{]*\{[^}]*\}/g) ?? []
   assert.ok(sidebarRules.length > 0, '抽屉规则存在')
   for (const rule of sidebarRules) {
     // 0.2.x portaled the settings sheet INTO this subtree (the documented 102px

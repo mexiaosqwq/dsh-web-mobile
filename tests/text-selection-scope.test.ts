@@ -88,7 +88,9 @@ test('the composer editing surface and drawer fields are re-enabled explicitly',
     assert.ok(textRule.selectors.includes(sel), `missing re-enable selector: ${sel}`)
   }
   // The re-enable must come after the disable so equal-importance ties resolve to text.
-  assert.ok(MISC_CSS.indexOf('user-select: text') > MISC_CSS.indexOf('user-select: none'))
+  const noneAt = MISC_CSS.indexOf('user-select: none')
+  const textAt = MISC_CSS.indexOf('user-select: text')
+  assert.ok(noneAt >= 0 && textAt > noneAt)
 })
 
 test('the selection rules never touch layout (no geometry declarations)', () => {
@@ -99,6 +101,8 @@ test('the selection rules never touch layout (no geometry declarations)', () => 
 })
 
 test('desktop is untouched: user-select appears only inside the phone-tier block', () => {
-  const desktop = MISC_CSS.slice(MISC_CSS.indexOf('@media (width >= 768px), (pointer: fine), (pointer: none)'))
+  const desktopAt = MISC_CSS.indexOf('@media (width >= 768px), (pointer: fine), (pointer: none)')
+  assert.ok(desktopAt >= 0, 'desktop hide media block missing in misc.css.ts')
+  const desktop = MISC_CSS.slice(desktopAt)
   assert.doesNotMatch(desktop, /user-select/)
 })

@@ -37,7 +37,7 @@
   │  ├─ patch-registry-check.mjs ← 补丁登记门禁：@patch 四要素（for/why/until/test）+ 表↔码双向一致（已接入 test:core）
   │  ├─ lib/                 ← 探针共用模块（错误基线匹配、CDP 客户端、宿主场景、判定）
   │  └─ probes/              ← 18 个回归锚点（builtin-only，可单跑）
-  ├─ tests/                  ← 67 个 .test.ts（node --test，type-stripping 直跑）
+  ├─ tests/                  ← 69 个 .test.ts（node --test，type-stripping 直跑）
   ├─ docs/
   │  ├─ specs/               ← 5 篇权威设计文档（入库）
   │  ├─ maintenance/         ← pitfalls.md（73 坑原文）· verification-playbook.md（验收与探针流程）· collaboration-rules.md（团队与审查流程）· release-notes-spec.md · patch-registry.md · debt-backlog.md（刻意未动的技术债）← 入库
@@ -131,6 +131,7 @@ dsh web
 - **公开 PR/issue 文本卫生（用户要求）**：私聊验收口语、内部对话引用、自封头衔**一律不进**公开文本——只写事实（改了什么、为何这样改、门验结果）；验收状态用中性的「已在真机验证」。**合并 ≠ 可更新**：修复合进 main 后 npm/Release 可能仍是旧版，对外回复必须区分「已合并」与「已发布」，未发版前明说「等下个 release」。
 - **回复先结论后细节（用户要求）**：先给结论/结果，再给必要细节；能一行说清就别写段落。证据：2026-11-07 用户「太啰嗦了」。
 - **定稿类产物必须先过用户审核（用户要求）**：版本更新汇总、README「更新内容」段、Release notes、变更清单、验收报告等**定稿**交付，一律先出草稿等用户点头，**不得直接落盘**（写 README / 写 docs / 发 Release）；范围比「公开文案先审」更宽，覆盖对内定稿。用户原话「每次定稿的时候需要我进行审核」。
+- **工具并发（用户要求）**：独立的只读查询和检查尽量并发执行，互相依赖或改变共享状态的操作串行执行。
 - **CI/长任务不空等（用户要求）**：push/merge 后的 CI、探针、后台任务一律不 sleep 轮询——发起后用即时命令查一次状态（如 `gh run list -L 1`）就收口；禁止 `sleep N && …` 式长等待。
 - **改动必须落在源码层，不打补丁（用户要求）**：一切修复/功能都改 `src/`（配套 `tests/`），再由 `pnpm build` 生成 `lib/`；**禁止**手改 `lib/`、禁止运行时补丁/热补丁、禁止在源码里留 `TEMP`/`TODO-DIAG` 之类一次性 hack。真机诊断走既有通道（`?mobile-nav-debug=1` + beacon），**不得**为取证把插件改成「强制开诊断面板/强制上报」的变体版本。
 - **界面验收在真实 DSH**：获准更新后，在正在使用的 DSH 界面验收；隔离探针只作内部回归，不把模拟页交给用户试用。
@@ -227,7 +228,7 @@ dsh web
 
 ## Testing & QA
 
-- 门禁：`pnpm verify`（typecheck）+ `pnpm test:core`（67 个测试文件，另含 CSS 结构、补丁登记与探针语法三道结构门，都带变异用例）+ `pnpm build`；CI 另跑 bundle smoke 与 lib 新鲜度门。没有 linter/formatter/coverage。
+- 门禁：`pnpm verify`（typecheck）+ `pnpm test:core`（69 个测试文件，另含 CSS 结构、补丁登记与探针语法三道结构门，都带变异用例）+ `pnpm build`；CI 另跑 bundle smoke 与 lib 新鲜度门。没有 linter/formatter/coverage。
 - **`lazy` 是存活门旁路（用户要求）**：`lazy: true` 令该条永不判红（缺失只 SKIP）＝改验收标准；`state` 必写门控理由，由 `tests/contracts-liveness.test.ts` 强制。
 - **验收场景（窄手机 ~390 / 平板 768–1023 / 桌面 ≥1024 与窄桌面窗口）+ 探针环境（Playwright MCP 配方、全新 context、Termux TMPDIR、真机读数通道）见 `docs/maintenance/verification-playbook.md`**；探针环境的坑 → `docs/maintenance/pitfalls.md` §探针运行环境。
 - 手机端调试加 `?mobile-nav-debug=1`；`pnpm smoke:cdp` 是定点冒烟探针，**不能替代**真实 profile 验收。
