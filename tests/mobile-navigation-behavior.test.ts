@@ -47,17 +47,22 @@ function sessionFixture() {
   let locked = false
   class Element {
     button: boolean
-    constructor(button = false) { this.button = button }
+    dsha: boolean
+    constructor(button = false, dsha = true) { this.button = button; this.dsha = dsha }
     closest(selector: string) {
+      if (selector === '[class*="sessionRow"] [class*="_title"]') return this === title ? this : null
       if (selector.includes('sessionRow') && selector.includes('button')) return this.button ? this : null
       if (selector.includes('data-mobile-nav="hit"')) return null
       // 面板行菜单锚点（「更多」）不是会话行，也不在会话行里面：抽屉的
       // 菜单豁免只该放过侧边栏的 panelRow 按钮（2026-10-25）。
       if (selector.includes('panelRow') || selector.includes('aria-haspopup')) return null
-      return row
+      if (selector.includes('data-dsha-session-select')) return this.dsha ? row : null
+      if (selector.includes('sessionRow') || selector.includes('role="treeitem"')) return row
+      return null
     }
   }
   const row = new Element()
+  const title = new Element()
   const button = new Element(true)
   const frame = { hasAttribute: () => !open }
   const drawerChild = { id: 'sidebar-root' }
@@ -65,7 +70,7 @@ function sessionFixture() {
   const drawer = {
     // The drawer owns its own dialog AND every nav row; a foreign sheet does
     // not belong to it (that distinction is exactly what foreignModalOpen asks).
-    contains: (node: unknown) => node === drawerChild || node === row || node === button,
+    contains: (node: unknown) => node === drawerChild || node === row || node === title || node === button,
     querySelector: () => null,
   }
   const contextPanel = { id: 'context-meter-panel', role: 'dialog' }
@@ -141,9 +146,14 @@ function sessionFixture() {
     dispatchClick(event)
     return event
   }
+  const doubleClick = (target: Element, isTrusted: boolean) => {
+    const event = new MouseEvent('dblclick', { target, isTrusted })
+    listeners.get('dblclick')(event)
+    return { prevented: event.defaultPrevented, stopped: event.stopped }
+  }
   const escape = () => listeners.get('keydown')?.({ key: 'Escape' })
   return {
-    tap, escape, button, listeners, cleanup: () => cleanup(),
+    tap, doubleClick, escape, title, button, listeners, cleanup: () => cleanup(),
     // Keep the legacy gate test's intent ("a foreign modal owns the screen")
     // expressible through BOTH the old bare query and the new predicate.
     setModal: value => { modal = value; modalShape = value ? 'foreign' : 'none' },
@@ -158,6 +168,12 @@ test('DSHA single click opens once and closes once without reselecting', () => {
   const fixture = sessionFixture()
   assert.equal(fixture.tap().stopped, true)
   assert.deepEqual(fixture.counts(), { navigations: 1, closes: 1, selected: 0 })
+})
+test('only trusted double clicks on the session title suppress host rename', () => {
+  const fixture = sessionFixture()
+  assert.deepEqual(fixture.doubleClick(fixture.title, true), { prevented: true, stopped: true })
+  assert.deepEqual(fixture.doubleClick(fixture.button, true), { prevented: false, stopped: false })
+  assert.deepEqual(fixture.doubleClick(fixture.title, false), { prevented: false, stopped: false })
 })
 test('scrolling and long-press releases do not open sessions', () => {
   for (const gesture of [{ dx: 60 }, { duration: 650 }]) {

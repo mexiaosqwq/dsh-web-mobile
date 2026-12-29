@@ -538,11 +538,13 @@ test('the injected control is hidden outside the mobile branch', () => {
 })
 
 test('the patch is registered (four fields + a real test file)', () => {
-  assert.match(LAYOUT_CSS, /@patch[\s\S]*?id: ask-question-card-phone/)
-  assert.match(LAYOUT_CSS, /for: [^\n]+/)
-  assert.match(LAYOUT_CSS, /why: [^\n]+/)
-  assert.match(LAYOUT_CSS, /until: [^\n]+/)
-  assert.match(LAYOUT_CSS, /test: tests\/question-fullscreen\.test\.ts/)
+  const patchMatch = /\/\* @patch[\s\S]*?id: ask-question-card-phone[\s\S]*?\*\//.exec(LAYOUT_CSS)
+  assert.ok(patchMatch !== null, 'missing ask-question-card-phone @patch block')
+  const patchBlock = patchMatch[0]
+  assert.match(patchBlock, /\bfor: [^\n]+/)
+  assert.match(patchBlock, /\bwhy: [^\n]+/)
+  assert.match(patchBlock, /\buntil: [^\n]+/)
+  assert.match(patchBlock, /\btest: tests\/question-fullscreen\.test\.ts/)
   // The pure core must stay DOM-free (architecture R4): no document/window.
   assert.doesNotMatch(CORE, /\b(document|window|HTMLElement)\b/)
 })

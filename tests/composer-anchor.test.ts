@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict'
-import test from 'node:test'
+import { afterEach, test } from 'node:test'
 import { carriesComposer, isRingCandidate, locateRing } from '../src/client/platform/composer-anchor.ts'
+
+const hadGetComputedStyle = Object.prototype.hasOwnProperty.call(globalThis, 'getComputedStyle')
+const origGetComputedStyle = globalThis.getComputedStyle
+afterEach(() => {
+  if (hadGetComputedStyle) globalThis.getComputedStyle = origGetComputedStyle
+  else delete (globalThis as Record<string, unknown>).getComputedStyle
+})
 
 // Minimal stand-in for the two host shapes that matter. The real ones are read
 // from @deepseek-ai/dsh-client-ui-conversation:

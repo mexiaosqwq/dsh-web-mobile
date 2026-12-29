@@ -115,18 +115,24 @@ test('every non-gesture closer shares the one late-commit toggle', () => {
   // must keep the late-commit shape.
   const helperAt = DRAWER_CLOSE.indexOf('export function toggleDrawer(')
   assert.notEqual(helperAt, -1, 'toggleDrawer helper missing from drawer-close.ts')
-  const helper = DRAWER_CLOSE.slice(helperAt, DRAWER_CLOSE.indexOf('\n}', helperAt))
+  const helperEnd = DRAWER_CLOSE.indexOf('\n}', helperAt)
+  assert.ok(helperEnd > helperAt, 'toggleDrawer closing brace missing')
+  const helper = DRAWER_CLOSE.slice(helperAt, helperEnd)
   // Close first (animated, late commit); only when that declines does it open
   // (via the shared keyboard-release entry, drawer-jank R2) or plain-toggle.
   assert.match(helper, /^[^]*?if \(closeDrawerAnimated\(ctx\)\) return/, 'toggleDrawer must try the animated close first')
   assert.match(helper, /openDrawerAfterKeyboard\(\(\) => \{[^}]*ctx\.layout\.toggleSidebar\(\)/, 'the open branch must go through openDrawerAfterKeyboard')
-  assert.ok(helper.indexOf('closeDrawerAnimated(ctx)') < helper.indexOf('openDrawerAfterKeyboard'), 'close decision precedes the open branch')
+  const closeAt = helper.indexOf('closeDrawerAnimated(ctx)')
+  const openAt = helper.indexOf('openDrawerAfterKeyboard')
+  assert.ok(closeAt >= 0 && openAt > closeAt, 'close decision precedes the open branch')
   // The FAB's opener callback (createDrawerLayerTask) is a closer once the drawer
   // is open: it must not bypass the helper.
   const layerAt = INDEX.indexOf('createDrawerLayerTask(t,')
   assert.notEqual(layerAt, -1, 'createDrawerLayerTask call missing')
+  const layerEnd = INDEX.indexOf('\n', layerAt)
+  assert.ok(layerEnd > layerAt, 'createDrawerLayerTask line terminator missing')
   assert.match(
-    INDEX.slice(layerAt, INDEX.indexOf('\n', layerAt)),
+    INDEX.slice(layerAt, layerEnd),
     /toggleDrawer\(ctx\)/,
     'createDrawerLayerTask must receive toggleDrawer, not a raw toggleSidebar',
   )

@@ -167,7 +167,10 @@ test('readWholeFile maps host failures onto stable codes', async () => {
 test('readWholeFile stops on abort and on an empty non-EOF window', async () => {
   const controller = new AbortController()
   controller.abort()
-  await assert.rejects(readWholeFile(fakeRemote(new Uint8Array(5)).read, 'x', controller.signal))
+  await assert.rejects(
+    readWholeFile(fakeRemote(new Uint8Array(5)).read, 'x', controller.signal),
+    (error: unknown) => error instanceof Error && error.name === 'AbortError',
+  )
   const empty = async (): Promise<ReadBytesResult> => ({ ok: true, value: { offset: 0, data: new Uint8Array(0), eof: false } })
   assert.equal((await readWholeFile(empty, 'x', new AbortController().signal)).size, 0)
 })

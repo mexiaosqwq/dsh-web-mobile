@@ -2,6 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
+  CLOSE_DISTANCE_RATIO,
+  CLOSE_VELOCITY,
+  FILES_DISTANCE_RATIO,
+  FILES_VELOCITY,
+  LOCK_PX,
+  OPEN_DISTANCE_RATIO,
+  OPEN_VELOCITY,
   classifySwipe,
   classifyFilesSwipe,
   slidingVelocity,
@@ -124,11 +131,11 @@ test('phone drawer follow writes transform but never an inline border-radius', (
 })
 
 const BASE: SwipeThresholds = {
-  openDistanceRatio: 0.16,
-  closeDistanceRatio: 0.13,
-  openVelocity: 0.45,
-  closeVelocity: 0.45,
-  lockPx: 8,
+  openDistanceRatio: OPEN_DISTANCE_RATIO,
+  closeDistanceRatio: CLOSE_DISTANCE_RATIO,
+  openVelocity: OPEN_VELOCITY,
+  closeVelocity: CLOSE_VELOCITY,
+  lockPx: LOCK_PX,
 }
 
 function classify(
@@ -150,9 +157,10 @@ function classify(
   return classifySwipe(t, m, rtl)
 }
 
-test('classifySwipe: lock slop — sub-lockPx strokes are none', () => {
+test('classifySwipe: release must travel past the 8px follow arm even on a fling', () => {
   assert.equal(classify({ dx: 7, dy: 0 }), 'none')
   assert.equal(classify({ dx: -7, dy: 0, drawerOpen: true }), 'none')
+  assert.equal(classify({ dx: 8, velX: 0.7 }), 'none')
 })
 
 test('classifySwipe: axis lock — horizontal-dominant strokes pass, vertical-dominant are none', () => {
@@ -166,7 +174,7 @@ test('classifySwipe: axis lock — horizontal-dominant strokes pass, vertical-do
 })
 
 test('classifySwipe: closed drawer — rightward distance opens', () => {
-  // 62px / 390 = 0.159 → ≥ 0.16? exactly 62px is 0.1589… → uses 63px
+  assert.equal(classify({ dx: 62, dy: 0 }), 'none')
   assert.equal(classify({ dx: 63, dy: 0 }), 'open')
   assert.equal(classify({ dx: 80, dy: 0 }), 'open')
 })
@@ -176,6 +184,8 @@ test('classifySwipe: closed drawer — leftward never opens', () => {
 })
 
 test('classifySwipe: closed drawer — velocity opens short fast strokes', () => {
+  assert.equal(classify({ dx: 9, velX: 0.44 }), 'none')
+  assert.equal(classify({ dx: 9, velX: 0.45 }), 'open')
   // dx = 50px (ratio 0.128 < 0.16) but velX = 0.7 px/ms ≥ 0.45 → open
   assert.equal(classify({ dx: 50, dy: 0, velX: 0.7 }), 'open')
   // slow long drag still opens by distance
@@ -185,7 +195,8 @@ test('classifySwipe: closed drawer — velocity opens short fast strokes', () =>
 })
 
 test('classifySwipe: open drawer — rightward distance closes', () => {
-  // 51px / 390 = 0.13 → exactly at threshold → close
+  // 0.13 × 390 = 50.7px.
+  assert.equal(classify({ dx: 50, dy: 0, drawerOpen: true }), 'none')
   assert.equal(classify({ dx: 51, dy: 0, drawerOpen: true }), 'close')
   assert.equal(classify({ dx: 70, dy: 0, drawerOpen: true }), 'close')
 })
@@ -195,7 +206,7 @@ test('classifySwipe: open drawer — leftward closes too (bidirectional close)',
   // natural close gesture and the only one the follow animation paints, so
   // refusing it made the drawer track the finger and then spring back.
   assert.equal(classify({ dx: -120, dy: 0, drawerOpen: true }), 'close')
-  // 51px / 390 = 0.13 → exactly at threshold, mirrored
+  assert.equal(classify({ dx: -50, dy: 0, drawerOpen: true }), 'none')
   assert.equal(classify({ dx: -51, dy: 0, drawerOpen: true }), 'close')
   // Short + slow in either direction is still refused.
   assert.equal(classify({ dx: -30, dy: 0, velX: -0.2, drawerOpen: true }), 'none')
@@ -210,7 +221,8 @@ test('classifySwipe: open drawer — a fling must agree with its own direction',
 })
 
 test('classifySwipe: open drawer — velocity closes short fast strokes', () => {
-  // dx = 40px (ratio 0.103 < 0.16) but velX = 0.55 ≥ 0.45 → close
+  assert.equal(classify({ dx: 9, velX: 0.44, drawerOpen: true }), 'none')
+  assert.equal(classify({ dx: 9, velX: 0.45, drawerOpen: true }), 'close')
   assert.equal(classify({ dx: 40, dy: 0, velX: 0.55, drawerOpen: true }), 'close')
   assert.equal(classify({ dx: 30, dy: 0, velX: 0.2, drawerOpen: true }), 'none')
 })
@@ -234,10 +246,10 @@ test('classifySwipe: RTL mirrors the X axis', () => {
 
 test('classifySwipe: reduced-motion is irrelevant to the decision', () => {
   // The classifier is pure geometry; prefers-reduced-motion only affects
-  // CSS animation, which the host transition owns. Assert invariance by
-  // calling with the same input twice.
+  // CSS animation, which the host transition owns.
   const input = { dx: 130, dy: 0, velX: 0.9 }
-  assert.equal(classify(input, false), classify(input, false))
+  assert.equal(classify(input, false), 'open')
+  assert.equal(classify({ ...input, dx: -130, velX: -0.9, drawerOpen: true }, false), 'close')
 })
 
 test('slidingVelocity: empty / single-sample returns 0', () => {
@@ -437,15 +449,18 @@ test('gesture-guard: axis-lock flag yields the host before any consume mark exis
   // pointerup.
   assert.equal(isStrokeLocked(), false, 'idle: lock clear')
   markStrokeLocked() // what tryLock() does on horizontal dominance
-  const { child } = makeChain()
-  assert.equal(consumeIfGestured({ target: child }), false, 'no consume mark yet — the S0 race window')
-  // The host's first-line check on the same release event:
-  assert.equal(
-    isStrokeLocked() || consumeIfGestured({ target: child }),
-    true,
-    'host yields during a locked stroke even without marks',
-  )
-  clearStrokeLocked() // what reset() does at stroke end
+  try {
+    const { child } = makeChain()
+    assert.equal(consumeIfGestured({ target: child }), false, 'no consume mark yet — the S0 race window')
+    // The host's first-line check on the same release event:
+    assert.equal(
+      isStrokeLocked() || consumeIfGestured({ target: child }),
+      true,
+      'host yields during a locked stroke even without marks',
+    )
+  } finally {
+    clearStrokeLocked() // what reset() does at stroke end
+  }
   assert.equal(isStrokeLocked(), false, 'reset clears the lock')
 })
 
@@ -597,12 +612,11 @@ test('selectionOwnsStroke: the document selection still wins with no focused fie
 // --- Files gesture pure functions (spec 2026-09-13-files-swipe-gesture-design.md) ---
 
 const FILES_BASE = {
-  distanceRatio: 0.16,
-  velocity: 0.45,
-  lockPx: 8,
+  distanceRatio: FILES_DISTANCE_RATIO,
+  velocity: FILES_VELOCITY,
+  lockPx: LOCK_PX,
   viewportWidthPx: 390,
-  // Runtime passes the drawer's CLOSE_DISTANCE_RATIO for the drawer-open cell.
-  drawerCloseDistanceRatio: 0.13,
+  drawerCloseDistanceRatio: CLOSE_DISTANCE_RATIO,
 }
 
 function filesClassify(
@@ -627,10 +641,14 @@ function filesClassify(
 test('classifyFilesSwipe: lock slop + axis dominance', () => {
   assert.equal(filesClassify({ dx: 7, dy: 0 }), 'none')
   assert.equal(filesClassify({ dx: -7, dy: 0 }), 'none')
+  assert.equal(filesClassify({ dx: -8, velX: -0.7 }), 'none')
   assert.equal(filesClassify({ dx: 10, dy: 10 }), 'none')
 })
 
 test('classifyFilesSwipe: both closed — leftward opens files, rightward is none', () => {
+  assert.equal(filesClassify({ dx: -9, velX: -0.44 }), 'none')
+  assert.equal(filesClassify({ dx: -9, velX: -0.45 }), 'files')
+  assert.equal(filesClassify({ dx: -62, dy: 0 }), 'none')
   assert.equal(filesClassify({ dx: -63, dy: 0 }), 'files') // 63/390 = 0.1615 ≥ 0.16
   assert.equal(filesClassify({ dx: -50, dy: 0, velX: -0.7 }), 'files') // short fast fling
   assert.equal(filesClassify({ dx: -100, dy: 0, velX: -0.1 }), 'files') // slow long drag
@@ -654,27 +672,19 @@ test('classifyFilesSwipe: drawer open — rightward routes to the animated drawe
 })
 
 test('classifyFilesSwipe: drawer open — the rightward close obeys the drawer close gates (no jitter close)', () => {
-  // The files zone overlaps the open drawer column (66px at 390px), so a thumb
-  // drifting sideways while scrolling a row must NOT close the drawer and eat
-  // the tap: this cell IS the drawer-close commit path, and the drawer family's
-  // own classifySwipe demands 0.13 × viewport or a 0.45px/ms fling.
   assert.equal(filesClassify({ dx: 9, dy: 0, drawerOpen: true }), 'none')
-  assert.equal(filesClassify({ dx: 40, dy: 0, drawerOpen: true }), 'none') // under 0.13 × 390 = 50.7px, no fling
-  assert.equal(filesClassify({ dx: 51, dy: 0, velX: 0, drawerOpen: true }), 'close') // just past the distance gate  assert.equal(filesClassify({ dx: 9, dy: 0, velX: 0.7, drawerOpen: true }), 'close') // a real flick still counts
+  assert.equal(filesClassify({ dx: 40, dy: 0, drawerOpen: true }), 'none')
+  assert.equal(filesClassify({ dx: 50, dy: 0, velX: 0, drawerOpen: true }), 'none')
+  assert.equal(filesClassify({ dx: 51, dy: 0, velX: 0, drawerOpen: true }), 'close')
+  assert.equal(filesClassify({ dx: 9, dy: 0, velX: 0.7, drawerOpen: true }), 'close')
   assert.equal(filesClassify({ dx: 9, dy: 0, velX: -0.7, drawerOpen: true }), 'none') // fling against the stroke
   assert.equal(filesClassify({ dx: 0, dy: 0, velX: 0.7, drawerOpen: true }), 'none') // a fling alone needs the axis lock
 })
 
-test('the two families judge the drawer close alike (same physical stroke, right zone vs left zone)', () => {
-  // The right-edge stroke is routed into the files family but commits the same
-  // drawer close, so "两个族判定等价" must hold across the whole distance/
-  // velocity space — not just at one sample. Drift here is how the missing
-  // gate slipped in (2026-09-14): the drawer open at 390px overlaps the files
-  // zone by 66px, so an ungated cell closed the drawer on an 8px thumb drift.
-  const m = (dx: number, velX: number) => ({ dx, dy: 0, velX })
+test('the two classifiers agree on rightward drawer close by distance and velocity', () => {
   for (const [dx, velX] of [
     [9, 0], [20, 0], [40, 0.2], [50, 0.44], [51, 0],
-    [70, 0], [120, 0], [9, 0.46], [9, 0.7], [40, 0.7], [60, -0.7],
+    [70, 0], [120, 0], [9, 0.44], [9, 0.45], [9, 0.46], [9, 0.7], [40, 0.7], [60, -0.7],
   ] as const) {
     const drawer = classify({ dx, dy: 0, velX, drawerOpen: true })
     // The files family's drawer cell only speaks 'close' | 'none'.
@@ -859,20 +869,25 @@ test('phone follow revert paints the finger pose for two frames instead of forci
     assert.match(centerStyle.getPropertyValue('transform'), /translate3d\(/, 'still kept before the second frame')
     frames.shift()!()
     assert.equal(centerStyle.getPropertyValue('transform'), '', 'cleared after the paint barrier')
-    // A newer follow that rewrote the pose before the barrier elapses cancels
-    // the deferred clear, so it can never strip a live stroke's transform.
-    const next = beginPhoneDrawerFollow(frame as never, 1, false)
-    next.move(0.5)
-    next.release('revert')
-    next.move(0.8)
+    // A newer follow instance that starts before the old barrier elapses
+    // advances the epoch so the stale barrier never strips its live transform.
+    const older = beginPhoneDrawerFollow(frame as never, 1, false)
+    older.move(0.5)
+    older.release('revert')
+    const newer = beginPhoneDrawerFollow(frame as never, 1, false)
+    newer.move(0.8)
+    const liveTransform = centerStyle.getPropertyValue('transform')
+    assert.match(liveTransform, /^translate3d\(/)
     frames.splice(0).forEach((cb) => cb())
     frames.splice(0).forEach((cb) => cb())
-    assert.match(centerStyle.getPropertyValue('transform'), /translate3d\(0\.8|translate3d\(/, 'old barrier must not clear a newer pose')
-    assert.notEqual(centerStyle.getPropertyValue('transform'), '')
+    assert.equal(centerStyle.getPropertyValue('transform'), liveTransform, 'old barrier must not clear a newer follow pose')
   } finally {
-    g.document = prevDoc
-    g.HTMLElement = prevEl
-    g.requestAnimationFrame = prevRaf
+    if (prevDoc === undefined) delete g.document
+    else g.document = prevDoc
+    if (prevEl === undefined) delete g.HTMLElement
+    else g.HTMLElement = prevEl
+    if (prevRaf === undefined) delete g.requestAnimationFrame
+    else g.requestAnimationFrame = prevRaf
   }
 })
 

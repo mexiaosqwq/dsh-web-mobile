@@ -207,8 +207,9 @@ test('the image lightbox backdrop takes the full phone viewport (2026-10-20)', (
   const exportRuleAt = LAYOUT_CSS.indexOf('[aria-modal="true"][data-mobile-nav-plain-modal] {')
   const ruleAt = LAYOUT_CSS.indexOf(selector + ' {')
   assert.ok(exportRuleAt >= 0 && ruleAt > exportRuleAt, '覆盖规则必须写在导出弹层规则之后')
+  const mobileGateAt = LAYOUT_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {')
   assert.ok(
-    ruleAt > LAYOUT_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {'),
+    mobileGateAt >= 0 && ruleAt > mobileGateAt,
     '规则必须留在顶层移动块内（桌面档零影响）',
   )
   // Two-space indentation = a direct child of that top-level block (the reader
@@ -315,7 +316,7 @@ test('the hero worktree block takes its own row above the workspace chip (2026-1
   const topAt = LAYOUT_CSS.indexOf('@media (width < 768px) and (pointer: coarse) {')
   const phoneAt = LAYOUT_CSS.indexOf('  @media (width < 768px) and (pointer: coarse) {', topAt + 1)
   const ruleAt = LAYOUT_CSS.indexOf(gate + ' {')
-  assert.ok(phoneAt > topAt, '767 手机档必须嵌套在顶层移动块里')
+  assert.ok(topAt >= 0 && phoneAt > topAt, '767 手机档必须嵌套在顶层移动块里')
   assert.ok(ruleAt > phoneAt, '规则必须写在 767 手机档内（平板档不许折行）')
   assert.ok(LAYOUT_CSS.includes('\n    ' + gate + ' {'), '规则必须直接挂在 767 手机档里（四空格缩进）')
   assert.ok(!LAYOUT_CSS.includes('\n  ' + gate + ' {'), '不许退回顶层移动块（会连带平板档折行）')
@@ -595,7 +596,6 @@ function scopedRules(css: string): { media: string[]; selector: string; body: st
   return out
 }
 
-const SETTINGS_IS = '[data-shortcut-modal="settings"][data-mobile-nav-settings-sheet]'
 
 test('settings sheet: the inset card form is tablet-only (≥768), phones get the host fullscreen form', () => {
   const miscRules = scopedRules(MISC_CSS)

@@ -7,7 +7,7 @@
 // 所以附件那一路排三档：① App 侧给了 window.DSHA.pickFile 桥 → 走桥；
 // ② 没有桥但合入了 #101 → 仍走宿主 hidden input，系统这次会弹 chooser；
 // ③ 都没有 → 现状。这些测试钉住桥的选择、结果分类、取消语义与「仍归宿主 intake」。
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -162,15 +162,30 @@ const readSessionId = (): string | null => sessionId
 
 const t = (key: 'fileUploadImage' | 'fileUploadAttachment'): string => key
 
+const globalCleanups: Array<() => void> = []
+afterEach(() => {
+  while (globalCleanups.length > 0) globalCleanups.pop()!()
+})
+
+function patchGlobal(key: string, value: unknown): void {
+  const g = globalThis as unknown as Record<string, unknown>
+  const had = Object.prototype.hasOwnProperty.call(g, key)
+  const prev = g[key]
+  globalCleanups.push(() => {
+    if (had) g[key] = prev
+    else delete g[key]
+  })
+  g[key] = value
+}
+
 function installGlobals(cardOwner: () => unknown): void {
-  // 双重 cast：Node 的类型里既没有 document/DataTransfer，也没有可写的 window。
-  ;(globalThis as unknown as { document?: unknown }).document = { querySelector: cardOwner }
-  ;(globalThis as unknown as { DataTransfer?: unknown }).DataTransfer = FakeDataTransfer
+  patchGlobal('document', { querySelector: cardOwner })
+  patchGlobal('DataTransfer', FakeDataTransfer)
 }
 
 /** 装桥；调用次数由用例自己数（「不重放 picker」就靠它）。 */
 function installBridge(pickFile: () => Promise<unknown>): void {
-  ;(globalThis as unknown as { window?: unknown }).window = { DSHA: { pickFile } }
+  patchGlobal('window', { DSHA: { pickFile } })
 }
 
 function deferred(): { promise: Promise<unknown>; resolve: (value: unknown) => void } {
@@ -406,8 +421,16 @@ test('落位纯核：可见带变窄/被平移时，浮层跟着夹进**看得�
   )
 })
 
+function sliceBetween(source: string, startMarker: string, endMarker: string): string {
+  const start = source.indexOf(startMarker)
+  assert.ok(start >= 0, `missing start anchor: ${startMarker}`)
+  const end = source.indexOf(endMarker, start + startMarker.length)
+  assert.ok(end > start, `missing end anchor: ${endMarker}`)
+  return source.slice(start, end)
+}
+
 test('DOM 侧形态：写前比较 + 可见带优先 visualViewport + follow 期间不重复排程', () => {
-  const place = SRC.slice(SRC.indexOf('const place = (): void => {'), SRC.indexOf('place()\n  // 重锚定'))
+  const place = sliceBetween(SRC, 'const place = (): void => {', 'place()\n  // 重锚定')
   // ① 写前比较：值没变就不写（follow 每帧一调，重写 inline 样式会击穿样式失效重算）。
   assert.match(place, /const nextTop = `\$\{settled\.top\}px`/)
   assert.match(place, /if \(sheet\.style\.top !== nextTop\) sheet\.style\.top = nextTop/)
@@ -419,7 +442,7 @@ test('DOM 侧形态：写前比较 + 可见带优先 visualViewport + follow 期
   assert.match(place, /computePickerPlacement\(anchor, own, visibleBand\(\)\)/)
 
   // ④ 可见带：visualViewport 优先（含 offsetTop/offsetLeft），拿不到才回退 innerWidth/innerHeight。
-  const band = SRC.slice(SRC.indexOf('function visibleBand()'), SRC.indexOf('const activeClose'))
+  const band = sliceBetween(SRC, 'function visibleBand()', 'function asElement(')
   const vvBranch = band.indexOf('window.visualViewport')
   const fallback = band.indexOf('window.innerHeight')
   assert.ok(vvBranch >= 0 && fallback > vvBranch, 'visualViewport 必须优先，回退档在后')
@@ -428,7 +451,7 @@ test('DOM 侧形态：写前比较 + 可见带优先 visualViewport + follow 期
   assert.match(band, /top: 0, bottom: window\.innerHeight, left: 0, right: window\.innerWidth/)
 
   // ⑤ 排程去重：follow 链在跑期间，四类视口事件一律吸收；链一结束立刻恢复。
-  const onViewport = SRC.slice(SRC.indexOf('const onViewport = (): void => {'), SRC.indexOf('teardown.push(subscribeViewport('))
+  const onViewport = sliceBetween(SRC, 'const onViewport = (): void => {', 'teardown.push(subscribeViewport(')
   assert.match(onViewport, /if \(following\) return/)
   assert.match(onViewport, /place\(\)/)
   // 四类监听仍在（通过共享 viewport-bus 订阅，键盘跟随的入口没被删）。
@@ -437,7 +460,9 @@ test('DOM 侧形态：写前比较 + 可见带优先 visualViewport + follow 期
     '缺少共享视口总线订阅（含 orientation 与 scroll）',
   )
   // follow 链：每帧仍 place（跟随本体），跑完 12 帧才把标志复位并显形。
-  const follow = SRC.slice(SRC.indexOf('requestAnimationFrame(function follow()'))
+  const followAt = SRC.indexOf('requestAnimationFrame(function follow()')
+  assert.ok(followAt >= 0, 'missing follow rAF anchor')
+  const follow = SRC.slice(followAt)
   assert.match(follow, /^[\s\S]*?place\(\)/)
   assert.match(follow, /if \(!sheet\.isConnected\) \{\n      following = false/)
   assert.match(follow, /if \(\+\+frames < 12\) raf = requestAnimationFrame\(follow\)/)

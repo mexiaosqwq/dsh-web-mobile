@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
-const ROOT = new URL('..', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const LOCK = readFileSync(join(ROOT, 'src/client/effects/document-scroll-lock.ts'), 'utf8')
 const INDEX = readFileSync(join(ROOT, 'src/client/index.tsx'), 'utf8')
 

@@ -185,11 +185,12 @@ test('header-metrics：结构路径才做 layout 工作，几何路径不读 off
   // 唯一例外：宿主没有 ResizeObserver 时退化为每趟量几何（否则 H 永远不会再更新）。
   assert.match(unchanged, /typeof ResizeObserver === 'undefined'\) publishGeometry\(\)/)
   // 结构变化那一趟：重绑（disconnect + observe）之后才发布。
-  const changed = sync.slice(sync.indexOf('headerObserver?.disconnect()'))
-  assert.ok(
-    changed.indexOf('headerObserver.observe(header)') < changed.indexOf('publishStructure()'),
-    '重绑必须早于发布',
-  )
+  const disconnectAt = sync.indexOf('headerObserver?.disconnect()')
+  assert.ok(disconnectAt >= 0, 'disconnect call missing in syncHeaderHeight')
+  const changed = sync.slice(disconnectAt)
+  const observeAt = changed.indexOf('headerObserver.observe(header)')
+  const publishAt = changed.indexOf('publishStructure()')
+  assert.ok(observeAt >= 0 && publishAt > observeAt, '重绑必须存在且早于发布')
   assert.match(sync, /publishStructure\(\)/)
   // scopes 仍须 ['*']：顶栏节点可在任意 commit 被换掉，没有更窄的脏键覆盖它。
   assert.ok(CHROME.includes("scopes: ['*']"), 'scopes 仍是全脏键（顶栏节点可在任意 commit 被换）')
@@ -340,9 +341,13 @@ test('行为：结构路径的「顶栏没有盒子 ⇒ 0px」语义仍在；几
   assert.equal(fixture.varValue(), '0px', '没有盒子的顶栏 ⇒ 0px（旧语义保留）')
 
   // 几何路径（无 offsetHeight 门）在同样的 rect 下也是 0px —— Math.max(0, …) 夹的。
-  fixture.headerBox.bottom = 0
-  fixture.observers[0].callback()
-  assert.equal(fixture.varValue(), '0px', '几何路径按 rect 夹到 0px，与结构路径同结果')
+  // 用独立 fixture 验证从非零（64px）经 RO 回调真实归零。
+  const geo = headerMetricsFixture()
+  geo.task.ensure()
+  assert.equal(geo.varValue(), '64px')
+  geo.headerBox.bottom = 0
+  geo.observers[0].callback()
+  assert.equal(geo.varValue(), '0px', '几何路径按 rect 夹到 0px，与结构路径同结果')
 })
 
 test('行为：拿不到 ResizeObserver 时退化为每趟量几何（否则 H 永不更新）', () => {

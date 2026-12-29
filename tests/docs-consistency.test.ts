@@ -114,20 +114,24 @@ test('0.1.5-era rules stay scoped to the mobile branch', async () => {
   const { COMPAT_CSS } = await import('../src/client/styles/compat.css.ts')
   const sheets = [LAYOUT_CSS, MISC_CSS, COMPAT_CSS]
 
-  // 1. The two selectors that only 0.1.5 has must be present…
-  const wSkVaW = sheets.filter((css) => css.includes('_headerUtilities'))
-  assert.ok(wSkVaW.length > 0, 'the header-utilities rules disappeared')
+  // 1. The header-utilities selectors must be present…
+  const headerUtilities = sheets.filter((css) => css.includes('_headerUtilities'))
+  assert.ok(headerUtilities.length > 0, 'the header-utilities rules disappeared')
   // …and every mention must be scoped under the mobile frame marker, so an old
   // host (and any desktop window) can never match them.
+  let checked = 0
   for (const css of sheets) {
-    for (const line of css.split('\n')) {
-      if (!line.includes('wSkVaW_') || !line.includes('{')) continue
+    for (const line of css.replace(/\/\*[\s\S]*?\*\//g, '').split('\n')) {
+      const trimmed = line.trim()
+      if (!trimmed.includes('_headerUtilities') || (!trimmed.endsWith('{') && !trimmed.endsWith(','))) continue
+      checked += 1
       assert.ok(
-        line.includes('[data-mobile-nav="frame"]'),
-        'a wSkVaW_ rule escaped the mobile frame scope: ' + line.trim(),
+        trimmed.includes('[data-mobile-nav="frame"]'),
+        'a _headerUtilities rule escaped the mobile frame scope: ' + trimmed,
       )
     }
   }
+  assert.ok(checked > 0, 'expected at least one _headerUtilities selector rule')
 
   // 2. No rule may target a bare hash prefix without a property context: a
   // hash-only selector would also match unrelated elements on a newer host.

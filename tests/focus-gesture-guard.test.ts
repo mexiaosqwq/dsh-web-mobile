@@ -189,10 +189,12 @@ test('single-layer reversible closure: preserves descriptors, deletes inherited 
     }
 
     // Cycle 1: single-layer wrap on HTMLElement.prototype only; input/textarea stay clean
+    const origScrollIntoView = FakeElement.prototype.scrollIntoView
     const dispose1 = mountOnce()
     assert.equal(Object.prototype.hasOwnProperty.call(FakeInputElement.prototype, 'focus'), false, 'must not copy wrapper onto HTMLInputElement.prototype')
     assert.equal(Object.prototype.hasOwnProperty.call(FakeTextAreaElement.prototype, 'focus'), false, 'must not copy wrapper onto HTMLTextAreaElement.prototype')
     assert.notEqual(FakeHTMLElement.prototype.focus, nativeFocus)
+    assert.notEqual(FakeElement.prototype.scrollIntoView, origScrollIntoView, 'wraps scrollIntoView while mounted')
     assert.equal(Object.getOwnPropertyDescriptor(FakeHTMLElement.prototype, 'focus')?.enumerable, true, 'preserves enumerable descriptor')
 
     // Shortcut modal initial-focus transfer from hidden search box to dialog
@@ -211,7 +213,7 @@ test('single-layer reversible closure: preserves descriptors, deletes inherited 
     dispose1()
     assert.equal(FakeHTMLElement.prototype.focus, nativeFocus, 'restores original focus on dispose 1')
     assert.equal(Object.getOwnPropertyDescriptor(FakeHTMLElement.prototype, 'focus')?.enumerable, true)
-    assert.equal(Object.prototype.hasOwnProperty.call(FakeElement.prototype, 'scrollIntoView'), true)
+    assert.equal(FakeElement.prototype.scrollIntoView, origScrollIntoView, 'restores original scrollIntoView on dispose 1')
     for (const set of listeners.values()) assert.equal(set.size, 0, 'every listener removed after cycle 1')
 
     // Cycle 2: when owner had NO own 'focus' (inherited from parent), dispose deletes own prop

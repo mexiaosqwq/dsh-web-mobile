@@ -40,10 +40,10 @@ test('长按机制已下线：没有计时器、进度标记、事件重放与 p
     assert.equal(CHROME.includes(needle), false, `${needle} 仍在 phone-chrome.ts / drawer-close.ts 里`)
   }
   // 只留下「触摸起点」记录：pointerdown 不再武装任何手势、不再起计时器。
-  const down = CHROME.slice(
-    CHROME.indexOf('const onDrawerPointerDown'),
-    CHROME.indexOf('const onDrawerClick'),
-  )
+  const downStart = CHROME.indexOf('const onDrawerPointerDown')
+  const downEnd = CHROME.indexOf('const onDrawerClick', downStart)
+  assert.ok(downStart >= 0 && downEnd > downStart, 'onDrawerPointerDown 切片锚点缺失')
+  const down = CHROME.slice(downStart, downEnd)
   assert.match(down, /touchDownAt = event\.pointerType/)
   assert.doesNotMatch(down, /setTimeout/)
   // press 专用监听摘干净；pointerup 保留（点行关抽屉 / 无 click 兜底导航靠它）。
@@ -61,10 +61,10 @@ test('进度条样式与关键帧一并删除，不留死代码', () => {
 })
 
 test('真实 dblclick 仍被吞掉，且只吞真实（trusted）事件', () => {
-  const swallow = CHROME.slice(
-    CHROME.indexOf('const onDrawerDoubleClick'),
-    CHROME.indexOf('const selectedRowSignature'),
-  )
+  const swallowStart = CHROME.indexOf('const onDrawerDoubleClick')
+  const swallowEnd = CHROME.indexOf('const selectedRowSignature', swallowStart)
+  assert.ok(swallowStart >= 0 && swallowEnd > swallowStart, 'onDrawerDoubleClick 切片锚点缺失')
+  const swallow = CHROME.slice(swallowStart, swallowEnd)
   assert.match(swallow, /if \(!event\.isTrusted\) return/)
   assert.match(swallow, /target\.closest\('\[class\*="sessionRow"\] \[class\*="_title"\]'\)/)
   assert.match(swallow, /event\.preventDefault\(\)/)

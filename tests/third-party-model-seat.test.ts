@@ -61,10 +61,17 @@ test('model-seat rules live inside the mobile composer row section', () => {
   assert.ok(depth > 0, 'composer section must sit inside the mobile media block')
 })
 
+function sliceUntil(text: string, start: number, endMarker: string): string {
+  assert.ok(start >= 0, `missing start index before ${endMarker}`)
+  const end = text.indexOf(endMarker, start)
+  assert.ok(end > start, `missing end marker: ${endMarker}`)
+  return text.slice(start, end)
+}
+
 test('seat root stretches the trailing lane, content right, anchored to the card', () => {
   const at = section.indexOf('[data-seat-root] {')
   assert.notEqual(at, -1, 'seat root stretch rule missing')
-  const block = section.slice(at, section.indexOf('}', at))
+  const block = sliceUntil(section, at, '}')
   assert.match(block, /flex: 1 1 auto/)
   assert.match(block, /justify-content: flex-end/)
   // The panel below anchors to the composer card, not to this root: the root
@@ -81,7 +88,7 @@ test('seat root stretches the trailing lane, content right, anchored to the card
 test('open panel is card-anchored and beats the plugin inline left', () => {
   const at = section.indexOf(PANEL_SELECTOR + ' {')
   assert.notEqual(at, -1, 'open-panel re-anchor rule missing')
-  const block = section.slice(at, section.indexOf('}', at))
+  const block = sliceUntil(section, at, '}')
   // left:0/right:0 against the card's padding box; the auto margins centre the
   // plugin's own width (336px, capped at 100%) inside it.
   assert.match(block, /left: 0 !important/)
@@ -99,7 +106,7 @@ test('three guards keep the panel and its listbox inside short/landscape viewpor
   // 100vh-based ceiling exceeds the room above the panel on short screens.
   const g1 = section.indexOf('@media (max-height: 700px) {')
   assert.notEqual(g1, -1, 'short-screen listbox guard missing')
-  const g1block = section.slice(g1, section.indexOf('}', g1))
+  const g1block = sliceUntil(section, g1, '}')
   assert.match(g1block, /\[data-seat-model-menu\]/)
   assert.match(g1block, /max-height: min\(220px, calc\(50vh - 110px\)\) !important/)
 
@@ -107,7 +114,7 @@ test('three guards keep the panel and its listbox inside short/landscape viewpor
   // itself, children keep their natural height (the slider must not squash).
   const g2 = section.indexOf('@media (orientation: portrait) and (max-height: 505px) {')
   assert.notEqual(g2, -1, 'keyboard-shrunk portrait guard missing')
-  const g2block = section.slice(g2, section.indexOf('@media (orientation: landscape)', g2))
+  const g2block = sliceUntil(section, g2, '@media (orientation: landscape)')
   assert.match(g2block, /max-height: calc\(50dvh - 45px\) !important/)
   assert.match(g2block, /overflow-y: auto !important/)
   assert.match(g2block, /overscroll-behavior: contain !important/)
@@ -117,7 +124,7 @@ test('three guards keep the panel and its listbox inside short/landscape viewpor
   // it detaches into a bottom-docked sheet.
   const g3 = section.indexOf('@media (orientation: landscape) {')
   assert.notEqual(g3, -1, 'landscape guard missing')
-  const g3block = section.slice(g3, section.indexOf('}', g3))
+  const g3block = sliceUntil(section, g3, '}')
   assert.match(g3block, /position: fixed !important/)
   assert.match(g3block, /bottom: 12px !important/)
   assert.match(g3block, /top: auto !important/)
@@ -242,7 +249,9 @@ test('subagent composer: the ring anchor takes over the slack absorber (rc.2+)',
   // 门控必须与 meter 兜底那条逐字一致：模型胶囊在场（主会话）时一律不接管，
   // 否则两个 auto 会把主会话已经焊好的右簇拆开。上面 findRuleBlocks 拿到的
   // selector 已经逐字比对过门控，这里只再钉一次「reserve 才是吸收器」。
-  const reserveRule = section.slice(section.indexOf('> [data-mobile-nav="stats-ring-reserve"]'))
+  const reserveAt = section.indexOf('> [data-mobile-nav="stats-ring-reserve"]')
+  assert.ok(reserveAt >= 0, 'stats-ring-reserve rule missing')
+  const reserveRule = section.slice(reserveAt)
   assert.match(reserveRule.slice(0, 400), /margin-left: auto !important/)
 })
 
@@ -257,7 +266,7 @@ test('xdpool credit label and composer placeholder are hidden on mobile', () => 
   // checks this mechanically too, but pin it here beside the rules it owns).
   const patchAt = section.indexOf('id: xdpool-credit-label-and-composer-placeholder')
   assert.notEqual(patchAt, -1, '@patch block for the credit-label/placeholder compat missing')
-  const patch = section.slice(patchAt, section.indexOf('*/', patchAt))
+  const patch = sliceUntil(section, patchAt, '*/')
   for (const field of ['for:', 'why:', 'until:', 'test: tests/third-party-model-seat.test.ts']) {
     assert.ok(patch.includes(field), `@patch is missing ${field}`)
   }
@@ -271,7 +280,7 @@ test('xdpool credit label and composer placeholder are hidden on mobile', () => 
   const routeSel = '.dsm-xdpool-dotwrap .dsm-xdpool-dotroute'
   const hideAt = section.indexOf(labelSel + ',\n  ' + routeSel + ' {')
   assert.notEqual(hideAt, -1, 'xdpool credit label / route hide rule missing')
-  assert.match(section.slice(hideAt, section.indexOf('}', hideAt)), /display: none !important/)
+  assert.match(sliceUntil(section, hideAt, '}'), /display: none !important/)
 
   // The 16x16 dot BUTTON stays so the credit panel is still reachable: never
   // hide the whole wrap, only its text children.
@@ -288,6 +297,7 @@ test('xdpool credit label and composer placeholder are hidden on mobile', () => 
   const phSel = '[data-phase] [data-composer-input] + [class*="_placeholder"]'
   const phAt = section.indexOf(phSel + ' {')
   assert.notEqual(phAt, -1, 'composer placeholder hide rule missing')
-  assert.match(section.slice(phAt, section.indexOf('}', phAt)), /visibility: hidden !important/)
-  assert.doesNotMatch(section.slice(phAt, section.indexOf('}', phAt)), /display:\s*none/)
+  const phBlock = sliceUntil(section, phAt, '}')
+  assert.match(phBlock, /visibility: hidden !important/)
+  assert.doesNotMatch(phBlock, /display:\s*none/)
 })

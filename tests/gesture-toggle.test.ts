@@ -98,10 +98,12 @@ test('index.tsx wires installGestureSetting and retires createGestureToggleTask'
 })
 
 test('gesture-setting marker is in the desktop hide list and both dictionaries carry the label', () => {
+  const desktop = /@media \(width >= 768px\), \(pointer: fine\), \(pointer: none\) \{([\s\S]*?)\n\}/.exec(MISC_CSS)
+  assert.ok(desktop !== null, 'desktop hide media block missing in misc.css.ts')
   assert.match(
-    MISC_CSS,
-    /\[data-mobile-nav="gesture-setting"\]/,
-    'gesture-setting must be hidden on desktop/non-touch windows',
+    desktop[1],
+    /\[data-mobile-nav="gesture-setting"\][\s\S]*?display:\s*none\s*!important/,
+    'gesture-setting must be hidden inside the desktop/non-touch hide block',
   )
   assert.equal(zh.gestureToggleOn, '侧滑手势：开')
   assert.equal(zh.gestureToggleOff, '侧滑手势：关')

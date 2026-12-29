@@ -134,15 +134,21 @@ test('native tail parking matches through the slot wrapper', () => {
   // 同一条槽包裹层让「子代组合器」恒不命中：scrollBody 不是 content 的子代。
   // 这条补丁若退回 `> ` 形式，四键在真机上就与原生圆钮并存（症状被上一坑掩盖）。
   const css = read('src/client/styles/base.css.ts')
-  const parking = css.slice(css.indexOf('id: chat-jump-native-tail-parking'))
-  const rule = parking.split('*/')[1] ?? ''
+  const parkingAt = css.indexOf('id: chat-jump-native-tail-parking')
+  assert.ok(parkingAt >= 0, 'missing chat-jump-native-tail-parking patch block')
+  const parking = css.slice(parkingAt)
+  const commentEnd = parking.indexOf('*/')
+  assert.ok(commentEnd >= 0, 'unterminated @patch comment')
+  const rule = parking.slice(commentEnd + 2)
   assert.doesNotMatch(rule, /:has\(> \[data-mobile-nav="chat-jump"\]/, 'availability must be matched as a descendant, not a child')
   assert.doesNotMatch(rule, /> \[data-conversation-scroll\]/, 'the scrollport is not a child of the content box')
 })
 
 test('native tail parking is keyed on availability, not transient visibility', () => {
   const css = read('src/client/styles/base.css.ts')
-  const parking = css.slice(css.indexOf('id: chat-jump-native-tail-parking'))
+  const parkingAt = css.indexOf('id: chat-jump-native-tail-parking')
+  assert.ok(parkingAt >= 0, 'missing chat-jump-native-tail-parking patch block')
+  const parking = css.slice(parkingAt)
   assert.match(parking, /\[data-conversation-content\]\[data-mobile-nav-chat-jump-active\] \[data-conversation-scroll\]\[data-mobile-nav-has-flow\] button\[class\*="_toBottom"\][^}]*display: none !important/)
   assert.doesNotMatch(parking.split('display: none !important', 1)[0] ?? '', /data-mobile-nav-shown/)
 })
@@ -155,10 +161,11 @@ test('desktop CSS hides the cluster before the mobile effect disposes it', () =>
 
 test('the control is hidden until the reader scrolls', () => {
   const base = read('src/client/styles/base.css.ts')
-  const rule = base.slice(base.indexOf('data-mobile-nav="chat-jump"'))
-  assert.ok(rule.length > 0, 'base.css.ts must carry the chat-jump block')
+  const jumpAt = base.indexOf('data-mobile-nav="chat-jump"')
+  assert.ok(jumpAt >= 0, 'base.css.ts must carry the chat-jump block')
+  const rule = base.slice(jumpAt)
   assert.match(rule, /pointer-events: none/, 'a hidden cluster must not eat taps')
   assert.match(rule, /\[data-mobile-nav-shown="1"\]/, 'the shown state is a DOM marker')
-  const css = read('tests/lib/css-rules.ts')
-  assert.ok(!css.includes('chat-jump'), 'styles belong in styles/, not core')
+  const core = read('src/client/core/chat-jump.ts')
+  assert.ok(!core.includes('chat-jump'), 'styles belong in styles/, not core')
 })

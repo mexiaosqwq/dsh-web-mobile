@@ -117,13 +117,7 @@ const PEER_DEBT = new Map<string, string>([
   ['@deepseek-ai/dsh-client-ui-primitives', 'optional 却值导入，3 处（components/ComposerFileButton.tsx、components/MobileNavToggle.tsx、components/file-share-controls.tsx）'],
 ])
 
-test('值导入的 @deepseek-ai/* 必须是必需 peer（optional peer 不得值导入）', () => {
-  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
-    peerDependencies?: Record<string, string>
-    peerDependenciesMeta?: Record<string, { optional?: boolean }>
-  }
-  const peers = pkg.peerDependencies ?? {}
-  const optional = pkg.peerDependenciesMeta ?? {}
+function collectValueImportedDeepseekPackages(): Set<string> {
   const files: string[] = []
   const walk = (dir: string): void => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -133,17 +127,29 @@ test('值导入的 @deepseek-ai/* 必须是必需 peer（optional peer 不得值
     }
   }
   walk(join(ROOT, 'src/client'))
-  const violations = new Set<string>()
+  const imported = new Set<string>()
+  const importRe = /^import\s+(?!type\b)(?:[\w*\s,]+|\{[^}]*\}|[\w*]+\s*,\s*\{[^}]*\})\s+from\s+['"](@deepseek-ai\/[^'"]+)['"]/gm
   for (const file of files) {
-    for (const line of readFileSync(file, 'utf8').split('\n')) {
-      if (!/^import\s/.test(line) || /^import\s+type\s/.test(line)) continue
-      const match = line.match(/from '(@deepseek-ai\/[^']+)'/)
-      if (match === null) continue
-      const name = match[1]
-      if (peers[name] === undefined) violations.add(`${name} 未在 peerDependencies 里声明（值导入）`)
-      else if (optional[name]?.optional === true && !PEER_DEBT.has(name)) {
-        violations.add(`${name} 是 optional peer 却被值导入 → 宿主缺它时整个 entry 抛错`)
-      }
+    const src = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
+    for (const match of src.matchAll(importRe)) {
+      imported.add(match[1])
+    }
+  }
+  return imported
+}
+
+test('值导入的 @deepseek-ai/* 必须是必需 peer（optional peer 不得值导入）', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+    peerDependencies?: Record<string, string>
+    peerDependenciesMeta?: Record<string, { optional?: boolean }>
+  }
+  const peers = pkg.peerDependencies ?? {}
+  const optional = pkg.peerDependenciesMeta ?? {}
+  const violations = new Set<string>()
+  for (const name of collectValueImportedDeepseekPackages()) {
+    if (peers[name] === undefined) violations.add(`${name} 未在 peerDependencies 里声明（值导入）`)
+    else if (optional[name]?.optional === true && !PEER_DEBT.has(name)) {
+      violations.add(`${name} 是 optional peer 却被值导入 → 宿主缺它时整个 entry 抛错`)
     }
   }
   assert.deepEqual([...violations], [])
@@ -154,6 +160,7 @@ test('peer 债务台账不得过期：已解决（不再值导入或已改必需
     peerDependenciesMeta?: Record<string, { optional?: boolean }>
   }
   const optional = pkg.peerDependenciesMeta ?? {}
-  const stale = [...PEER_DEBT.keys()].filter((name) => optional[name]?.optional !== true)
-  assert.deepEqual(stale, [], 'PEER_DEBT 里的包已不是 optional peer，请从台账删除')
+  const imported = collectValueImportedDeepseekPackages()
+  const stale = [...PEER_DEBT.keys()].filter((name) => optional[name]?.optional !== true || !imported.has(name))
+  assert.deepEqual(stale, [], 'PEER_DEBT 里的包已不是 optional peer 或已无值导入，请从台账删除')
 })

@@ -184,20 +184,34 @@ test('the CSS lets the seat outrank the header only while the marker is set', ()
   // landscape, where the band cannot fit header + seat. Portrait evidence
   // 2026-10-30 (402x684): tight=T coincided with seatH 76 against 106 without
   // the marker — a 30px shrink, i.e. the owner's 「输入框缩下去」.
-  const landscapeAt = LAYOUT_CSS.indexOf('@media (orientation: landscape)')
   const dockAt = LAYOUT_CSS.indexOf('[data-composer-dock]')
+  assert.ok(dockAt >= 0, 'the dock rule must exist in layout.css.ts')
+  const landscapeAt = LAYOUT_CSS.lastIndexOf('@media (orientation: landscape) {', dockAt)
   assert.ok(landscapeAt >= 0, 'the dock/stats yield must be gated on landscape')
-  assert.ok(landscapeAt < dockAt, 'the landscape gate must wrap the dock rule')
+  // Verify the landscape @media block that precedes [data-composer-dock] actually wraps it.
+  const openBrace = LAYOUT_CSS.indexOf('{', landscapeAt)
+  let depth = 0
+  let closeBrace = openBrace
+  for (; closeBrace < LAYOUT_CSS.length; closeBrace += 1) {
+    if (LAYOUT_CSS[closeBrace] === '{') depth += 1
+    else if (LAYOUT_CSS[closeBrace] === '}') {
+      depth -= 1
+      if (depth === 0) break
+    }
+  }
+  assert.ok(dockAt > openBrace && dockAt < closeBrace, 'the landscape gate must wrap the dock rule')
 })
 
 test('the patch is registered (four fields + registry row)', () => {
   // The CSS block self-declares for/why/until/test (@patch four elements); the
   // registry table is generated from it by scripts/patch-registry-check.mjs.
-  assert.match(LAYOUT_CSS, /@patch[\s\S]*?id: composer-seat-above-header/)
-  assert.match(LAYOUT_CSS, /for: [^\n]+/)
-  assert.match(LAYOUT_CSS, /why: [^\n]+/)
-  assert.match(LAYOUT_CSS, /until: [^\n]+/)
-  assert.match(LAYOUT_CSS, /test: tests\/composer-clearance\.test\.ts/)
+  const patchMatch = /\/\* @patch[\s\S]*?id: composer-seat-above-header[\s\S]*?\*\//.exec(LAYOUT_CSS)
+  assert.ok(patchMatch !== null, 'missing composer-seat-above-header @patch block')
+  const patchBlock = patchMatch[0]
+  assert.match(patchBlock, /\bfor: [^\n]+/)
+  assert.match(patchBlock, /\bwhy: [^\n]+/)
+  assert.match(patchBlock, /\buntil: [^\n]+/)
+  assert.match(patchBlock, /\btest: tests\/composer-clearance\.test\.ts/)
   // The pure core must stay DOM-free (architecture R4): no document/window.
   assert.doesNotMatch(CORE, /\b(document|window|HTMLElement)\b/)
 })
